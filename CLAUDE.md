@@ -60,3 +60,26 @@ without a code. Evaluate on the 1,373; report the others separately.
   Commit messages: imperative, one line, body only if needed.
 - Dates: check-in Nov 11 (in class), presentation Dec 7 or 9 (8 min + 2),
   final report + code Dec 14. Milestones in `docs/milestones.md`.
+
+## Team workflow
+
+- Isabel works without Claude Code (Excel/Sheets, a text editor, Jupyter).
+  Her tasks are GitHub issues labelled `isabel`; write them so they need no
+  AI tooling and no LOINC download unless stated. Do not assume she has the
+  conda env until an issue says it is needed.
+- Ownership. Aram: `src/lablink/{normalize,catalog,retrieve,rerank,adjudicate,
+  review,db,cli}.py` and their tests. Isabel: `annotations/`, `notebooks/`,
+  `docs/error_analysis.md`, and evaluation analyses built on `results/`.
+  Shared: `README.md`, `docs/milestones.md`, `AI_USAGE.md`, the report.
+  Changes across that line go through a pull request, never a direct push.
+- `annotations/` holds hand-made labels (tracked in git, they are ground truth).
+  `notebooks/` holds analysis notebooks committed with outputs cleared; any
+  number they produce is also written to `results/` as a file.
+- Hand labels in `annotations/` outrank automatic rules: an error classifier
+  is validated against them, not the other way round.
+- `AI_USAGE.md` entries are tool-agnostic: model or tool name, what was asked,
+  what was kept, what was rejected, how it was checked. "No AI used" for a
+  task is a valid entry.
+- Git-ignored inputs Isabel needs (`results/*.tsv`, metrics JSON) are sent to
+  her directly; the LOINC catalog parquet is LOINC-derived and is shared only
+  privately, never through the repo.

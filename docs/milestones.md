@@ -4,7 +4,7 @@ From the approved proposal (Oct 7, 2026), with status. Course dates:
 progress check-in Nov 11 (in class, Week 12 practical), presentations Dec 7
 and Dec 9 (8 min + 2 min Q&A), final report and code Dec 14.
 
-| By | Milestone | Owner | Status (2026-11-01) |
+| By | Milestone | Owner | Status (2026-11-02) |
 |---|---|---|---|
 | Oct 17 | Repo scaffolded; LOINC downloaded and catalog built; baseline retrieval returns candidates | Aram | Done Nov 1 (late): LOINC 2.83 catalog built, `lablink retrieve` returns candidates |
 | Oct 31 | Reranker + evaluation harness working; first precision numbers | Aram / Isabel | Done Nov 1 (late): `lablink rerank` (cross-encoder over the 50 retrieved candidates) and `lablink ablation`; numbers in `results/ablation.tsv` |
@@ -19,10 +19,12 @@ and Dec 9 (8 min + 2 min Q&A), final report and code Dec 14.
 1. ~~Aram: LOINC zip in `data/raw/`, `lablink build-catalog`~~ done Nov 1.
 2. ~~Aram: `Retriever.build/search` (all-MiniLM-L6-v2 + FAISS IndexFlatIP),
    `lablink retrieve`, `results/metrics_retrieval.json`~~ done Nov 1.
-3. Isabel: `lablink evaluate` command wrapping `evaluate.py` for the
-   reranked and adjudicated candidate tables (`lablink errors` already covers
-   the error-table export); the candidate-table schema is fixed in
-   `retrieve.CANDIDATE_COLUMNS`.
+3. Isabel (GitHub issues labelled `isabel`, no Claude Code assumed):
+   #1 hand-label the 673 retrieval misses into error categories
+   (`annotations/error_labels_retrieval.tsv`, `docs/error_analysis.md`);
+   #3 pick the review threshold from `results/confidence_rerank.tsv`
+   (notebook); #4 which categories the reranker fixed, labels x stages
+   (notebook). Target for #1: Nov 8, before the check-in.
 4. ~~Both: first ablation row (retrieval only) before Nov 11~~ retrieval v1,
    retrieval v2 and rerank rows collected by `lablink ablation` into
    `results/ablation.tsv`.
@@ -31,5 +33,5 @@ and Dec 9 (8 min + 2 min Q&A), final report and code Dec 14.
    choosing the review threshold.
 6. Aram: LLM adjudication stage (`adjudicate.py`), restricted to the reranked
    candidates, as the next ablation row.
-7. Isabel / shared: pick the review threshold from `confidence_rerank.tsv`,
-   then the review CLI and DuckDB write path.
+7. Aram, after Isabel's #3: wire the chosen threshold into the review CLI
+   and the DuckDB write path.
