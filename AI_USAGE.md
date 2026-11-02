@@ -53,6 +53,29 @@ library code; changed to `raise ValueError` so checks survive `python -O`.
 Snakemake was left out of the environment because bioconda has no Windows
 builds; it remains a stretch goal to be run from WSL if attempted.
 
+## 2026-11-01: checking the LOINC download against the catalog code (Aram)
+
+**Ask:** confirm `data/raw/Loinc_2.83.zip` is the right file for
+`lablink build-catalog`.
+
+**Found:** it is the full LOINC 2.83 release (95 files, 1.06 GB
+uncompressed) and contains `LoincTable/Loinc.csv` with all 12 columns the
+code needs. But the release holds a second file with the same name,
+`AccessoryFiles/PanelsAndForms/Loinc.csv`, and the AI-drafted
+`read_loinc_table` picked whichever `*loinc.csv` came first in the zip
+listing, which was the accessory copy. The two files are the same size
+(84,205,426 bytes) and header in this release, so the counts were unaffected,
+but the selection was by luck.
+
+**Fix and verification:** added `catalog.find_loinc_member`, which requires
+the `LoincTable/` folder and raises if the choice is ambiguous, plus
+`tests/test_catalog.py` with a two-member zip fixture that fails under the old
+behaviour. Re-read the real zip through the fixed function: member
+`LoincTable/Loinc.csv`, 112,405 rows, CLASSTYPE 1 = 69,651, of which 62,148
+are ACTIVE and form the catalog. 17 tests pass, ruff clean. The zip is kept
+intact in `data/raw/` (ignored by git); nothing is extracted because the
+code reads straight from the archive.
+
 ## Template for new entries
 
 ```

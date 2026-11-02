@@ -19,12 +19,28 @@ KEEP = [
 LAB_CLASSTYPE = "1"  # 1 = laboratory class, 2 = clinical, 3 = claims, 4 = surveys
 
 
+def find_loinc_member(names: list[str]) -> str:
+    """Pick the main table inside a LOINC release zip.
+
+    A release contains more than one file called Loinc.csv (for example
+    AccessoryFiles/PanelsAndForms/Loinc.csv), so the match is on the
+    LoincTable/ folder, not on the file name alone.
+    """
+    preferred = [n for n in names if n.lower().replace("\\", "/").endswith("loinctable/loinc.csv")]
+    if preferred:
+        return preferred[0]
+    fallback = [n for n in names if n.lower().endswith("loinc.csv")]
+    if len(fallback) == 1:
+        return fallback[0]
+    raise ValueError(f"cannot identify LoincTable/Loinc.csv in zip; candidates: {fallback}")
+
+
 def read_loinc_table(source: Path) -> pd.DataFrame:
     """Read Loinc.csv from a .zip release or a bare .csv path."""
     source = Path(source)
     if source.suffix.lower() == ".zip":
         with zipfile.ZipFile(source) as zf:
-            member = next(n for n in zf.namelist() if n.lower().endswith("loinc.csv"))
+            member = find_loinc_member(zf.namelist())
             with zf.open(member) as fh:
                 df = pd.read_csv(fh, dtype=str, low_memory=False)
     else:
