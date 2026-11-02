@@ -1,0 +1,34 @@
+# data and results are rebuilt, never committed (LOINC licence forbids redistribution)
+data/raw/*
+data/processed/*
+results/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+!results/.gitkeep
+!data/README.md
+
+# secrets
+.env
+*.key
+
+# python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# models / indexes
+*.faiss
+*.index
+models/
+
+# editors / os
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+.claude/settings.local.json

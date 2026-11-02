@@ -1,0 +1,23 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pytest:*)",
+      "Bash(python -m pytest:*)",
+      "Bash(ruff:*)",
+      "Bash(conda run -n lablink:*)",
+      "Bash(conda list:*)",
+      "Bash(lablink:*)",
+      "Bash(python -m lablink:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git branch:*)",
+      "Bash(gh pr view:*)",
+      "Bash(gh issue list:*)"
+    ],
+    "deny": [
+      "Read(./data/raw/**)",
+      "Bash(git push --force:*)"
+    ]
+  }
+}

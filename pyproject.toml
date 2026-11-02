@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lablink"
+version = "0.1.0"
+description = "Retrieval-augmented mapping of free-text laboratory items to LOINC, with human-in-the-loop review"
+readme = "README.md"
+requires-python = ">=3.12"
+authors = [
+  { name = "Aram Ghulijanyan" },
+  { name = "Isabel Berdecio" },
+]
+dependencies = []  # pinned via environment.yml (conda-forge)
+
+[project.scripts]
+lablink = "lablink.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-m 'not network'"
+markers = ["network: needs internet access (deselected by default)"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

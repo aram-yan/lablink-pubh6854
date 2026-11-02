@@ -1,0 +1,22 @@
+name: lablink
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - pandas
+  - pyarrow
+  - duckdb
+  - faiss-cpu
+  - pytorch-cpu
+  - sentence-transformers
+  - scikit-learn
+  - requests
+  - tqdm
+  - pyyaml
+  - click
+  - anthropic
+  - pytest
+  - ruff
+  - pip
+  - pip:
+      - -e .

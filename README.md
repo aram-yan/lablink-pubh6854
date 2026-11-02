@@ -1,0 +1,74 @@
+# LabLink
+
+Retrieval-augmented mapping of free-text laboratory items to LOINC, with
+human-in-the-loop review. Final project for PUBH 6854 Applied Computing in
+Health Data Science (GWU, Fall 2026). Team: Aram Ghulijanyan, Isabel Berdecio.
+Proposal: [docs/proposal/LabLink_proposal.pdf](docs/proposal/LabLink_proposal.pdf).
+
+**Question.** How accurately can a retrieval pipeline with an LLM assign LOINC
+codes to free-text lab items, scored against the expert-curated MIMIC mapping,
+and which pipeline stages actually earn their place?
+
+## Pipeline
+
+```
+d_labitems (label, fluid, category)
+   -> normalize   regex + abbreviation expansion
+   -> retrieve    sentence-transformers embeddings, FAISS top-k over the LOINC catalog
+   -> rerank      cross-encoder
+   -> adjudicate  LLM chooses among the retrieved candidates only, or abstains
+   -> evaluate    precision@1 / precision@5 per stage vs. the gold mapping
+   -> review      CLI for low-confidence items; decisions stored in DuckDB
+```
+
+## Getting started
+
+```bash
+git clone https://github.com/aram-yan/lablink.git
+cd lablink
+conda env create -f environment.yml      # also pip-installs this package in editable mode
+conda activate lablink
+lablink --help
+pytest                                   # offline unit tests
+```
+
+### Data (not committed)
+
+| File | Source | How |
+|---|---|---|
+| `data/raw/d_labitems.csv.gz` | MIMIC-IV Clinical Database Demo v2.2 (PhysioNet, ODbL) | `lablink fetch` |
+| `data/raw/d_labitems_to_loinc.csv` | MIT-LCP `mimic-code`, `mimic-iv/mapping/` (gold standard) | `lablink fetch` |
+| `data/raw/Loinc_*.zip` | https://loinc.org/downloads/ (free registration; licence forbids redistribution) | download manually, place in `data/raw/` |
+
+```bash
+lablink fetch                       # the two public files
+lablink coverage                    # how many demo items are scorable -> results/coverage.json
+lablink build-catalog --loinc data/raw/Loinc_2.80.zip   # adjust to the zip you downloaded
+```
+
+Pipeline commands for retrieval, reranking, LLM adjudication, evaluation and
+review are added as the stages land; see `docs/milestones.md`.
+
+## Repository layout
+
+```
+src/lablink/      package: one module per pipeline stage (see docstrings)
+tests/            pytest, offline by default (`pytest -m network` for live checks)
+data/raw/         inputs (ignored by git)        data/processed/  catalog, indexes (ignored)
+results/          metrics, error tables, figures (ignored; copied into the report)
+docs/proposal/    the approved proposal          docs/milestones.md  timeline + status
+AI_USAGE.md       documented AI assistance (course requirement)
+```
+
+## Reproducibility and oversight
+
+Row counts and coverage are computed by code and written to `results/`;
+numbers in the report are copied from those files. The LLM stage is
+structurally prevented from inventing codes: it can only return one of the
+retrieved candidates or `ABSTAIN` (`lablink.adjudicate.enforce_candidate_set`,
+unit-tested). Every stage emits the same candidate table schema so the
+ablation compares like with like.
+
+## Contributions
+
+Filled in at submission; see the proposal for planned roles.
