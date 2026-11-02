@@ -217,6 +217,84 @@ contributions were not separated.
 
 **Rejected suggestions:** none this round.
 
+## 2026-11-01: reranking stage, confidence margin and ablation table (Aram)
+
+**Prompt / ask:** implement `rerank.rerank` with
+cross-encoder/ms-marco-MiniLM-L-6-v2 over the 50 retrieved candidates, keep
+`CANDIDATE_COLUMNS` plus `retrieval_rank` / `retrieval_score`, inject the
+scorer for offline tests; add `lablink rerank` (recall@k, pairs scored,
+wall-clock), a per-item `margin` confidence table, `lablink errors --stage
+rerank`, and `lablink ablation` collecting every `results/metrics_*.json`.
+
+**Diagnosis checked first:** `evaluate.gold_rank` on the v2 candidates gave
+the same split the prompt quoted (gold at rank 1, 2-5, 6-50, beyond 50), so
+the 6-50 band is the population the reranker can move.
+
+**AI-generated:** `src/lablink/rerank.py` (`rerank`, `load_scorer`,
+`confidence_table`), the `rerank` and `ablation` commands plus the
+`--stage` resolution in `errors`, two small shared helpers in `cli.py`
+(`_load_items_and_queries`, `_recall_metrics`) that `retrieve`, `rerank` and
+`errors` now use instead of three copies of the same loading code, and the
+tests in `tests/test_rerank.py`, `tests/test_ablation.py` and
+`tests/test_errors.py`. The stand-in scorer counts shared tokens between query
+and catalog text, so the expected order in each test is obvious and nothing
+is downloaded; the real cross-encoder test is `network`-marked.
+
+**Design invariant kept:** the reranker can only reorder; it raises if a
+candidate code is missing from the catalog and a test asserts that the set of
+codes per query is identical before and after. Ties keep the retrieval order
+(stable sort on retrieval_rank).
+
+**Errors quoted:**
+
+1. First run of the new reranker tests:
+
+   ```text
+   FAILED tests/test_rerank.py::test_rerank_breaks_ties_by_retrieval_rank
+   E       AssertionError: assert (['4-4', '2-2'] == ['4-4', '2-2']
+   E         Use -v to get more diff and [1.0, 1.0] == [0.0, 0.0]
+   ```
+
+   **What it meant:** the test fixture was wrong, not the code. The query
+   "nothing in common" shares the token "in" with both catalog texts
+   ("Potassium in Serum", "Glucose in Urine"), so the stand-in scorer gave
+   both a score of 1, not 0. The tie-order assertion itself held. Fix: a
+   query with no shared tokens ("zzz qqq"). Verified by rerunning the suite.
+
+2. Lint on the confidence summary line in `cli.py`:
+
+   ```text
+   E501 Line too long (113 > 100)
+   ```
+
+   Fix: compute the two medians into named variables before the f-string.
+
+**Verification of each step:** pytest after every step (45, 46, 48, 49 and
+51 passing, 3 network tests deselected), `ruff check src tests` clean,
+`lablink rerank --help` and the offline `CliRunner` runs of `rerank`,
+`errors --stage` and `ablation` on tmp fixtures, including the
+"no candidate table for that stage" error path.
+
+**Outcome (values copied from `results/ablation.tsv`,
+`results/metrics_rerank.json` and `results/rerank_movement.json`):** the
+real run scored 81,100 pairs in 1,512.5 s (about 25 minutes on the CPU
+laptop, batch size 64). Ablation rows, recall@1 / @5 / @20 / @50:
+retrieval v1 0.219 / 0.489 / 0.682 / -, retrieval v2 0.225 / 0.510 / 0.720 /
+0.790, rerank 0.277 / 0.582 / 0.755 / 0.790. recall@50 is identical for
+retrieval v2 and rerank, as it must be for a stage that only reorders.
+Movement, computed with `evaluate.gold_rank` on both candidate files and
+saved to `results/rerank_movement.json`: of the 385 items whose gold sat at
+rank 6-50 after retrieval, 57 moved into the top 1, 178 into the top 5 and
+347 into the top 20. The reranker also demoted 107 items that retrieval had
+right at rank 1, so the net top-1 gain is 72 items; the 288 beyond-50 misses
+are untouched. Confidence: the median top1 - top2 margin is 0.304 for correct
+top-1s and 0.198 for wrong ones (`results/confidence_rerank.tsv`), so the
+margin carries signal for the review threshold but the distributions overlap;
+the threshold should be read off that file, not set by feel. The ablation
+table is sorted by pipeline stage, with versioned runs before the current
+one; the v1 row reads its `precision_at_k` keys as recall@k because the two
+are the same number with one gold code per item.
+
 ## Template for new entries
 
 ```
