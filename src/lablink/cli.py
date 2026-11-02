@@ -9,6 +9,8 @@ import pandas as pd
 
 from lablink import data
 
+RECALL_CUTOFFS = (1, 5, 20, 50)  # reported by `lablink retrieve` when <= k
+
 
 @click.group()
 @click.version_option(package_name="lablink")
@@ -88,7 +90,7 @@ def build_catalog(loinc_path: Path, out: Path) -> None:
     "--metrics", "metrics_path", type=click.Path(path_type=Path),
     default=Path("results/metrics_retrieval.json"), show_default=True,
 )
-@click.option("-k", "top_k", type=int, default=20, show_default=True, help="candidates per item")
+@click.option("-k", "top_k", type=int, default=50, show_default=True, help="candidates per item")
 @click.option("--model", default=None, help="sentence-transformers model (default: MiniLM-L6-v2)")
 def retrieve(
     data_dir: Path, catalog_path: Path, index_path: Path, rebuild: bool,
@@ -117,6 +119,9 @@ def retrieve(
 
     out.parent.mkdir(parents=True, exist_ok=True)
     candidates.to_parquet(out, index=False)
+    # One gold code per item, so "gold in top-k" is recall@k; precision_at_k
+    # computes exactly that fraction and keeps its name for Isabel's harness.
+    cutoffs = sorted({k for k in RECALL_CUTOFFS if k <= top_k} | {top_k})
     metrics = {
         "stage": "retrieval",
         "model": retriever.model_name,
@@ -124,9 +129,7 @@ def retrieve(
         "n_catalog": int(len(catalog)),
         "n_queries": int(len(queries)),
         "n_scorable": int(gold.notna().sum()),
-        "precision_at_1": evaluate.precision_at_k(candidates, gold, 1),
-        "precision_at_5": evaluate.precision_at_k(candidates, gold, 5),
-        f"precision_at_{top_k}": evaluate.precision_at_k(candidates, gold, top_k),
+        **{f"recall_at_{k}": evaluate.precision_at_k(candidates, gold, k) for k in cutoffs},
         "candidates": str(out),
     }
     metrics_path.parent.mkdir(parents=True, exist_ok=True)

@@ -161,8 +161,9 @@ def test_retrieve_command_end_to_end_offline(tmp_path, monkeypatch):
     assert list(cands.columns) == CANDIDATE_COLUMNS and len(cands) == 9
     m = json.loads(metrics.read_text())
     assert m["n_queries"] == 3 and m["n_scorable"] == 2 and m["n_catalog"] == 5
-    assert m["precision_at_1"] == pytest.approx(1.0)
-    assert m["precision_at_5"] == pytest.approx(1.0)
+    assert m["recall_at_1"] == pytest.approx(1.0)
+    assert m["recall_at_3"] == pytest.approx(1.0)
+    assert "recall_at_5" not in m  # cutoffs above k are not reported
     assert "index built" in result.output
 
 
