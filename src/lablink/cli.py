@@ -236,11 +236,12 @@ def rerank_cmd(
 
 
 @main.command()
-@click.argument(
-    "candidates_path", type=click.Path(exists=True, path_type=Path), required=False,
-    default=Path("results/candidates_retrieval.parquet"),
+@click.argument("candidates_path", type=click.Path(path_type=Path), required=False, default=None)
+@click.option(
+    "--stage", default=None,
+    help="stage name: picks OUT_DIR/candidates_<stage>.parquet when no path is given and "
+    "labels the output (default: retrieval, or taken from the file name)",
 )
-@click.option("--stage", default=None, help="label for the output (default: from the file name)")
 @click.option(
     "--data-dir", type=click.Path(path_type=Path), default=Path("data"), show_default=True
 )
@@ -257,18 +258,27 @@ def rerank_cmd(
     "--out-dir", type=click.Path(path_type=Path), default=Path("results"), show_default=True
 )
 def errors(
-    candidates_path: Path, stage: str | None, data_dir: Path, catalog_path: Path,
+    candidates_path: Path | None, stage: str | None, data_dir: Path, catalog_path: Path,
     loinc_path: Path | None, top_k: int, out_dir: Path,
 ) -> None:
     """Error analysis for a candidate table: misses at top-k and the recall ceiling.
 
-    Writes OUT_DIR/errors_<stage>.tsv (one row per scorable item whose gold
-    code is not in the top-k) and OUT_DIR/recall_ceiling.json (how many gold
-    codes exist in the catalog at all, and why the others do not).
+    CANDIDATES_PATH defaults to OUT_DIR/candidates_<stage>.parquet, so
+    `lablink errors --stage rerank` analyses the reranked output. Writes
+    OUT_DIR/errors_<stage>.tsv (one row per scorable item whose gold code is
+    not in the top-k) and OUT_DIR/recall_ceiling.json (how many gold codes
+    exist in the catalog at all, and why the others do not).
     """
     from lablink import catalog as catalog_mod
     from lablink import evaluate
 
+    if candidates_path is None:
+        stage = stage or "retrieval"
+        candidates_path = out_dir / f"candidates_{stage}.parquet"
+    if not candidates_path.exists():
+        raise click.ClickException(
+            f"no candidate table at {candidates_path}; run `lablink {stage or 'retrieve'}` first"
+        )
     if stage is None:
         stage = candidates_path.stem.removeprefix("candidates_")
     items, gold_table, gold, queries = _load_items_and_queries(data_dir)

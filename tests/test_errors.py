@@ -81,7 +81,7 @@ def test_error_report_rows_and_columns():
     assert zeta["gold_name"] == "Zeta gold name"  # falls back to the gold file's name
 
 
-def test_errors_command_writes_tsv_and_ceiling(tmp_path):
+def _write_errors_inputs(tmp_path):
     raw = tmp_path / "data" / "raw"
     raw.mkdir(parents=True)
     _items().to_csv(raw / "d_labitems.csv.gz", index=False)
@@ -94,7 +94,9 @@ def test_errors_command_writes_tsv_and_ceiling(tmp_path):
     g.to_csv(raw / "d_labitems_to_loinc.csv", index=False)
     cat_path = tmp_path / "catalog.parquet"
     _catalog().to_parquet(cat_path, index=False)
-    cands_path = tmp_path / "candidates_demo.parquet"
+    out_dir = tmp_path / "results"
+    out_dir.mkdir()
+    cands_path = out_dir / "candidates_demo.parquet"
     _cands().to_parquet(cands_path, index=False)
     loinc_csv = tmp_path / "Loinc.csv"
     pd.DataFrame({
@@ -103,8 +105,11 @@ def test_errors_command_writes_tsv_and_ceiling(tmp_path):
         "CLASSTYPE": ["2"], "LONG_COMMON_NAME": ["Zeta"], "SHORTNAME": [""],
         "STATUS": ["ACTIVE"], "RELATEDNAMES2": [""],
     }).to_csv(loinc_csv, index=False)
-    out_dir = tmp_path / "results"
+    return cat_path, cands_path, loinc_csv, out_dir
 
+
+def test_errors_command_writes_tsv_and_ceiling(tmp_path):
+    cat_path, cands_path, loinc_csv, out_dir = _write_errors_inputs(tmp_path)
     result = CliRunner().invoke(cli.main, [
         "errors", str(cands_path), "--data-dir", str(tmp_path / "data"),
         "--catalog", str(cat_path), "--loinc", str(loinc_csv), "-k", "2",
@@ -118,3 +123,16 @@ def test_errors_command_writes_tsv_and_ceiling(tmp_path):
     assert ceiling["n_scorable"] == 3 and ceiling["n_gold_absent"] == 1
     assert ceiling["absent_by_status_classtype"] == [{"status": "ACTIVE", "classtype": "2", "n": 1}]
     assert "2 of 3 scorable items missed at top-2" in result.output
+
+
+def test_errors_command_stage_option_picks_candidates_file(tmp_path):
+    cat_path, _, loinc_csv, out_dir = _write_errors_inputs(tmp_path)
+    args = ["errors", "--data-dir", str(tmp_path / "data"), "--catalog", str(cat_path),
+            "--loinc", str(loinc_csv), "-k", "2", "--out-dir", str(out_dir)]
+    result = CliRunner().invoke(cli.main, [*args, "--stage", "demo"])
+    assert result.exit_code == 0, result.output
+    assert (out_dir / "errors_demo.tsv").exists()
+    # a stage with no candidate table is a clear error, not a traceback
+    missing = CliRunner().invoke(cli.main, [*args, "--stage", "rerank"])
+    assert missing.exit_code != 0 and "candidates_rerank.parquet" in missing.output
+    assert "lablink rerank" in missing.output
