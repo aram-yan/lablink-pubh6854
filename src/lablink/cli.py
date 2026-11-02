@@ -307,6 +307,76 @@ def errors(
     click.echo(f"wrote {ceiling_path}")
 
 
+@main.command("export-queue")
+@click.option(
+    "--errors", "errors_path", type=click.Path(exists=True, path_type=Path),
+    default=Path("results/errors_retrieval.tsv"), show_default=True,
+    help="miss table from `lablink errors` (retrieval stage)",
+)
+@click.option(
+    "--candidates", "candidates_path", type=click.Path(exists=True, path_type=Path),
+    default=Path("results/candidates_rerank.parquet"), show_default=True,
+)
+@click.option(
+    "--catalog", "catalog_path", type=click.Path(exists=True, path_type=Path),
+    default=Path("data/processed/loinc_catalog.parquet"), show_default=True,
+)
+@click.option(
+    "--out", type=click.Path(path_type=Path),
+    default=Path("results/labeling_queue.json"), show_default=True,
+)
+@click.option(
+    "--calibration-out", type=click.Path(path_type=Path),
+    default=Path("tools/labeling/calibration_ids.json"), show_default=True,
+)
+@click.option("--n-calibration", type=int, default=50, show_default=True)
+@click.option("--seed", type=int, default=None, help="calibration draw (default: 6854)")
+@click.option("--top", type=int, default=5, show_default=True, help="reranked candidates per item")
+def export_queue(
+    errors_path: Path, candidates_path: Path, catalog_path: Path, out: Path,
+    calibration_out: Path, n_calibration: int, seed: int | None, top: int,
+) -> None:
+    """Write the labelling tool's queue (one record per miss) and its calibration ids.
+
+    The queue holds LOINC long names, so it stays in results/ and is shared
+    only through the private labelling artifact (tools/labeling/README.md).
+    """
+    from lablink import labeling
+
+    seed = labeling.CALIBRATION_SEED if seed is None else seed
+    errors_table = pd.read_csv(errors_path, sep="\t")
+    records = labeling.build_queue(
+        errors_table, pd.read_parquet(candidates_path), pd.read_parquet(catalog_path), top=top
+    )
+    queue = {
+        "errors": errors_path.as_posix(),
+        "candidates": candidates_path.as_posix(),
+        "top": top,
+        "n_items": len(records),
+        "items": records,
+    }
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(
+        json.dumps(queue, separators=(",", ":"), ensure_ascii=False) + "\n",
+        encoding="utf-8", newline="\n",
+    )
+    click.echo(f"{len(records)} items -> {out}")
+
+    ids = labeling.calibration_sample(errors_table, n=n_calibration, seed=seed)
+    calibration = {
+        "seed": seed,
+        "strata": list(labeling.CALIBRATION_STRATA),
+        "source": errors_path.as_posix(),
+        "n": len(ids),
+        "itemids": ids,
+    }
+    calibration_out.parent.mkdir(parents=True, exist_ok=True)
+    calibration_out.write_text(json.dumps(calibration, indent=2) + "\n", newline="\n")
+    picked = errors_table[errors_table["itemid"].isin(ids)]
+    click.echo(f"{len(ids)} calibration items -> {calibration_out}")
+    click.echo(picked.groupby(list(labeling.CALIBRATION_STRATA)).size().to_string())
+
+
 ABLATION_COLUMNS = [
     "run", "stage", "model", "k", "n_scorable", "recall@1", "recall@5", "recall@20", "recall@50",
     "seconds",
