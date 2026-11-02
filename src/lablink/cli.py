@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 import click
@@ -9,7 +10,34 @@ import pandas as pd
 
 from lablink import data
 
-RECALL_CUTOFFS = (1, 5, 20, 50)  # reported by `lablink retrieve` when <= k
+RECALL_CUTOFFS = (1, 5, 20, 50)  # reported by retrieve / rerank when <= k
+
+
+def _load_items_and_queries(data_dir: Path):
+    """d_labitems, the gold table, the positional gold Series and the query texts."""
+    from lablink import normalize
+
+    items = data.load_labitems(data_dir / "raw" / "d_labitems.csv.gz")
+    gold_table = data.load_gold(data_dir / "raw" / "d_labitems_to_loinc.csv")
+    gold = data.gold_series(items, gold_table)
+    queries = [
+        normalize.build_query(r.label, r.fluid, r.category)
+        for r in items[["label", "fluid", "category"]].itertuples(index=False)
+    ]
+    return items, gold_table, gold, queries
+
+
+def _recall_metrics(candidates: pd.DataFrame, gold: pd.Series) -> dict[str, float]:
+    """recall@k for each cutoff the candidate table can support, plus its own depth.
+
+    One gold code per item, so "gold in top-k" is recall@k; precision_at_k
+    computes exactly that fraction and keeps its name for Isabel's harness.
+    """
+    from lablink import evaluate
+
+    depth = int(candidates["rank"].max()) if len(candidates) else 0
+    cutoffs = sorted({k for k in RECALL_CUTOFFS if k <= depth} | {depth})
+    return {f"recall_at_{k}": evaluate.precision_at_k(candidates, gold, k) for k in cutoffs}
 
 
 @click.group()
@@ -97,20 +125,15 @@ def retrieve(
     out: Path, metrics_path: Path, top_k: int, model: str | None,
 ) -> None:
     """Embed lab items, retrieve top-k LOINC candidates, score against the gold mapping."""
-    from lablink import evaluate, normalize, retrieve
+    from lablink import retrieve
 
     if not catalog_path.exists():
         raise click.ClickException(
             f"catalog not found at {catalog_path}. Build it first:\n"
             "  lablink build-catalog --loinc data/raw/Loinc_<version>.zip"
         )
-    items = data.load_labitems(data_dir / "raw" / "d_labitems.csv.gz")
-    gold = data.gold_series(items, data.load_gold(data_dir / "raw" / "d_labitems_to_loinc.csv"))
+    items, _, gold, queries = _load_items_and_queries(data_dir)
     catalog = pd.read_parquet(catalog_path)
-    queries = [
-        normalize.build_query(r.label, r.fluid, r.category)
-        for r in items[["label", "fluid", "category"]].itertuples(index=False)
-    ]
 
     retriever = retrieve.Retriever(model or retrieve.DEFAULT_MODEL)
     how = retrieve.build_or_load(retriever, catalog, index_path, rebuild=rebuild)
@@ -119,9 +142,6 @@ def retrieve(
 
     out.parent.mkdir(parents=True, exist_ok=True)
     candidates.to_parquet(out, index=False)
-    # One gold code per item, so "gold in top-k" is recall@k; precision_at_k
-    # computes exactly that fraction and keeps its name for Isabel's harness.
-    cutoffs = sorted({k for k in RECALL_CUTOFFS if k <= top_k} | {top_k})
     metrics = {
         "stage": "retrieval",
         "model": retriever.model_name,
@@ -129,7 +149,68 @@ def retrieve(
         "n_catalog": int(len(catalog)),
         "n_queries": int(len(queries)),
         "n_scorable": int(gold.notna().sum()),
-        **{f"recall_at_{k}": evaluate.precision_at_k(candidates, gold, k) for k in cutoffs},
+        **_recall_metrics(candidates, gold),
+        "candidates": str(out),
+    }
+    metrics_path.parent.mkdir(parents=True, exist_ok=True)
+    metrics_path.write_text(json.dumps(metrics, indent=2) + "\n")
+    click.echo(json.dumps(metrics, indent=2))
+    click.echo(f"wrote {out} and {metrics_path}")
+
+
+@main.command("rerank")
+@click.option(
+    "--candidates", "candidates_path", type=click.Path(exists=True, path_type=Path),
+    default=Path("results/candidates_retrieval.parquet"), show_default=True,
+)
+@click.option(
+    "--data-dir", type=click.Path(path_type=Path), default=Path("data"), show_default=True
+)
+@click.option(
+    "--catalog", "catalog_path", type=click.Path(exists=True, path_type=Path),
+    default=Path("data/processed/loinc_catalog.parquet"), show_default=True,
+)
+@click.option(
+    "--out", type=click.Path(path_type=Path),
+    default=Path("results/candidates_rerank.parquet"), show_default=True,
+)
+@click.option(
+    "--metrics", "metrics_path", type=click.Path(path_type=Path),
+    default=Path("results/metrics_rerank.json"), show_default=True,
+)
+@click.option("--batch-size", type=int, default=64, show_default=True)
+@click.option("--model", default=None, help="cross-encoder model (default: ms-marco MiniLM-L-6)")
+def rerank_cmd(
+    candidates_path: Path, data_dir: Path, catalog_path: Path, out: Path,
+    metrics_path: Path, batch_size: int, model: str | None,
+) -> None:
+    """Re-score every retrieved candidate with a cross-encoder and re-rank per item."""
+    from lablink import rerank
+
+    items, _, gold, queries = _load_items_and_queries(data_dir)
+    catalog = pd.read_parquet(catalog_path)
+    candidates = pd.read_parquet(candidates_path)
+    model_name = model or rerank.DEFAULT_MODEL
+    click.echo(f"scoring {len(candidates):,} (query, candidate) pairs with {model_name}")
+
+    start = time.perf_counter()
+    reranked = rerank.rerank(
+        candidates, queries, catalog, model_name=model_name, batch_size=batch_size, progress=True
+    )
+    seconds = time.perf_counter() - start
+
+    out.parent.mkdir(parents=True, exist_ok=True)
+    reranked.to_parquet(out, index=False)
+    metrics = {
+        "stage": "rerank",
+        "model": model_name,
+        "input": str(candidates_path),
+        "k": int(reranked["rank"].max()) if len(reranked) else 0,
+        "n_queries": int(len(queries)),
+        "n_scorable": int(gold.notna().sum()),
+        "n_pairs_scored": int(len(candidates)),
+        "seconds": round(seconds, 1),
+        **_recall_metrics(reranked, gold),
         "candidates": str(out),
     }
     metrics_path.parent.mkdir(parents=True, exist_ok=True)
@@ -170,19 +251,13 @@ def errors(
     codes exist in the catalog at all, and why the others do not).
     """
     from lablink import catalog as catalog_mod
-    from lablink import evaluate, normalize
+    from lablink import evaluate
 
     if stage is None:
         stage = candidates_path.stem.removeprefix("candidates_")
-    items = data.load_labitems(data_dir / "raw" / "d_labitems.csv.gz")
-    gold_table = data.load_gold(data_dir / "raw" / "d_labitems_to_loinc.csv")
-    gold = data.gold_series(items, gold_table)
+    items, gold_table, gold, queries = _load_items_and_queries(data_dir)
     catalog = pd.read_parquet(catalog_path)
     candidates = pd.read_parquet(candidates_path)
-    queries = [
-        normalize.build_query(r.label, r.fluid, r.category)
-        for r in items[["label", "fluid", "category"]].itertuples(index=False)
-    ]
 
     report = evaluate.error_report(items, queries, gold_table, candidates, catalog, k=top_k)
     out_dir.mkdir(parents=True, exist_ok=True)

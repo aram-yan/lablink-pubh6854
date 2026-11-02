@@ -104,6 +104,63 @@ def test_rerank_empty_input_gives_empty_output():
     assert list(out.columns) == rr.RERANK_COLUMNS and out.empty
 
 
+def _write_inputs(tmp_path):
+    """Three lab items (one unscorable), the gold file, the catalog and v1 candidates."""
+    import json
+
+    from lablink import data
+
+    raw = tmp_path / "data" / "raw"
+    raw.mkdir(parents=True)
+    pd.DataFrame({
+        "itemid": [1, 2, 3],
+        "label": ["Hemoglobin", "Glucose", "Sodium"],
+        "fluid": ["Blood", "Urine", "Blood"],
+        "category": ["Hematology", "Chemistry", "Chemistry"],
+    }).to_csv(raw / "d_labitems.csv.gz", index=False)
+    pd.DataFrame({
+        data.GOLD_ITEMID_COL: [1, 2, 3],
+        "label": ["Hemoglobin", "Glucose", "Sodium"],
+        "omop_concept_code": ["1-1", "2-2", None],
+        "omop_concept_name": ["h", "g", None],
+        "omop_vocabulary_id": ["LOINC"] * 3,
+    }).to_csv(raw / "d_labitems_to_loinc.csv", index=False)
+    cat_path = tmp_path / "catalog.parquet"
+    _catalog().to_parquet(cat_path, index=False)
+    cands = pd.concat([_candidates(), pd.DataFrame(
+        [(2, 1, "4-4", 0.9), (2, 2, "3-3", 0.5), (2, 3, "1-1", 0.1)], columns=CANDIDATE_COLUMNS
+    )])
+    cands_path = tmp_path / "candidates_retrieval.parquet"
+    cands.to_parquet(cands_path, index=False)
+    return json, tmp_path / "data", cat_path, cands_path
+
+
+def test_rerank_command_end_to_end_offline(tmp_path, monkeypatch):
+    from click.testing import CliRunner
+
+    from lablink import cli
+
+    json, data_dir, cat_path, cands_path = _write_inputs(tmp_path)
+    monkeypatch.setattr(rr, "load_scorer", lambda name: OverlapScorer())
+    out = tmp_path / "candidates_rerank.parquet"
+    metrics = tmp_path / "metrics_rerank.json"
+    result = CliRunner().invoke(cli.main, [
+        "rerank", "--candidates", str(cands_path), "--data-dir", str(data_dir),
+        "--catalog", str(cat_path), "--out", str(out), "--metrics", str(metrics),
+        "--batch-size", "4",
+    ])
+    assert result.exit_code == 0, result.output
+    reranked = pd.read_parquet(out)
+    assert list(reranked.columns) == rr.RERANK_COLUMNS and len(reranked) == 9
+    m = json.loads(metrics.read_text())
+    assert m["stage"] == "rerank" and m["n_pairs_scored"] == 9 and m["k"] == 3
+    assert m["n_scorable"] == 2 and m["seconds"] >= 0
+    # retrieval had query 1 wrong at rank 1 (recall@1 = 1/2); the overlap scorer fixes it
+    assert m["recall_at_1"] == pytest.approx(1.0) and m["recall_at_3"] == pytest.approx(1.0)
+    assert "recall_at_5" not in m
+    assert "scoring 9" in result.output
+
+
 @pytest.mark.network
 def test_real_cross_encoder_prefers_matching_specimen():
     """Downloads cross-encoder/ms-marco-MiniLM-L-6-v2 on first run; `pytest -m network`."""
