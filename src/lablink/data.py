@@ -83,3 +83,17 @@ def coverage(labitems: pd.DataFrame, gold: pd.DataFrame) -> dict[str, int]:
         "n_in_gold_without_loinc": int((in_gold & ~has_code).sum()),
         "n_absent_from_gold": int((~in_gold).sum()),
     }
+
+
+def gold_series(labitems: pd.DataFrame, gold: pd.DataFrame) -> pd.Series:
+    """Gold LOINC per query_idx (= row position in *labitems*); NaN when unscorable.
+
+    This is the Series `evaluate.precision_at_k` expects: the candidate tables
+    number queries by their position in d_labitems, not by itemid.
+    """
+    m = labitems[["itemid"]].merge(
+        gold[["itemid", "loinc"]], on="itemid", how="left", validate="one_to_one"
+    )
+    return pd.Series(
+        m["loinc"].to_numpy(), index=pd.RangeIndex(len(m), name="query_idx"), name="gold"
+    )

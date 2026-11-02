@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 import click
+import pandas as pd
 
 from lablink import data
 
@@ -63,6 +64,75 @@ def build_catalog(loinc_path: Path, out: Path) -> None:
     cat = catalog.build_catalog(table)
     catalog.write_catalog(cat, out)
     click.echo(f"{len(table):,} LOINC rows -> {len(cat):,} active lab codes -> {out}")
+
+
+@main.command()
+@click.option(
+    "--data-dir", type=click.Path(path_type=Path), default=Path("data"), show_default=True
+)
+@click.option(
+    "--catalog", "catalog_path", type=click.Path(path_type=Path),
+    default=Path("data/processed/loinc_catalog.parquet"), show_default=True,
+)
+@click.option(
+    "--index", "index_path", type=click.Path(path_type=Path),
+    default=Path("data/processed/retrieval.faiss"), show_default=True,
+    help="FAISS index; reused when present unless --rebuild",
+)
+@click.option("--rebuild", is_flag=True, help="re-encode the catalog even if the index exists")
+@click.option(
+    "--out", type=click.Path(path_type=Path),
+    default=Path("results/candidates_retrieval.parquet"), show_default=True,
+)
+@click.option(
+    "--metrics", "metrics_path", type=click.Path(path_type=Path),
+    default=Path("results/metrics_retrieval.json"), show_default=True,
+)
+@click.option("-k", "top_k", type=int, default=20, show_default=True, help="candidates per item")
+@click.option("--model", default=None, help="sentence-transformers model (default: MiniLM-L6-v2)")
+def retrieve(
+    data_dir: Path, catalog_path: Path, index_path: Path, rebuild: bool,
+    out: Path, metrics_path: Path, top_k: int, model: str | None,
+) -> None:
+    """Embed lab items, retrieve top-k LOINC candidates, score against the gold mapping."""
+    from lablink import evaluate, normalize, retrieve
+
+    if not catalog_path.exists():
+        raise click.ClickException(
+            f"catalog not found at {catalog_path}. Build it first:\n"
+            "  lablink build-catalog --loinc data/raw/Loinc_<version>.zip"
+        )
+    items = data.load_labitems(data_dir / "raw" / "d_labitems.csv.gz")
+    gold = data.gold_series(items, data.load_gold(data_dir / "raw" / "d_labitems_to_loinc.csv"))
+    catalog = pd.read_parquet(catalog_path)
+    queries = [
+        normalize.build_query(r.label, r.fluid, r.category)
+        for r in items[["label", "fluid", "category"]].itertuples(index=False)
+    ]
+
+    retriever = retrieve.Retriever(model or retrieve.DEFAULT_MODEL)
+    how = retrieve.build_or_load(retriever, catalog, index_path, rebuild=rebuild)
+    click.echo(f"index {how}: {retriever.index.ntotal:,} catalog vectors ({index_path})")
+    candidates = retriever.search(queries, k=top_k)
+
+    out.parent.mkdir(parents=True, exist_ok=True)
+    candidates.to_parquet(out, index=False)
+    metrics = {
+        "stage": "retrieval",
+        "model": retriever.model_name,
+        "k": top_k,
+        "n_catalog": int(len(catalog)),
+        "n_queries": int(len(queries)),
+        "n_scorable": int(gold.notna().sum()),
+        "precision_at_1": evaluate.precision_at_k(candidates, gold, 1),
+        "precision_at_5": evaluate.precision_at_k(candidates, gold, 5),
+        f"precision_at_{top_k}": evaluate.precision_at_k(candidates, gold, top_k),
+        "candidates": str(out),
+    }
+    metrics_path.parent.mkdir(parents=True, exist_ok=True)
+    metrics_path.write_text(json.dumps(metrics, indent=2) + "\n")
+    click.echo(json.dumps(metrics, indent=2))
+    click.echo(f"wrote {out} and {metrics_path}")
 
 
 if __name__ == "__main__":
