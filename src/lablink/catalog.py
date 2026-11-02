@@ -15,8 +15,34 @@ import pandas as pd
 KEEP = [
     "LOINC_NUM", "COMPONENT", "PROPERTY", "TIME_ASPCT", "SYSTEM", "SCALE_TYP",
     "METHOD_TYP", "CLASS", "CLASSTYPE", "LONG_COMMON_NAME", "SHORTNAME", "STATUS",
+    "RELATEDNAMES2",
 ]
 LAB_CLASSTYPE = "1"  # 1 = laboratory class, 2 = clinical, 3 = claims, 4 = surveys
+# Upper bound on the embedded text. MiniLM truncates at 256 word pieces anyway;
+# the synonym list (RELATEDNAMES2) is cut at a "; " boundary to fit.
+MAX_TEXT_CHARS = 400
+_SYNONYM_SEP = "; "
+
+
+def _truncate_at_separator(text: str, limit: int, sep: str = _SYNONYM_SEP) -> str:
+    """Shorten *text* to at most *limit* chars, cutting at the last *sep* before it."""
+    if len(text) <= limit:
+        return text
+    cut = text.rfind(sep, 0, limit)
+    return text[:cut] if cut > 0 else text[:limit]
+
+
+def make_catalog_text(
+    long_name: str, component: str, system: str, related: str, max_chars: int = MAX_TEXT_CHARS
+) -> str:
+    """One embedding string per code: name | component | specimen | synonyms (trimmed)."""
+    head = f"{long_name} | {component} | {system}".strip()
+    budget = max_chars - len(head) - 3
+    if related and budget > 0:
+        related = _truncate_at_separator(related, budget)
+        if related:
+            head = f"{head} | {related}"
+    return head
 
 
 def find_loinc_member(names: list[str]) -> str:
@@ -56,12 +82,10 @@ def build_catalog(loinc: pd.DataFrame, active_only: bool = True) -> pd.DataFrame
     cat = loinc[loinc["CLASSTYPE"].astype(str).eq(LAB_CLASSTYPE)].copy()
     if active_only:
         cat = cat[cat["STATUS"].eq("ACTIVE")]
-    cat["catalog_text"] = (
-        cat["LONG_COMMON_NAME"].fillna("")
-        + " | " + cat["COMPONENT"].fillna("")
-        + " | " + cat["SYSTEM"].fillna("")
-        + " | " + cat["PROPERTY"].fillna("")
-    ).str.strip()
+    cols = ["LONG_COMMON_NAME", "COMPONENT", "SYSTEM", "RELATEDNAMES2"]
+    cat["catalog_text"] = [
+        make_catalog_text(*row) for row in cat[cols].fillna("").itertuples(index=False)
+    ]
     cat = cat.rename(columns={"LOINC_NUM": "loinc"}).reset_index(drop=True)
     if not cat["loinc"].is_unique:
         raise ValueError("duplicate LOINC_NUM in catalog")
