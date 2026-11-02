@@ -307,5 +307,56 @@ def errors(
     click.echo(f"wrote {ceiling_path}")
 
 
+ABLATION_COLUMNS = [
+    "run", "stage", "model", "k", "n_scorable", "recall@1", "recall@5", "recall@20", "recall@50",
+    "seconds",
+]
+_STAGE_ORDER = {"retrieval": 0, "rerank": 1, "adjudicate": 2}
+
+
+def _ablation_row(path: Path) -> dict:
+    """One ablation row from a metrics_<run>.json file.
+
+    The first retrieval run wrote precision_at_k; with one gold code per item
+    that is the same number as recall@k, so both spellings are read.
+    """
+    m = json.loads(path.read_text())
+    run = path.stem.removeprefix("metrics_")
+    row = {
+        "run": run,
+        "stage": m.get("stage", run.split("_")[0]),
+        "model": m.get("model"),
+        "k": m.get("k"),
+        "n_scorable": m.get("n_scorable"),
+        "seconds": m.get("seconds"),
+    }
+    for k in RECALL_CUTOFFS:
+        row[f"recall@{k}"] = m.get(f"recall_at_{k}", m.get(f"precision_at_{k}"))
+    return row
+
+
+@main.command()
+@click.option(
+    "--results-dir", type=click.Path(path_type=Path), default=Path("results"), show_default=True
+)
+@click.option(
+    "--out", type=click.Path(path_type=Path), default=None,
+    help="TSV to write (default RESULTS_DIR/ablation.tsv)",
+)
+def ablation(results_dir: Path, out: Path | None) -> None:
+    """Collect every RESULTS_DIR/metrics_*.json into one recall@k table, in pipeline order."""
+    files = sorted(results_dir.glob("metrics_*.json"))
+    if not files:
+        raise click.ClickException(f"no metrics_*.json in {results_dir}")
+    rows = [_ablation_row(p) for p in files]
+    rows.sort(key=lambda r: (_STAGE_ORDER.get(r["stage"], 99), "_v" not in r["run"], r["run"]))
+    table = pd.DataFrame(rows, columns=ABLATION_COLUMNS)
+    out = out or results_dir / "ablation.tsv"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    table.to_csv(out, sep="\t", index=False)
+    click.echo(table.to_string(index=False, float_format=lambda v: f"{v:.3f}"))
+    click.echo(f"wrote {out}")
+
+
 if __name__ == "__main__":
     main()
