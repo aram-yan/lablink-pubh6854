@@ -178,11 +178,16 @@ def retrieve(
     "--metrics", "metrics_path", type=click.Path(path_type=Path),
     default=Path("results/metrics_rerank.json"), show_default=True,
 )
+@click.option(
+    "--confidence", "confidence_path", type=click.Path(path_type=Path),
+    default=Path("results/confidence_rerank.tsv"), show_default=True,
+    help="per-item top1 - top2 margin with correctness, for choosing the review threshold",
+)
 @click.option("--batch-size", type=int, default=64, show_default=True)
 @click.option("--model", default=None, help="cross-encoder model (default: ms-marco MiniLM-L-6)")
 def rerank_cmd(
     candidates_path: Path, data_dir: Path, catalog_path: Path, out: Path,
-    metrics_path: Path, batch_size: int, model: str | None,
+    metrics_path: Path, confidence_path: Path, batch_size: int, model: str | None,
 ) -> None:
     """Re-score every retrieved candidate with a cross-encoder and re-rank per item."""
     from lablink import rerank
@@ -217,6 +222,17 @@ def rerank_cmd(
     metrics_path.write_text(json.dumps(metrics, indent=2) + "\n")
     click.echo(json.dumps(metrics, indent=2))
     click.echo(f"wrote {out} and {metrics_path}")
+
+    confidence = rerank.confidence_table(reranked, items, gold)
+    confidence_path.parent.mkdir(parents=True, exist_ok=True)
+    confidence.to_csv(confidence_path, sep="\t", index=False)
+    scored = confidence[confidence["correct"].notna()]
+    median_right = scored.loc[scored["correct"].eq(True), "margin"].median()
+    median_wrong = scored.loc[scored["correct"].eq(False), "margin"].median()
+    click.echo(
+        f"margin (top1 - top2) median: correct {median_right:.3f}, wrong {median_wrong:.3f}"
+    )
+    click.echo(f"wrote {confidence_path}")
 
 
 @main.command()

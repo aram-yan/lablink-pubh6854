@@ -76,3 +76,31 @@ def rerank(
     )
     out["rank"] = out.groupby("query_idx").cumcount() + 1
     return out[RERANK_COLUMNS].reset_index(drop=True)
+
+
+CONFIDENCE_COLUMNS = [
+    "query_idx", "itemid", "top1", "top1_score", "top2_score", "margin", "gold", "correct",
+]
+
+
+def confidence_table(reranked: pd.DataFrame, items: pd.DataFrame, gold: pd.Series) -> pd.DataFrame:
+    """Per-item confidence: top-1 score minus top-2 score (`margin`), with correctness.
+
+    `correct` is True/False for scorable items and missing (pd.NA) otherwise,
+    so a review threshold can be read off the margin distribution later.
+    A query with a single candidate has no top-2 and gets a missing margin.
+    """
+    top1 = reranked[reranked["rank"].eq(1)].set_index("query_idx")
+    top2 = reranked[reranked["rank"].eq(2)].set_index("query_idx")["score"]
+    out = pd.DataFrame(index=top1.index)
+    out["itemid"] = items["itemid"].to_numpy()[top1.index.to_numpy()]
+    out["top1"] = top1["loinc"]
+    out["top1_score"] = top1["score"]
+    out["top2_score"] = top2.reindex(top1.index)
+    out["margin"] = out["top1_score"] - out["top2_score"]
+    out["gold"] = gold.reindex(top1.index)
+    correct = pd.array([pd.NA] * len(out), dtype="boolean")
+    scorable = out["gold"].notna().to_numpy()
+    correct[scorable] = (out["top1"] == out["gold"]).to_numpy()[scorable]
+    out["correct"] = correct
+    return out.reset_index()[CONFIDENCE_COLUMNS]

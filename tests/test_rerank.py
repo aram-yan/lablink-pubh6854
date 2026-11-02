@@ -104,6 +104,29 @@ def test_rerank_empty_input_gives_empty_output():
     assert list(out.columns) == rr.RERANK_COLUMNS and out.empty
 
 
+def test_confidence_table_margin_and_correctness():
+    reranked = rr.rerank(_candidates(), QUERIES, _catalog(), scorer=OverlapScorer())
+    items = pd.DataFrame({"itemid": [11, 12], "label": ["a", "b"],
+                          "fluid": ["Blood", "Urine"], "category": ["x", "y"]})
+    gold = pd.Series({0: "1-1", 1: None})
+    conf = rr.confidence_table(reranked, items, gold)
+    assert list(conf.columns) == rr.CONFIDENCE_COLUMNS
+    assert conf["itemid"].tolist() == [11, 12]
+    assert conf["top1"].tolist() == ["1-1", "2-2"]
+    # query 0: 1-1 scores 2, 3-3 scores 1 -> margin 1; query 1: 2-2 scores 2, 3-3 scores 1
+    assert conf["margin"].tolist() == [1.0, 1.0]
+    assert conf.loc[0, "correct"] is True or conf.loc[0, "correct"] == True  # noqa: E712
+    assert pd.isna(conf.loc[1, "correct"])  # unscorable item
+
+
+def test_confidence_table_single_candidate_has_missing_margin():
+    one = pd.DataFrame([(0, 1, "1-1", 0.5)], columns=CANDIDATE_COLUMNS)
+    reranked = rr.rerank(one, ["hemoglobin"], _catalog(), scorer=OverlapScorer())
+    items = pd.DataFrame({"itemid": [7], "label": ["a"], "fluid": ["Blood"], "category": ["x"]})
+    conf = rr.confidence_table(reranked, items, pd.Series({0: "2-2"}))
+    assert pd.isna(conf.loc[0, "margin"]) and conf.loc[0, "correct"] == False  # noqa: E712
+
+
 def _write_inputs(tmp_path):
     """Three lab items (one unscorable), the gold file, the catalog and v1 candidates."""
     import json
@@ -144,11 +167,16 @@ def test_rerank_command_end_to_end_offline(tmp_path, monkeypatch):
     monkeypatch.setattr(rr, "load_scorer", lambda name: OverlapScorer())
     out = tmp_path / "candidates_rerank.parquet"
     metrics = tmp_path / "metrics_rerank.json"
+    confidence = tmp_path / "confidence_rerank.tsv"
     result = CliRunner().invoke(cli.main, [
         "rerank", "--candidates", str(cands_path), "--data-dir", str(data_dir),
         "--catalog", str(cat_path), "--out", str(out), "--metrics", str(metrics),
-        "--batch-size", "4",
+        "--confidence", str(confidence), "--batch-size", "4",
     ])
+    conf = pd.read_csv(confidence, sep="\t")
+    assert list(conf.columns) == rr.CONFIDENCE_COLUMNS and len(conf) == 3
+    assert conf["itemid"].tolist() == [1, 2, 3]
+    assert conf["correct"].tolist()[:2] == [True, True] and pd.isna(conf["correct"].iloc[2])
     assert result.exit_code == 0, result.output
     reranked = pd.read_parquet(out)
     assert list(reranked.columns) == rr.RERANK_COLUMNS and len(reranked) == 9
