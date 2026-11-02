@@ -135,5 +135,73 @@ def retrieve(
     click.echo(f"wrote {out} and {metrics_path}")
 
 
+@main.command()
+@click.argument(
+    "candidates_path", type=click.Path(exists=True, path_type=Path), required=False,
+    default=Path("results/candidates_retrieval.parquet"),
+)
+@click.option("--stage", default=None, help="label for the output (default: from the file name)")
+@click.option(
+    "--data-dir", type=click.Path(path_type=Path), default=Path("data"), show_default=True
+)
+@click.option(
+    "--catalog", "catalog_path", type=click.Path(exists=True, path_type=Path),
+    default=Path("data/processed/loinc_catalog.parquet"), show_default=True,
+)
+@click.option(
+    "--loinc", "loinc_path", type=click.Path(exists=True, path_type=Path), default=None,
+    help="full LOINC zip/csv for the absent-code breakdown (default: data/raw/Loinc_*.zip)",
+)
+@click.option("-k", "top_k", type=int, default=5, show_default=True, help="miss: gold not in top-k")
+@click.option(
+    "--out-dir", type=click.Path(path_type=Path), default=Path("results"), show_default=True
+)
+def errors(
+    candidates_path: Path, stage: str | None, data_dir: Path, catalog_path: Path,
+    loinc_path: Path | None, top_k: int, out_dir: Path,
+) -> None:
+    """Error analysis for a candidate table: misses at top-k and the recall ceiling.
+
+    Writes OUT_DIR/errors_<stage>.tsv (one row per scorable item whose gold
+    code is not in the top-k) and OUT_DIR/recall_ceiling.json (how many gold
+    codes exist in the catalog at all, and why the others do not).
+    """
+    from lablink import catalog as catalog_mod
+    from lablink import evaluate, normalize
+
+    if stage is None:
+        stage = candidates_path.stem.removeprefix("candidates_")
+    items = data.load_labitems(data_dir / "raw" / "d_labitems.csv.gz")
+    gold_table = data.load_gold(data_dir / "raw" / "d_labitems_to_loinc.csv")
+    gold = data.gold_series(items, gold_table)
+    catalog = pd.read_parquet(catalog_path)
+    candidates = pd.read_parquet(candidates_path)
+    queries = [
+        normalize.build_query(r.label, r.fluid, r.category)
+        for r in items[["label", "fluid", "category"]].itertuples(index=False)
+    ]
+
+    report = evaluate.error_report(items, queries, gold_table, candidates, catalog, k=top_k)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    tsv = out_dir / f"errors_{stage}.tsv"
+    report.to_csv(tsv, sep="\t", index=False)
+    click.echo(f"{len(report)} of {int(gold.notna().sum())} scorable items missed at top-{top_k}")
+    click.echo(f"  gold never retrieved: {int(report['gold_rank'].isna().sum())}")
+    click.echo(f"  gold absent from catalog: {int((~report['gold_in_catalog']).sum())}")
+    click.echo(f"wrote {tsv}")
+
+    if loinc_path is None:
+        zips = sorted((data_dir / "raw").glob("Loinc_*.zip"))
+        loinc_path = zips[-1] if zips else None
+    table = catalog_mod.read_loinc_table(loinc_path) if loinc_path else None
+    ceiling = evaluate.recall_ceiling(gold, catalog["loinc"], table)
+    ceiling["catalog"] = str(catalog_path)
+    ceiling["loinc_table"] = str(loinc_path) if loinc_path else None
+    ceiling_path = out_dir / "recall_ceiling.json"
+    ceiling_path.write_text(json.dumps(ceiling, indent=2) + "\n")
+    click.echo(json.dumps(ceiling, indent=2))
+    click.echo(f"wrote {ceiling_path}")
+
+
 if __name__ == "__main__":
     main()
