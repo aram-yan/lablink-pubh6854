@@ -42,15 +42,24 @@ _PUNCT = re.compile(r"[^\w%\s]+")
 _WS = re.compile(r"\s+")
 
 
+def _is_missing(value) -> bool:
+    """None, NaN (pandas missing) or blank text count as absent."""
+    if value is None:
+        return True
+    if isinstance(value, float) and value != value:  # NaN
+        return True
+    return not str(value).strip()
+
+
 def normalize_label(label: str | None) -> str:
     """Lower-case, strip punctuation (keep %), collapse spaces, expand abbreviations.
 
     >>> normalize_label("Hgb, Blood (POC)")
     'hemoglobin blood poc'
     """
-    if label is None:
+    if _is_missing(label):
         return ""
-    text = label.lower().strip()
+    text = str(label).lower().strip()
     text = _PUNCT.sub(" ", text)
     text = _WS.sub(" ", text).strip()
     # multi-word abbreviations first, then single tokens
@@ -68,8 +77,8 @@ def build_query(label: str, fluid: str | None = None, category: str | None = Non
     fluid is part of the query, not an afterthought.
     """
     parts = [normalize_label(label)]
-    if fluid:
+    if not _is_missing(fluid):
         parts.append(str(fluid).lower().strip())
-    if category:
+    if not _is_missing(category):
         parts.append(str(category).lower().strip())
     return " | ".join(p for p in parts if p)

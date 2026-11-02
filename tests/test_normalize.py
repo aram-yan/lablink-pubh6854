@@ -23,6 +23,7 @@ def test_keeps_percent_sign():
 def test_handles_none_and_empty():
     assert normalize_label(None) == ""
     assert normalize_label("   ") == ""
+    assert normalize_label(float("nan")) == ""  # pandas reads blank labels as NaN
 
 
 def test_build_query_includes_fluid_and_category():
@@ -30,3 +31,8 @@ def test_build_query_includes_fluid_and_category():
         "carbon dioxide partial pressure | blood | blood gas"
     )
     assert build_query("Glucose", None, None) == "glucose"
+
+
+def test_build_query_skips_nan_parts():
+    # d_labitems has items with a missing label; the query must not become "nan"
+    assert build_query(float("nan"), "Blood", float("nan")) == "blood"
