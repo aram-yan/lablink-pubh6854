@@ -44,10 +44,14 @@ pytest                                   # offline unit tests
 lablink fetch                       # the two public files
 lablink coverage                    # how many demo items are scorable -> results/coverage.json
 lablink build-catalog --loinc data/raw/Loinc_2.80.zip   # adjust to the zip you downloaded
+lablink retrieve                    # MiniLM + FAISS top-k candidates -> results/candidates_retrieval.parquet,
+                                    # precision@1/@5 vs gold -> results/metrics_retrieval.json
 ```
 
-Pipeline commands for retrieval, reranking, LLM adjudication, evaluation and
-review are added as the stages land; see `docs/milestones.md`.
+`lablink retrieve` encodes the catalog once into `data/processed/retrieval.faiss`
+and reuses it (`--rebuild` to re-encode). Commands for reranking, LLM
+adjudication, evaluation and review are added as the stages land; see
+`docs/milestones.md`.
 
 ## Repository layout
 

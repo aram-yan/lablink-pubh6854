@@ -76,6 +76,65 @@ are ACTIVE and form the catalog. 17 tests pass, ruff clean. The zip is kept
 intact in `data/raw/` (ignored by git); nothing is extracted because the
 code reads straight from the archive.
 
+## 2026-11-01: retrieval stage (Aram)
+
+**Prompt / ask:** implement `Retriever.build/load/search` with
+all-MiniLM-L6-v2 and a FAISS `IndexFlatIP` over L2-normalised embeddings, add
+`lablink retrieve`, keep the unit tests offline, one commit per step.
+
+**AI-generated:** `src/lablink/retrieve.py` (the `Retriever` class and
+`build_or_load`), the `retrieve` command in `cli.py`, `data.gold_series`
+(gold code aligned to query position, the Series `evaluate.precision_at_k`
+expects), and `tests/test_retrieve.py`. The tests use a hashed bag-of-words
+`BagOfWordsEncoder` with the same `.encode()` surface as a
+SentenceTransformer, so the FAISS path is exercised for real while no model
+is downloaded; the one test that loads the real model is marked `network`.
+An end-to-end test drives the CLI through click's `CliRunner` on a 3-item,
+5-code fixture and checks the parquet and JSON outputs.
+
+**Checked before accepting:** the design invariant that `search()` can only
+return codes that exist in the catalog holds by construction (codes are
+looked up by FAISS row index); `k` larger than the catalog is clamped rather
+than padded with FAISS's `-1` sentinel; `load()` refuses an index whose
+vector count differs from the catalog, so a stale `retrieval.faiss` cannot
+be silently reused after the catalog changes.
+
+**Error quoted:** the first real run of `lablink retrieve` failed with
+
+```text
+  File ".../src/lablink/normalize.py", line 53, in normalize_label
+    text = label.lower().strip()
+           ^^^^^^^^^^^
+AttributeError: 'float' object has no attribute 'lower'
+```
+
+**What it meant:** three rows of `d_labitems` (itemids 51771, 51955, 52374)
+have an empty label, which pandas reads as `NaN`, a float. `normalize_label`
+guarded against `None` only, and `build_query`'s `if fluid:` test would have
+let a `NaN` fluid through as the literal text "nan". Fix: a `_is_missing`
+helper that treats `None`, `NaN` and blank strings alike, used for label,
+fluid and category, with two new tests in `tests/test_normalize.py`.
+Verified by rerunning the full suite (31 passed, 2 network tests
+deselected, `ruff check src tests` clean) and rerunning the command.
+
+**Real run (retrieval only, first ablation row):** `lablink retrieve` on the
+LOINC 2.83 catalog downloaded all-MiniLM-L6-v2 once (HuggingFace cache,
+with Windows symlink warnings that are harmless), encoded the catalog in
+about three and a half minutes on CPU, saved `data/processed/retrieval.faiss`
+(ignored by git) and wrote `results/candidates_retrieval.parquet` and
+`results/metrics_retrieval.json`. Values copied from that JSON, not typed
+from memory: 62,148 catalog codes, 1,622 queries,
+1,373 scorable, precision@1 = 0.219,
+precision@5 = 0.489, precision@20 = 0.682.
+The gap between @1 and @20 is the headroom the reranker and the LLM
+adjudicator are meant to close.
+
+**Tooling mistakes caught:** two AI edits rewrote whole files with Windows
+line endings (`cli.py`, `README.md`, `docs/milestones.md` are LF in the
+repo), which showed up as every-line diffs in `git diff --stat`. The files
+were converted back and the two affected local, unpushed commits were
+recreated so the history shows only the real changes.
+
 ## Template for new entries
 
 ```

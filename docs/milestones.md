@@ -6,8 +6,8 @@ and Dec 9 (8 min + 2 min Q&A), final report and code Dec 14.
 
 | By | Milestone | Owner | Status (2026-11-01) |
 |---|---|---|---|
-| Oct 17 | Repo scaffolded; LOINC downloaded and catalog built; baseline retrieval returns candidates | Aram | Scaffold done Nov 1 (late). LOINC download and `retrieve.py` pending |
-| Oct 31 | Reranker + evaluation harness working; first precision numbers | Aram / Isabel | `evaluate.py` metrics implemented and unit-tested; reranker pending; no numbers yet |
+| Oct 17 | Repo scaffolded; LOINC downloaded and catalog built; baseline retrieval returns candidates | Aram | Done Nov 1 (late): LOINC 2.83 catalog built, `lablink retrieve` returns candidates |
+| Oct 31 | Reranker + evaluation harness working; first precision numbers | Aram / Isabel | `evaluate.py` metrics implemented and unit-tested; retrieval-only numbers in `results/metrics_retrieval.json`; reranker pending |
 | Nov 11 | LLM stage + ablation done; working MVP for check-in | Aram / Isabel | not started |
 | Nov 25 | Human-in-the-loop review loop, DuckDB layer, error analysis complete | shared / Isabel | `db.py` schema done; review CLI pending |
 | Dec 5 | Report draft and slides | shared | not started |
@@ -16,10 +16,9 @@ and Dec 9 (8 min + 2 min Q&A), final report and code Dec 14.
 
 ## Immediate next steps
 
-1. Aram: register at loinc.org, download the LOINC table zip to `data/raw/`,
-   run `lablink build-catalog`, record the row counts.
-2. Aram: implement `Retriever.build/search` (all-MiniLM-L6-v2 + FAISS
-   IndexFlatIP), add `lablink retrieve` command, write `results/retrieval_p_at_k.json`.
+1. ~~Aram: LOINC zip in `data/raw/`, `lablink build-catalog`~~ done Nov 1.
+2. ~~Aram: `Retriever.build/search` (all-MiniLM-L6-v2 + FAISS IndexFlatIP),
+   `lablink retrieve`, `results/metrics_retrieval.json`~~ done Nov 1.
 3. Isabel: `lablink evaluate` command wrapping `evaluate.py`, plus the error
    table export; agree on the candidate-table schema in `retrieve.CANDIDATE_COLUMNS`.
 4. Both: first ablation row (retrieval only) before Nov 11.
