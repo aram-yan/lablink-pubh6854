@@ -1,0 +1,755 @@
+<title>LabLink Miss Labelling</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: a sticky progress bar; the item sheet on the left and the decision panel on the right, stacked on phones. */
+:root {
+  --bg: #f2f5f7;
+  --surface: #ffffff;
+  --sunk: #e7edf1;
+  --ink: #14202a;
+  --muted: #586874;
+  --line: #d4dde3;
+  --accent: #1c5e8e;
+  --accent-ink: #ffffff;
+  --accent-soft: #dbe9f4;
+  --good: #22764a;
+  --good-soft: #dcf0e4;
+  --warn: #a4501c;
+  --warn-soft: #f7e5d8;
+  --cap-heme: #9a7fd0;
+  --cap-chem: #c39d22;
+  --cap-gas: #3c9868;
+  --font-display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --r: 6px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e151b; --surface: #151f27; --sunk: #1b2731; --ink: #e1e8ed; --muted: #93a3af;
+    --line: #283743; --accent: #6badde; --accent-ink: #0a1620; --accent-soft: #1b3245;
+    --good: #62c48e; --good-soft: #163426; --warn: #e49e6a; --warn-soft: #3a2618;
+    --cap-heme: #b29ae4; --cap-chem: #d9b743; --cap-gas: #5bbd88;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e151b; --surface: #151f27; --sunk: #1b2731; --ink: #e1e8ed; --muted: #93a3af;
+  --line: #283743; --accent: #6badde; --accent-ink: #0a1620; --accent-soft: #1b3245;
+  --good: #62c48e; --good-soft: #163426; --warn: #e49e6a; --warn-soft: #3a2618;
+  --cap-heme: #b29ae4; --cap-chem: #d9b743; --cap-gas: #5bbd88;
+  color-scheme: dark;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.5 var(--font-body);
+}
+body::before {
+  content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px);
+  z-index: 10; background: var(--surface);
+}
+.gutter {
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1180px; margin: 0 auto; }
+button, select, input { font: inherit; color: inherit; }
+code, .mono { font-family: var(--font-mono); font-size: 0.92em; font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* top bar */
+.bar { background: var(--surface); border-bottom: 1px solid var(--line); }
+@media (min-width: 700px) { .bar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; } }
+.bar-inner { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding-block: 10px 8px; }
+.brand { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.brand b { font: 600 18px/1.2 var(--font-display); letter-spacing: 0.01em; }
+.brand span { color: var(--muted); font-size: 13px; }
+.modes { display: flex; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.modes button {
+  border: 0; background: transparent; padding: 5px 12px; cursor: pointer; font-size: 14px;
+  display: flex; gap: 6px; align-items: baseline;
+}
+.modes button + button { border-left: 1px solid var(--line); }
+.modes button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.modes .n { font-family: var(--font-mono); font-size: 12px; opacity: 0.8; }
+.who { margin-left: auto; font-size: 14px; color: var(--muted); display: flex; gap: 6px; align-items: baseline; min-width: 0; }
+.who strong { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+.link { border: 0; background: none; padding: 0; color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.progress-row { display: flex; align-items: center; gap: 12px; padding-block: 0 10px; }
+.track { flex: 1; height: 6px; background: var(--sunk); border-radius: 3px; overflow: hidden; min-width: 0; }
+.fill { height: 100%; width: 0; background: var(--good); transition: width 0.3s ease; }
+.progress-text { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* notices */
+.notice {
+  margin-top: 12px; padding: 10px 12px; border-radius: var(--r); font-size: 14px;
+  background: var(--warn-soft); color: var(--ink); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent);
+}
+.notice.info { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+
+/* filters */
+.filters { display: flex; flex-wrap: wrap; gap: 10px 14px; padding-block: 14px 4px; align-items: end; }
+.filters label { display: grid; gap: 2px; font-size: 12px; color: var(--muted); letter-spacing: 0.02em; }
+.filters select {
+  min-width: 0; max-width: 100%; padding: 5px 8px; border: 1px solid var(--line); border-radius: var(--r);
+  background: var(--surface); font-size: 14px;
+}
+.view-count { margin-left: auto; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* work area */
+.work { display: grid; gap: 16px; padding-block: 12px 24px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 900px) {
+  .work { grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr); align-items: start; }
+  .decide { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 96px); }
+}
+.sheet, .decide { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); min-width: 0; }
+.sheet { padding: 18px 20px; display: grid; gap: 18px; }
+.decide { padding: 16px; display: grid; gap: 14px; }
+.empty { padding: 32px 20px; color: var(--muted); text-align: center; }
+
+.item-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--muted); }
+.item-label {
+  margin: 4px 0 8px; font: 600 clamp(24px, 4.2vw, 32px)/1.15 var(--font-display);
+  text-wrap: balance; overflow-wrap: anywhere;
+}
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px;
+  background: var(--sunk); font-size: 13px; white-space: nowrap;
+}
+.chip.warn { background: var(--warn-soft); color: var(--warn); }
+.chip.good { background: var(--good-soft); color: var(--good); }
+.chip.cal { background: var(--accent-soft); color: var(--accent); }
+.cap { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
+.cap.heme { background: var(--cap-heme); } .cap.chem { background: var(--cap-chem); } .cap.gas { background: var(--cap-gas); }
+.query { margin: 10px 0 0; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+.query code { color: var(--ink); }
+
+h2 { margin: 0 0 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.pair { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+.slot { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r); min-width: 0; }
+.slot.gold { border-color: color-mix(in srgb, var(--good) 45%, var(--line)); }
+.code-line { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.code-line code { font-weight: 500; }
+.code-line .nm { overflow-wrap: anywhere; min-width: 0; }
+.ranks { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 10px 0 0; font-size: 13px; }
+.ranks dt { color: var(--muted); }
+.ranks dd { margin: 0; font-variant-numeric: tabular-nums; }
+.ranks dd.hit { color: var(--good); font-weight: 600; }
+.aside-line { margin: 10px 0 0; padding-top: 8px; border-top: 1px dashed var(--line); font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { text-align: left; font-size: 12px; font-weight: 500; color: var(--muted); padding: 4px 8px; border-bottom: 1px solid var(--line); }
+td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+td.r, th.r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.c { white-space: nowrap; }
+tr.is-gold td { background: var(--good-soft); }
+tr.is-gold td:first-child { box-shadow: inset 3px 0 0 var(--good); }
+.gold-tag { font-size: 11px; font-weight: 600; color: var(--good); letter-spacing: 0.04em; margin-left: 6px; }
+
+/* decision panel */
+.current { font-size: 14px; padding: 10px 12px; border-radius: var(--r); background: var(--sunk); overflow-wrap: anywhere; }
+.current b { font-family: var(--font-mono); font-weight: 500; }
+.current .sub { display: block; color: var(--muted); font-size: 13px; }
+.cats { display: grid; gap: 6px; grid-template-columns: 1fr; }
+.cat {
+  display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 0 8px; text-align: left; cursor: pointer;
+  padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface);
+}
+.cat:hover:not(:disabled) { border-color: var(--accent); }
+.cat:disabled { cursor: not-allowed; opacity: 0.55; }
+.cat kbd {
+  grid-row: span 2; align-self: center; font: 500 12px/20px var(--font-mono); text-align: center;
+  border: 1px solid var(--line); border-radius: 4px; background: var(--sunk);
+}
+.cat .code { font-family: var(--font-mono); font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+.cat .what { font-size: 12px; color: var(--muted); line-height: 1.35; }
+.cat.hint { border-style: dashed; border-color: var(--accent); }
+.cat[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.cat[aria-pressed="true"] .what { color: inherit; opacity: 0.85; }
+.cat[aria-pressed="true"] kbd { background: transparent; border-color: currentColor; }
+.note-field { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.note-field input {
+  padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); width: 100%;
+  box-sizing: border-box;
+}
+.nav { display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 6px; }
+.btn {
+  padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface);
+  cursor: pointer; font-size: 14px; white-space: nowrap;
+}
+.btn:hover:not(:disabled) { border-color: var(--accent); }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.status { min-height: 1.5em; margin: 0; font-size: 13px; color: var(--muted); }
+.status.bad { color: var(--warn); }
+.keys { font-size: 13px; color: var(--muted); }
+.keys summary { cursor: pointer; }
+.keys dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 8px 0 0; }
+.keys dt { font-family: var(--font-mono); }
+.keys dd { margin: 0; }
+
+.who-form { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--accent); border-radius: var(--r); background: var(--accent-soft); }
+.who-form p { margin: 0; font-size: 14px; }
+.who-form .row { display: flex; gap: 6px; }
+.who-form input { flex: 1; min-width: 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+
+/* export */
+.export { border-top: 1px solid var(--line); padding-block: 14px 28px; display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; font-size: 13px; color: var(--muted); }
+.export p { margin: 0; flex: 1 1 280px; min-width: 0; }
+#tsv-fallback { width: 100%; height: 120px; font: 12px var(--font-mono); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-sizing: border-box; }
+
+@media (prefers-reduced-motion: reduce) { .fill { transition: none; } }
+</style>
+
+<header class="bar gutter">
+  <div class="wrap">
+    <div class="bar-inner">
+      <div class="brand"><b>LabLink labelling</b><span>retrieval misses at k = 5</span></div>
+      <div class="modes" role="group" aria-label="Queue">
+        <button id="mode-all" type="button" aria-pressed="true">All misses <span class="n" id="mode-all-n">…</span></button>
+        <button id="mode-cal" type="button" aria-pressed="false">Calibration <span class="n" id="mode-cal-n">…</span></button>
+      </div>
+      <div class="who">Labelling as <strong id="who-name">…</strong> <button id="who-change" class="link" type="button">change</button></div>
+    </div>
+    <div class="progress-row">
+      <div class="track" role="progressbar" id="progress" aria-label="Labelled" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"><div class="fill" id="fill"></div></div>
+      <span class="progress-text" id="progress-text">Loading the queue…</span>
+    </div>
+  </div>
+</header>
+
+<div class="gutter">
+  <div class="wrap">
+    <div class="notice" id="notice" hidden></div>
+    <div class="notice info" id="cal-notice" hidden>Calibration: label these 50 items without looking at anyone else's answers. Your answers are stored under your name, apart from the main labels, so the two reviewers can be compared. Do this set before browsing the main labels.</div>
+
+    <section class="filters" aria-label="Filters">
+      <label>Order
+        <select id="f-order"><option value="unlabelled">Unlabelled first</option><option value="itemid">By itemid</option></select>
+      </label>
+      <label>Fluid <select id="f-fluid"><option value="">Any</option></select></label>
+      <label>Lab category <select id="f-cat"><option value="">Any</option></select></label>
+      <label>Gold in catalog
+        <select id="f-gic"><option value="">Any</option><option value="true">Yes</option><option value="false">No</option></select>
+      </label>
+      <label>Label <select id="f-label"><option value="">Any</option><option value="__none">Unlabelled</option></select></label>
+      <span class="view-count" id="view-count"></span>
+    </section>
+
+    <main class="work">
+      <article class="sheet" id="sheet"><div class="empty">Loading the 673 retrieval misses…</div></article>
+
+      <aside class="decide" aria-label="Decision">
+        <form class="who-form" id="who-form" hidden>
+          <p>Who is labelling? Your name goes into the <code>reviewer</code> column and is remembered in this browser.</p>
+          <div class="row"><input id="who-input" type="text" autocomplete="name" placeholder="e.g. Isabel Berdecio" required><button class="btn primary" type="submit">Start</button></div>
+        </form>
+        <div class="current" id="current">Not labelled yet</div>
+        <div class="cats" id="cats"></div>
+        <label class="note-field" for="note">Note (optional; Enter saves it)
+          <input id="note" type="text" maxlength="500" autocomplete="off">
+        </label>
+        <div class="nav">
+          <button class="btn" id="prev" type="button">← Prev</button>
+          <button class="btn" id="next-unl" type="button">Next unlabelled</button>
+          <button class="btn" id="next" type="button">Next →</button>
+        </div>
+        <p class="status" id="status" aria-live="polite"></p>
+        <details class="keys">
+          <summary>Keyboard</summary>
+          <dl>
+            <dt>1–7</dt><dd>label this item and go to the next</dd>
+            <dt>← →</dt><dd>previous / next item</dd>
+            <dt>U</dt><dd>next unlabelled item</dd>
+            <dt>N</dt><dd>write a note; Enter saves it, Esc leaves the field</dd>
+          </dl>
+        </details>
+      </aside>
+    </main>
+  </div>
+</div>
+
+<footer class="gutter">
+  <div class="wrap export">
+    <button class="btn" id="dl" type="button" hidden>Download TSV</button>
+    <button class="btn" id="copy" type="button">Copy TSV</button>
+    <p>Main labels for all queue items in the columns of <code>annotations/error_labels_retrieval.tsv</code>, sorted by itemid. The download is named <code>.tsv.txt</code> because this viewer cannot save <code>.tsv</code> files; remove the <code>.txt</code>. The committed file is normally synced from the label store by Aram.</p>
+    <textarea id="tsv-fallback" readonly hidden aria-label="TSV text"></textarea>
+  </div>
+</footer>
+
+<script>
+(async () => {
+  "use strict";
+  const CATEGORIES = [
+    ["cryptic", "Label has almost no text signal"],
+    ["specimen", "Right analyte, wrong specimen"],
+    ["synonym", "Analyte named differently"],
+    ["axis", "Right analyte and specimen, wrong property or method"],
+    ["not_in_catalog", "Gold code is not in the catalog"],
+    ["gold_doubtful", "Curated gold code looks wrong"],
+    ["unclear", "Cannot tell"],
+  ];
+  const TSV_COLUMNS = [
+    "query_idx", "itemid", "label", "fluid", "category", "query", "gold", "gold_name",
+    "gold_in_catalog", "gold_rank", "top1", "top1_name",
+    "error_category", "note", "reviewer", "labelled_at",
+  ];
+  const CAPS = { "Hematology": "heme", "Chemistry": "chem", "Blood Gas": "gas" };
+
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, attrs = {}, ...kids) => {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v == null || v === false) continue;
+      if (k === "class") n.className = v; else n.setAttribute(k, v === true ? "" : v);
+    }
+    for (const k of kids.flat()) if (k != null && k !== false) n.append(k instanceof Node ? k : String(k));
+    return n;
+  };
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch { /* per-browser convenience only */ } },
+  };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const use = (name) => (window.claude && typeof window.claude.use === "function")
+    ? window.claude.use(name).catch(() => null) : Promise.resolve(null);
+  const slug = (s) => (s || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "reviewer";
+  const when = (iso) => {
+    const d = new Date(iso);
+    return isNaN(d) ? "" : d.toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  };
+
+  const S = {
+    items: [], byId: new Map(), calibIds: new Set(),
+    labels: new Map(), calib: new Map(),
+    reviewer: { name: store.get("lablink.reviewer") || "", id: null },
+    mode: store.get("lablink.mode") === "cal" ? "cal" : "all",
+    filters: { order: "unlabelled", fluid: "", cat: "", gic: "", label: "" },
+    order: [], pos: 0,
+    db: null, canWrite: true, drafts: new Map(),
+  };
+
+  // ---- labels ------------------------------------------------------------
+  const myCalibKey = (itemid) => `${itemid}--${slug(S.reviewer.name)}`;
+  function labelFor(itemid) {
+    if (S.mode === "cal") return S.reviewer.name ? S.calib.get(myCalibKey(itemid)) : undefined;
+    return S.labels.get(String(itemid));
+  }
+  const current = () => S.byId.get(S.order[S.pos]);
+
+  function rebuildOrder(keepId) {
+    const f = S.filters;
+    let list = S.mode === "cal" ? S.items.filter((it) => S.calibIds.has(it.itemid)) : S.items.slice();
+    if (f.fluid) list = list.filter((it) => it.fluid === f.fluid);
+    if (f.cat) list = list.filter((it) => it.category === f.cat);
+    if (f.gic) list = list.filter((it) => String(it.gold_in_catalog) === f.gic);
+    if (f.label === "__none") list = list.filter((it) => !labelFor(it.itemid));
+    else if (f.label) list = list.filter((it) => labelFor(it.itemid)?.category === f.label);
+    if (f.order === "unlabelled") {
+      list = [...list.filter((it) => !labelFor(it.itemid)), ...list.filter((it) => labelFor(it.itemid))];
+    }
+    S.order = list.map((it) => it.itemid);
+    const i = keepId == null ? -1 : S.order.indexOf(keepId);
+    S.pos = i >= 0 ? i : 0;
+  }
+
+  // ---- rendering ---------------------------------------------------------
+  function setStatus(text, bad = false) {
+    const s = $("status");
+    s.textContent = text;
+    s.classList.toggle("bad", bad);
+  }
+  function setNotice(text) {
+    $("notice").textContent = text || "";
+    $("notice").hidden = !text;
+  }
+
+  function renderBar() {
+    $("mode-all").setAttribute("aria-pressed", String(S.mode === "all"));
+    $("mode-cal").setAttribute("aria-pressed", String(S.mode === "cal"));
+    $("cal-notice").hidden = S.mode !== "cal";
+    $("who-name").textContent = S.reviewer.name || "nobody yet";
+    let done, total, text;
+    if (S.mode === "cal") {
+      total = S.calibIds.size;
+      done = [...S.calibIds].filter((id) => labelFor(id)).length;
+      const others = new Map();
+      for (const d of S.calib.values()) {
+        if (!d || !S.calibIds.has(d.itemid) || slug(d.reviewer) === slug(S.reviewer.name)) continue;
+        others.set(d.reviewer, (others.get(d.reviewer) || 0) + 1);
+      }
+      const rest = [...others].map(([who, n]) => `${who} ${n}/${total}`).join(" · ");
+      text = `You: ${done} of ${total}` + (rest ? ` · ${rest}` : "");
+    } else {
+      total = S.items.length;
+      done = S.items.filter((it) => S.labels.has(String(it.itemid))).length;
+      text = `${done} of ${total} labelled · ${total - done} to go`;
+    }
+    $("fill").style.width = total ? `${(100 * done) / total}%` : "0";
+    $("progress").setAttribute("aria-valuemax", String(total));
+    $("progress").setAttribute("aria-valuenow", String(done));
+    $("progress-text").textContent = text;
+    $("view-count").textContent = S.order.length
+      ? `Item ${S.pos + 1} of ${S.order.length} in this view` : "No items match these filters";
+  }
+
+  function rankText(rank) {
+    return rank == null ? "not in top 50" : `#${rank}`;
+  }
+
+  function renderItem() {
+    const sheet = $("sheet");
+    const it = current();
+    if (!it) {
+      sheet.replaceChildren(el("div", { class: "empty" }, S.items.length
+        ? "No items match these filters. Change a filter above to see more."
+        : "The queue is empty."));
+      return;
+    }
+    const chips = el("div", { class: "chips" },
+      el("span", { class: "chip" }, it.fluid || "no fluid"),
+      el("span", { class: "chip" }, el("i", { class: `cap ${CAPS[it.category] || ""}` }), it.category || "no category"),
+      it.gold_in_catalog
+        ? el("span", { class: "chip" }, "gold in catalog")
+        : el("span", { class: "chip warn" }, "gold not in catalog"),
+      S.calibIds.has(it.itemid) ? el("span", { class: "chip cal" }, "calibration item") : null,
+    );
+    const rerankHit = it.gold_rank_rerank != null && it.gold_rank_rerank <= 5;
+    const gold = el("section", { class: "slot gold" },
+      el("h2", {}, "Gold (MIMIC mapping)"),
+      el("div", { class: "code-line" }, el("code", {}, it.gold || "–"), el("span", { class: "nm" }, it.gold_name || "")),
+      el("dl", { class: "ranks" },
+        el("dt", {}, "retrieval rank"), el("dd", {}, rankText(it.gold_rank_retrieval)),
+        el("dt", {}, "rerank rank"),
+        el("dd", { class: rerankHit ? "hit" : null }, rankText(it.gold_rank_rerank) + (rerankHit ? " (in top 5)" : "")),
+      ),
+    );
+    const top1 = el("section", { class: "slot" },
+      el("h2", {}, "Top 1 after rerank"),
+      el("div", { class: "code-line" }, el("code", {}, it.top1_rerank || "–"), el("span", { class: "nm" }, it.top1_rerank_name || "")),
+      el("p", { class: "aside-line" }, "Retrieval top 1: ", el("code", {}, it.top1_retrieval || "–"), " ", it.top1_retrieval_name || ""),
+    );
+    const rows = (it.candidates_rerank || []).map((c, i) => el("tr", { class: c.code === it.gold ? "is-gold" : null },
+      el("td", { class: "r" }, String(i + 1)),
+      el("td", { class: "c" }, el("code", {}, c.code), c.code === it.gold ? el("span", { class: "gold-tag" }, "GOLD") : null),
+      el("td", {}, c.name || ""),
+      el("td", { class: "r" }, el("span", { class: "mono" }, Number(c.score).toFixed(2))),
+    ));
+    const cands = el("section", {},
+      el("h2", {}, `Reranked top ${rows.length}`),
+      el("div", { class: "table-wrap" }, el("table", {},
+        el("thead", {}, el("tr", {}, el("th", { class: "r" }, "#"), el("th", {}, "LOINC"), el("th", {}, "Long common name"), el("th", { class: "r" }, "score"))),
+        el("tbody", {}, rows),
+      )),
+    );
+    sheet.replaceChildren(
+      el("header", {},
+        el("div", { class: "item-meta" }, el("span", { class: "mono" }, `itemid ${it.itemid}`), el("span", {}, `query ${it.query_idx}`)),
+        el("h1", { class: "item-label" }, it.label || "(empty label)"),
+        chips,
+        el("p", { class: "query" }, "Query sent to retrieval: ", el("code", {}, it.query || "")),
+      ),
+      el("div", { class: "pair" }, gold, top1),
+      cands,
+    );
+  }
+
+  function renderDecision() {
+    const it = current();
+    const lab = it ? labelFor(it.itemid) : undefined;
+    const box = $("current");
+    if (!it) {
+      box.textContent = "Nothing selected";
+    } else if (lab) {
+      const by = lab.reviewer ? ` by ${lab.reviewer}` : "";
+      box.replaceChildren(
+        "Labelled ", el("b", {}, lab.category || "?"), by,
+        el("span", { class: "sub" }, [when(lab.labelled_at), lab.note ? `note: ${lab.note}` : ""].filter(Boolean).join(" · ")),
+      );
+    } else {
+      const mine = S.mode === "all" && S.reviewer.name ? S.calib.get(myCalibKey(it.itemid)) : null;
+      box.replaceChildren(...["Not labelled yet",
+        mine && el("span", { class: "sub" }, `Your calibration answer was ${mine.category}; press its key to use it here.`),
+      ].filter(Boolean));
+    }
+    const writable = !!(S.db && S.canWrite && S.reviewer.name && it);
+    $("cats").querySelectorAll(".cat").forEach((b) => {
+      b.disabled = !writable;
+      b.setAttribute("aria-pressed", String(!!lab && lab.category === b.dataset.cat));
+      b.classList.toggle("hint", !!it && !lab && b.dataset.cat === "not_in_catalog" && !it.gold_in_catalog);
+    });
+    const note = $("note");
+    note.disabled = !writable;
+    if (document.activeElement !== note) note.value = it ? (S.drafts.get(it.itemid) ?? lab?.note ?? "") : "";
+    $("prev").disabled = S.pos <= 0;
+    $("next").disabled = S.pos >= S.order.length - 1;
+    $("next-unl").disabled = !S.order.some((id) => !labelFor(id));
+    $("who-form").hidden = !!S.reviewer.name;
+  }
+
+  function render() { renderBar(); renderItem(); renderDecision(); }
+
+  // ---- writing -----------------------------------------------------------
+  const chains = new Map();
+  function oneAtATime(path, fn) {
+    const next = (chains.get(path) || Promise.resolve()).catch(() => {}).then(fn);
+    chains.set(path, next);
+    return next;
+  }
+  async function retryOnce(fn) {
+    try { return await fn(); } catch (e) {
+      if (e && e.code === "unavailable") { await sleep(400 + Math.random() * 800); return fn(); }
+      throw e;
+    }
+  }
+  function writeFailed(e) {
+    const code = e && e.code;
+    if (code === "invalid_argument" || code === "revoked" || code === "not_granted") {
+      S.canWrite = false;
+      setNotice("This account can see the labels but cannot save them. Ask Aram to invite you to this artifact as an Editor, then reload.");
+      render();
+    } else if (code === "quota_exceeded") {
+      setStatus(`Not saved: the label store is full (${e.message}).`, true);
+    } else {
+      setStatus(`Not saved: ${(e && e.message) || "the label store did not answer"}. Try again.`, true);
+    }
+  }
+
+  async function save(it, category, { advance }) {
+    if (!S.db || !S.canWrite || !it) return;
+    if (!S.reviewer.name) { $("who-input").focus(); return; }
+    const body = {
+      itemid: it.itemid,
+      category,
+      note: ($("note").value || "").replace(/[\t\r\n]+/g, " ").trim(),
+      reviewer: S.reviewer.name,
+      reviewer_id: S.reviewer.id,
+      labelled_at: new Date().toISOString(),
+    };
+    const cal = S.mode === "cal";
+    const ref = cal ? S.db.collection("calibration").doc(myCalibKey(it.itemid))
+      : S.db.collection("labels").doc(String(it.itemid));
+    if (cal) S.calib.set(ref.id, body); else S.labels.set(ref.id, body);
+    S.drafts.delete(it.itemid);
+    if (advance && S.pos < S.order.length - 1) S.pos += 1;
+    render();
+    if (advance) showSheetTop();
+    setStatus(`Saving ${category} for ${it.itemid}…`);
+    try {
+      await oneAtATime(ref.path, () => retryOnce(() => ref.set(body)));
+      setStatus(`Saved ${category} for ${it.itemid}.`);
+    } catch (e) {
+      writeFailed(e);
+    }
+  }
+
+  // on phones the buttons sit below the item: bring the next item's top back into view
+  function showSheetTop() {
+    const sheet = $("sheet");
+    if (sheet.getBoundingClientRect().top < 0) sheet.scrollIntoView({ block: "start" });
+  }
+  function goto(pos) {
+    if (!S.order.length) return;
+    S.pos = Math.max(0, Math.min(S.order.length - 1, pos));
+    render();
+    showSheetTop();
+  }
+  function nextUnlabelled() {
+    const n = S.order.length;
+    for (let k = 1; k <= n; k++) {
+      const i = (S.pos + k) % n;
+      if (!labelFor(S.order[i])) return goto(i);
+    }
+    setStatus("Everything in this view is labelled.");
+  }
+
+  // ---- export ------------------------------------------------------------
+  function tsvField(v) {
+    if (v == null) return "";
+    const s = String(v);
+    return /[\t\n\r"]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  }
+  function buildTsv() {
+    const lines = [TSV_COLUMNS.join("\t")];
+    for (const it of S.items) {
+      const l = S.labels.get(String(it.itemid));
+      lines.push([
+        it.query_idx, it.itemid, it.label, it.fluid, it.category, it.query, it.gold, it.gold_name,
+        it.gold_in_catalog ? "True" : "False",
+        it.gold_rank_retrieval == null ? "" : `${it.gold_rank_retrieval}.0`,
+        it.top1_retrieval, it.top1_retrieval_name,
+        l?.category, l?.note, l?.reviewer, l?.labelled_at,
+      ].map(tsvField).join("\t"));
+    }
+    return lines.join("\n") + "\n";
+  }
+
+  // ---- controls ----------------------------------------------------------
+  $("cats").append(...CATEGORIES.map(([code, what], i) => {
+    const b = el("button", { class: "cat", type: "button", "data-cat": code, "aria-pressed": "false", disabled: true },
+      el("kbd", {}, String(i + 1)), el("span", { class: "code" }, code), el("span", { class: "what" }, what));
+    b.addEventListener("click", () => save(current(), code, { advance: true }));
+    return b;
+  }));
+  $("prev").addEventListener("click", () => goto(S.pos - 1));
+  $("next").addEventListener("click", () => goto(S.pos + 1));
+  $("next-unl").addEventListener("click", nextUnlabelled);
+  const setMode = (mode) => {
+    if (S.mode === mode) return;
+    const keep = S.order[S.pos];
+    S.mode = mode;
+    store.set("lablink.mode", mode);
+    rebuildOrder(keep);
+    render();
+  };
+  $("mode-all").addEventListener("click", () => setMode("all"));
+  $("mode-cal").addEventListener("click", () => setMode("cal"));
+  const filterIds = { order: "f-order", fluid: "f-fluid", cat: "f-cat", gic: "f-gic", label: "f-label" };
+  for (const [key, id] of Object.entries(filterIds)) {
+    $(id).addEventListener("change", (e) => {
+      S.filters[key] = e.target.value;
+      rebuildOrder(S.order[S.pos]);
+      render();
+    });
+  }
+  for (const [code] of CATEGORIES) $("f-label").append(el("option", { value: code }, code));
+
+  const note = $("note");
+  note.addEventListener("input", () => { const it = current(); if (it) S.drafts.set(it.itemid, note.value); });
+  note.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { note.blur(); e.preventDefault(); }
+    if (e.key === "Enter") {
+      e.preventDefault();
+      const it = current();
+      const lab = it && labelFor(it.itemid);
+      if (lab) save(it, lab.category, { advance: false });
+      else setStatus("Note kept. Pick a category to save the label with it.");
+      note.blur();
+    }
+  });
+
+  $("who-change").addEventListener("click", () => {
+    $("who-form").hidden = false;
+    $("who-input").value = S.reviewer.name;
+    $("who-input").focus();
+  });
+  $("who-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const name = $("who-input").value.trim().replace(/\s+/g, " ");
+    if (!name) return;
+    S.reviewer.name = name;
+    store.set("lablink.reviewer", name);
+    rebuildOrder(S.order[S.pos]);
+    render();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const t = e.target;
+    if (t && (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA")) return;
+    const k = e.key;
+    if (k >= "1" && k <= String(CATEGORIES.length)) {
+      const b = $("cats").children[Number(k) - 1];
+      if (b && !b.disabled) { e.preventDefault(); b.click(); }
+    } else if (k === "ArrowRight") { e.preventDefault(); goto(S.pos + 1); }
+    else if (k === "ArrowLeft") { e.preventDefault(); goto(S.pos - 1); }
+    else if (k === "u" || k === "U") { e.preventDefault(); nextUnlabelled(); }
+    else if (k === "n" || k === "N") { if (!note.disabled) { e.preventDefault(); note.focus(); } }
+  });
+
+  $("copy").addEventListener("click", async () => {
+    const text = buildTsv();
+    try {
+      await navigator.clipboard.writeText(text);
+      setStatus(`Copied ${S.items.length} rows as TSV.`);
+    } catch {
+      const ta = $("tsv-fallback");
+      ta.hidden = false;
+      ta.value = text;
+      ta.focus();
+      ta.select();
+      setStatus("Copying was refused here; the TSV is selected below, copy it with Ctrl+C.");
+    }
+  });
+
+  // ---- load --------------------------------------------------------------
+  try {
+    const [q, c] = await Promise.all([
+      fetch("labeling_queue.json").then((r) => { if (!r.ok) throw new Error(`labeling_queue.json: HTTP ${r.status}`); return r.json(); }),
+      fetch("calibration_ids.json").then((r) => { if (!r.ok) throw new Error(`calibration_ids.json: HTTP ${r.status}`); return r.json(); }),
+    ]);
+    S.items = (q.items || []).slice().sort((a, b) => a.itemid - b.itemid);
+    S.byId = new Map(S.items.map((it) => [it.itemid, it]));
+    S.calibIds = new Set((c.itemids || []).filter((id) => S.byId.has(id)));
+  } catch (e) {
+    $("sheet").replaceChildren(el("div", { class: "empty" },
+      `The queue could not be loaded (${e.message}). The file is written by "lablink export-queue" and published next to this page; republish the artifact with it.`));
+    $("progress-text").textContent = "No queue";
+    return;
+  }
+  $("mode-all-n").textContent = String(S.items.length);
+  $("mode-cal-n").textContent = String(S.calibIds.size);
+  const values = (key) => [...new Set(S.items.map((it) => it[key]).filter(Boolean))].sort();
+  for (const v of values("fluid")) $("f-fluid").append(el("option", { value: v }, v));
+  for (const v of values("category")) $("f-cat").append(el("option", { value: v }, v));
+  rebuildOrder(null);
+  render();
+  setStatus("Connecting to the label store…");
+
+  const [db, user, downloads] = await Promise.all([use("db"), use("user"), use("downloads")]);
+  if (downloads) {
+    $("dl").hidden = false;
+    $("dl").addEventListener("click", async () => {
+      try {
+        await downloads.save({ filename: "error_labels_retrieval.tsv.txt", data: buildTsv() });
+        setStatus("TSV saved. Rename it to error_labels_retrieval.tsv.");
+      } catch (e) {
+        if (e && e.code !== "declined") setStatus(`Download failed: ${e.message || e.code}.`, true);
+      }
+    });
+  }
+  if (user) {
+    const me = await user.me();
+    S.reviewer.id = me.id;
+    if (!S.reviewer.name && me.name) S.reviewer.name = me.name;
+    if ((await user.can("data.write")) === false) S.canWrite = false;
+  }
+  if (!db) {
+    setNotice("Labels cannot be saved in this view. Open the artifact on claude.ai while signed in to the account it was shared with.");
+    setStatus("");
+    render();
+    return;
+  }
+  S.db = db;
+  if (!S.canWrite) setNotice("This account can see the labels but cannot save them. Ask Aram to invite you to this artifact as an Editor.");
+  render();
+
+  let waiting = 2;
+  const slow = setTimeout(() => setStatus("The label store has not answered yet; labels shown may be out of date.", true), 10000);
+  const listen = (coll, target) => {
+    let first = true;
+    db.collection(coll).onSnapshot((snap) => {
+      target.clear();
+      for (const d of snap.docs) if (d.exists) target.set(d.id, d.data());
+      if (first && !snap.metadata.fromCache) {
+        first = false;
+        // both collections confirmed: order the queue by what is really labelled
+        if (--waiting === 0) { clearTimeout(slow); setStatus(""); rebuildOrder(null); }
+      }
+      render();
+    }, (e) => {
+      clearTimeout(slow);
+      setStatus(`Lost the connection to the label store (${e.message || e.code}). Reload to try again.`, true);
+    });
+  };
+  listen("labels", S.labels);
+  listen("calibration", S.calib);
+})();
+</script>
