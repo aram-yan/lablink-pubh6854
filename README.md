@@ -45,12 +45,17 @@ lablink fetch                       # the two public files
 lablink coverage                    # how many demo items are scorable -> results/coverage.json
 lablink build-catalog --loinc data/raw/Loinc_2.80.zip   # adjust to the zip you downloaded
 lablink retrieve                    # MiniLM + FAISS top-k candidates -> results/candidates_retrieval.parquet,
-                                    # precision@1/@5 vs gold -> results/metrics_retrieval.json
+                                    # recall@1/5/20/50 vs gold -> results/metrics_retrieval.json
+lablink errors                      # misses at top-5 with the gold code's rank -> results/errors_retrieval.tsv,
+                                    # share of gold codes present in the catalog -> results/recall_ceiling.json
 ```
 
 `lablink retrieve` encodes the catalog once into `data/processed/retrieval.faiss`
-and reuses it (`--rebuild` to re-encode). Commands for reranking, LLM
-adjudication, evaluation and review are added as the stages land; see
+and reuses it (`--rebuild` to re-encode after `build-catalog`). Because every
+item has exactly one gold code, "gold in the top-k" is reported as recall@k.
+`lablink errors` takes any stage's candidate parquet, so the same error table
+is produced for the reranked and adjudicated outputs later. Commands for
+reranking, LLM adjudication and review are added as the stages land; see
 `docs/milestones.md`.
 
 ## Repository layout

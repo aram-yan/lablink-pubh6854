@@ -135,6 +135,88 @@ repo), which showed up as every-line diffs in `git diff --stat`. The files
 were converted back and the two affected local, unpushed commits were
 recreated so the history shows only the real changes.
 
+## 2026-11-01: raising retrieval recall before the reranker (Aram)
+
+**Prompt / ask:** diagnose why gold codes are missed, add an `lablink
+errors` command, put LOINC synonyms (RELATEDNAMES2) into the catalog text,
+map MIMIC fluids to LOINC specimen words, report recall@k with k = 50, and
+show before/after numbers from the metrics files.
+
+**Diagnosis checked against the data first:** before any change, the recall
+ceiling was recomputed from `data/processed/loinc_catalog.parquet`, the gold
+file and the full LOINC 2.83 table rather than taken from the prompt. The
+numbers matched the prompt's diagnosis and are now written by
+`lablink errors` to `results/recall_ceiling.json`: of the scorable items,
+the gold codes absent from the catalog are either active but not lab class
+(CLASSTYPE 2 or 3), DISCOURAGED or DEPRECATED, or missing from the 2.83
+release entirely. Those cannot be retrieved by design (the catalog keeps
+active lab-class codes only) and set the ceiling for every later stage.
+
+**AI-generated:** `evaluate.gold_rank`, `evaluate.recall_ceiling` and
+`evaluate.error_report` (new functions; `precision_at_k` and `error_table`
+are untouched and still used underneath), the `errors` command,
+`catalog.make_catalog_text` with its separator-aware truncation,
+`normalize.FLUID_TO_SPECIMEN` / `specimen_words`, and the recall keys in the
+`retrieve` metrics. Tests: `tests/test_errors.py` (helpers plus an offline
+`CliRunner` run of the command on a 4-item fixture with a one-row Loinc.csv),
+truncation tests in `tests/test_catalog.py`, fluid-mapping tests in
+`tests/test_normalize.py`, and the updated metric keys in
+`tests/test_retrieve.py`.
+
+**Error quoted:** the only failure this round was a lint error on the new
+command:
+
+```text
+E501 Line too long (101 > 100)
+   --> src\lablink\cli.py:155:101
+```
+
+**What it meant:** a click option's help string ran one character past the
+project's 100-column limit. Fixed by shortening the help text; `ruff check
+src tests` clean afterwards.
+
+**Verification of each change:** pytest after every step (35, 37 and 39
+passing, 2 network tests deselected); `lablink errors` run on the saved v1
+candidates (`results/errors_retrieval_v1.tsv`) and the output read by eye,
+which confirmed the two miss patterns in the prompt (synonyms and
+"Blood" vs "Serum or Plasma") and that many gold codes sat at ranks 6-15,
+just outside the top 5. The rebuilt catalog was spot-checked for the three
+synonym pairs named in the prompt: the catalog text for Urate now contains
+"Uric acid", Leukocytes contains "WBC", and Thyrotropin contains "TSH".
+Catalog text lengths were checked to respect the 400-character cap.
+
+**Design choices to be aware of:** PROPERTY was dropped from the catalog
+text in favour of the synonym list, following the prompt's column list. The
+fluid map is a small explicit dict (ten MIMIC values); the placeholder fluid
+codes "Q" and "I" (flow-cytometry parameters and one DNA item) pass through
+unmapped. The old candidates were saved as
+`results/candidates_retrieval_v1.parquet` alongside the v1 metrics so the
+error analysis of the first run stays reproducible.
+
+**Outcome (values copied from `results/metrics_retrieval_v1.json` and
+`results/metrics_retrieval.json`):** same 1,373 scorable items and 62,148
+catalog codes in both runs. recall@1 0.219 -> 0.225, recall@5 0.489 -> 0.510,
+recall@20 0.682 -> 0.720; recall@50 is 0.790 and is new (v1 stopped at 20).
+The ceiling from `results/recall_ceiling.json` is 0.975, so the reranker
+starts from a candidate list that contains the gold code for 79% of items
+and can at best reach 97.5%. The v2 index rebuild took about 18.5 minutes on
+CPU versus 3.5 for v1 because the synonym text is roughly four times longer;
+`lablink errors` on the v2 candidates shows the number of gold codes never
+retrieved fell from 437 to 288 (`results/errors_retrieval_v1.tsv` vs
+`results/errors_retrieval.tsv`). Per-item check of the three synonym pairs
+named in the prompt, computed with `evaluate.gold_rank` on both candidate
+files: "Uric Acid" (Blood) went from never retrieved to rank 1 and
+"Thyroid Stimulating Hormone" to rank 21, but the three "White Blood Cells"
+(Blood) items are still not retrieved within 50 even though the catalog text
+for 6690-2 now contains "WBC". The change also shuffles items both ways: 130
+items entered the top 20 and 78 left it, so the net gain understates the
+churn a reranker will see. Honest caveat for the ablation: the v1 -> v2
+change bundles three edits (synonyms, fluid mapping, k = 50); recall@1/5/20
+are comparable across the two runs, recall@50 is not, and the individual
+contributions were not separated.
+
+**Rejected suggestions:** none this round.
+
 ## Template for new entries
 
 ```
