@@ -6,7 +6,8 @@ errors we hit, what we asked, and how each fix was verified. Entries are
 appended as work happens, newest last.
 
 **Models used so far:** Claude (Claude Fable 5.1, Anthropic) via Claude Code,
-for scaffolding and code drafting. The pipeline's own LLM stage
+for scaffolding and code drafting; Claude Opus 5.5 via Claude Code from
+2026-11-03 (labelling tool). The pipeline's own LLM stage
 (`src/lablink/adjudicate.py`) is a separate, in-product use and is evaluated
 in the ablation study, not here.
 
@@ -294,6 +295,99 @@ the threshold should be read off that file, not set by feel. The ablation
 table is sorted by pipeline stage, with versioned runs before the current
 one; the v1 row reads its `precision_at_k` keys as recall@k because the two
 are the same number with one gold code per item.
+
+## 2026-11-03: labelling artifact for issue #1, export-queue and annotations check (Aram)
+
+**Model:** Claude Opus 5.5 via Claude Code.
+
+**Prompt / ask:** replace the emailed-file hand-off in issue #1 with a web
+labelling tool published as a private claude.ai artifact with a shared
+database: `lablink export-queue` (one JSON record per retrieval miss with the
+reranked top 5), a single-file page in `tools/labeling/` (category keys 1-7,
+note, filters, progress bar, TSV download, a 50-item calibration set for an
+agreement check), `lablink annotations check`, the URL and the sync step in
+`CLAUDE.md` and `docs/milestones.md`, and issue #1 rewritten to point at the
+artifact. Show the page with three real rows before publishing.
+
+**AI-generated:** `src/lablink/labeling.py` (`build_queue`,
+`calibration_sample`), `src/lablink/annotations.py` (`check_labels`,
+`check_calibration`, `category_counts`, `cohen_kappa`, `agreement`), the
+`export-queue` and `annotations check` commands, `tests/test_labeling.py`,
+`tests/test_annotations.py`, `tools/labeling/index.html` and its README, the
+"Labelling tool" section of `CLAUDE.md`, and the new text of issue #1.
+`retrieve.py`, `rerank.py` and `evaluate.py` were not changed.
+
+**Changed from the ask (found while building; Aram accepted them after the
+preview):**
+
+- With doc id = itemid only one label per item can exist, so the second
+  reviewer's calibration answer would overwrite the first and no agreement
+  could be computed. Calibration answers go to a second collection keyed
+  `<itemid>--<reviewer>` and sync to `annotations/error_labels_calibration.tsv`,
+  which `annotations check` reads for the agreement rate and Cohen's kappa.
+- The artifact viewer only saves files with allowlisted extensions and `.tsv`
+  is not one, so "Download TSV" saves `error_labels_retrieval.tsv.txt` (TSV
+  content, to be renamed), and a "Copy TSV" button was added.
+- Queue records also carry `query_idx`, `top1_retrieval` and
+  `top1_retrieval_name`, so the page can rebuild the columns of
+  `results/errors_retrieval.tsv` exactly in its TSV export.
+- The platform advises storing only opaque viewer ids, never names. The TSV
+  needs a readable `reviewer` column, so the page stores the name (from the
+  claude.ai profile when available, otherwise typed once) next to the id.
+- The sync commit into `annotations/` goes through the `error-taxonomy`
+  branch and Isabel's pull request, because `CLAUDE.md` routes changes across
+  the ownership line through a PR.
+
+**Errors quoted:**
+
+1. Inspecting the rerank candidates through conda:
+
+   ```text
+   NotImplementedError: Support for scripts where arguments contain newlines not implemented.
+   ```
+
+   **What it meant:** `conda run` on Windows cannot pass a multi-line
+   `python -c` argument. Fix: write the snippet to a file and run the file.
+
+2. Lint on the calibration check:
+
+   ```text
+   E501 Line too long (101 > 100)
+      --> src\lablink\annotations.py:98:101
+   ```
+
+   Fix: split the call over three lines; `ruff check src tests` clean.
+
+3. The first preview showed `Not labelled yetnull` in the decision panel:
+   `replaceChildren` turns a `null` argument into the text "null". Fix:
+   filter the empty part out first. Found on the screenshot, not by a test.
+
+**Tooling mistake caught:** a scripted text replacement in `cli.py` matched
+nothing and changed nothing; it showed up because the rewritten queue file
+kept its old size. Redone as an exact edit and the file size checked again.
+
+**Checked before accepting:**
+
+- pytest after each step (55, then 63 passed; 3 network tests deselected),
+  `ruff check src tests` clean.
+- Real `lablink export-queue` run: 673 records, the same count as issue #1;
+  50 calibration items over the 17 non-empty fluid x gold_in_catalog strata,
+  each stratum with at least one item. The queue stays in `results/`
+  (git-ignored) because it holds LOINC long names.
+- `lablink annotations check` on an unlabelled copy of the 673 real rows:
+  passes, 0 labelled, every category listed with n = 0.
+- The page, in a local preview with three real rows (itemids 50802, 50826,
+  51058) and an in-memory stand-in for the database, at desktop width and at
+  375 px, light and dark: pressing 3 saved the label and moved on; no
+  horizontal scroll; no console errors. Two fixes came from the phone view:
+  category buttons in one column, and the header pinned only on wide screens.
+- After publishing: the page, the queue and the calibration file are served;
+  a probe label written to the `labels` collection read back at Contributor
+  level and was then deleted.
+- Not verified: a save from Isabel's own account, which depends on the
+  invitation level the share menu offers.
+
+**Rejected suggestions:** none this round.
 
 ## Template for new entries
 
