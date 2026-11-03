@@ -377,6 +377,84 @@ def export_queue(
     click.echo(picked.groupby(list(labeling.CALIBRATION_STRATA)).size().to_string())
 
 
+@main.group("annotations")
+def annotations_group() -> None:
+    """Hand-made labels in annotations/: validate them and summarise."""
+
+
+@annotations_group.command("check")
+@click.option(
+    "--labels", "labels_path", type=click.Path(exists=True, path_type=Path),
+    default=Path("annotations/error_labels_retrieval.tsv"), show_default=True,
+)
+@click.option(
+    "--queue", "queue_path", type=click.Path(exists=True, path_type=Path),
+    default=Path("results/labeling_queue.json"), show_default=True,
+    help="labeling_queue.json, or the errors_retrieval.tsv it was made from",
+)
+@click.option(
+    "--calibration-ids", "calibration_ids_path", type=click.Path(exists=True, path_type=Path),
+    default=Path("tools/labeling/calibration_ids.json"), show_default=True,
+)
+@click.option(
+    "--calibration-labels", "calibration_path", type=click.Path(path_type=Path),
+    default=Path("annotations/error_labels_calibration.tsv"), show_default=True,
+    help="one row per calibration item and reviewer; skipped when absent",
+)
+@click.option(
+    "--out", type=click.Path(path_type=Path),
+    default=Path("results/annotation_check.json"), show_default=True,
+)
+def annotations_check(
+    labels_path: Path, queue_path: Path, calibration_ids_path: Path, calibration_path: Path,
+    out: Path,
+) -> None:
+    """Validate the error labels; print category counts and calibration agreement.
+
+    Fails when the label file lacks a column, misses or repeats a queue itemid,
+    has rows outside the queue, or uses a category outside the allowed set.
+    Blank error_category cells are allowed: they are items not labelled yet.
+    """
+    from lablink import annotations as ann
+
+    labels = ann.read_tsv(labels_path)
+    problems = ann.check_labels(labels, ann.queue_itemids(queue_path))
+    summary: dict = {"labels": labels_path.as_posix(), "n_rows": int(len(labels))}
+    if "error_category" in labels.columns:
+        counts = ann.category_counts(labels)
+        n_labelled = int(counts["n"].sum())
+        # to_json writes NaN (share of nothing) as null, keeping the summary valid JSON
+        summary |= {"n_labelled": n_labelled,
+                    "categories": json.loads(counts.to_json(orient="records"))}
+        click.echo(f"{labels_path}: {len(labels)} rows, {n_labelled} labelled")
+        click.echo(counts.to_string(index=False, float_format=lambda v: f"{v:.3f}"))
+
+    calibration_ids = json.loads(calibration_ids_path.read_text())["itemids"]
+    if calibration_path.exists():
+        calib = ann.read_tsv(calibration_path)
+        problems += [f"calibration: {p}" for p in ann.check_calibration(calib, calibration_ids)]
+        pairs = ann.agreement(calib, calibration_ids) if "reviewer" in calib.columns else []
+        summary |= {"calibration_labels": calibration_path.as_posix(),
+                    "agreement": json.loads(pd.DataFrame(pairs).to_json(orient="records"))}
+        if not pairs:
+            click.echo("calibration: fewer than two reviewers so far, no agreement yet")
+        for p in pairs:
+            click.echo(
+                f"calibration: {p['reviewer_a']} vs {p['reviewer_b']}: {p['n']} of "
+                f"{len(calibration_ids)} items labelled by both, agreement {p['agreement']:.3f}, "
+                f"Cohen's kappa {p['kappa']:.3f}"
+            )
+    else:
+        click.echo(f"calibration: no {calibration_path} yet")
+
+    summary["problems"] = problems
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(summary, indent=2) + "\n")
+    click.echo(f"wrote {out}")
+    if problems:
+        raise click.ClickException("\n".join(["the label files have problems:", *problems]))
+
+
 ABLATION_COLUMNS = [
     "run", "stage", "model", "k", "n_scorable", "recall@1", "recall@5", "recall@20", "recall@50",
     "seconds",
