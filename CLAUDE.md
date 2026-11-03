@@ -68,7 +68,7 @@ without a code. Evaluate on the 1,373; report the others separately.
   AI tooling and no LOINC download unless stated. Do not assume she has the
   conda env until an issue says it is needed.
 - Ownership. Aram: `src/lablink/{normalize,catalog,retrieve,rerank,adjudicate,
-  review,db,cli}.py` and their tests. Isabel: `annotations/`, `notebooks/`,
+  review,db,cli,labeling,annotations}.py`, their tests and `tools/`. Isabel: `annotations/`, `notebooks/`,
   `docs/error_analysis.md`, and evaluation analyses built on `results/`.
   Shared: `README.md`, `docs/milestones.md`, `AI_USAGE.md`, the report.
   Changes across that line go through a pull request, never a direct push.
@@ -83,3 +83,45 @@ without a code. Evaluate on the 1,373; report the others separately.
 - Git-ignored inputs Isabel needs (`results/*.tsv`, metrics JSON) are sent to
   her directly; the LOINC catalog parquet is LOINC-derived and is shared only
   privately, never through the repo.
+
+## Labelling tool
+
+Issue #1 (hand-labelling the 673 retrieval misses) is done in a private
+claude.ai artifact with a shared database, not by emailing files:
+https://claude.ai/artifact/DBw9Ws8roy3tHvTHM6yZyQ
+
+- Access: private, shared with Isabel by email invitation as Editor. Never
+  add a public link: every row shows LOINC long names, and a public link also
+  turns an outside Editor read-only. Viewers must be signed in to claude.ai;
+  signed-out visitors get no database.
+- Source: `tools/labeling/index.html` (the page, no build step) and
+  `tools/labeling/calibration_ids.json` (50 itemids, seed 6854, committed).
+  The page loads `labeling_queue.json` and `calibration_ids.json` published
+  next to it. `results/labeling_queue.json` is git-ignored (LOINC names).
+  Code: `src/lablink/labeling.py` (`lablink export-queue`) and
+  `src/lablink/annotations.py` (`lablink annotations check`).
+- Database: collection `labels`, doc id = itemid, fields `category`, `note`,
+  `reviewer`, `reviewer_id`, `labelled_at`, `itemid` (one main label per
+  item, last save wins). Collection `calibration`, doc id
+  `<itemid>--<reviewer slug>`, same fields, one per item and reviewer, so
+  two reviewers never overwrite each other.
+- Republish after a queue change: `lablink errors` (retrieval), then
+  `lablink export-queue`, then publish with the Artifact tool:
+  `file_path` `tools/labeling/index.html`, `url` the artifact URL above,
+  `files` `{"labeling_queue.json": "results/labeling_queue.json",
+  "calibration_ids.json": "tools/labeling/calibration_ids.json"}`, and no
+  `capabilities` (omitting it keeps db, user and downloads). Labels survive
+  republishing. Once calibration labelling has started, keep the committed
+  50 ids: rerun `export-queue` with `--calibration-out` pointing elsewhere.
+- Sync step: read the artifact db collection `labels` with ArtifactData and
+  write `annotations/error_labels_retrieval.tsv` (input columns +
+  error_category, note, reviewer, labelled_at), sorted by itemid, then
+  commit. Input columns are those of `results/errors_retrieval.tsv`, one row
+  per queue itemid, blank label cells where an item is not labelled yet; the
+  db field `category` becomes `error_category`. Page through the collection
+  with `query.limit` 1000 and `query.cursor`. Likewise write collection
+  `calibration` to `annotations/error_labels_calibration.tsv` (itemid,
+  reviewer, error_category, note, labelled_at), sorted by itemid then
+  reviewer. Run `lablink annotations check` before committing; it must pass.
+  `annotations/` is Isabel's folder, so the sync commit goes on the
+  `error-taxonomy` branch and reaches `main` through her pull request.

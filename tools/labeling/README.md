@@ -2,7 +2,9 @@
 
 Browser tool for hand-labelling the retrieval misses (GitHub issue #1). It
 is published as a private claude.ai artifact with a shared database, so labels
-are saved as they are made and nothing is emailed.
+are saved as they are made and nothing is emailed:
+https://claude.ai/artifact/DBw9Ws8roy3tHvTHM6yZyQ (opens only for people it is
+shared with, signed in to claude.ai).
 
 | File | What | Committed? |
 |---|---|---|

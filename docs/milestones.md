@@ -20,8 +20,11 @@ and Dec 9 (8 min + 2 min Q&A), final report and code Dec 14.
 2. ~~Aram: `Retriever.build/search` (all-MiniLM-L6-v2 + FAISS IndexFlatIP),
    `lablink retrieve`, `results/metrics_retrieval.json`~~ done Nov 1.
 3. Isabel (GitHub issues labelled `isabel`, no Claude Code assumed):
-   #1 hand-label the 673 retrieval misses into error categories
-   (`annotations/error_labels_retrieval.tsv`, `docs/error_analysis.md`);
+   #1 hand-label the 673 retrieval misses into error categories in the
+   labelling artifact, https://claude.ai/artifact/DBw9Ws8roy3tHvTHM6yZyQ
+   (private, live since Nov 3; labels sync into
+   `annotations/error_labels_retrieval.tsv`, then `docs/error_analysis.md`;
+   Aram and Isabel both label the 50 calibration items for an agreement check);
    #3 pick the review threshold from `results/confidence_rerank.tsv`
    (notebook); #4 which categories the reranker fixed, labels x stages
    (notebook). Target for #1: Nov 8, before the check-in.
