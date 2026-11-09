@@ -547,5 +547,72 @@ def ablation(results_dir: Path, out: Path | None) -> None:
     click.echo(f"wrote {out}")
 
 
+ABLATION_BY_SPLIT_COLUMNS = [
+    "run", "stage", "model", "k", "part", "n_scorable",
+    "recall@1", "recall@5", "recall@20", "recall@50",
+]
+
+
+def _candidate_runs(results_dir: Path) -> list[tuple[str, Path]]:
+    """(run, candidates path) for every RESULTS_DIR/candidates_<run>.parquet."""
+    return [(p.stem.removeprefix("candidates_"), p)
+            for p in sorted(results_dir.glob("candidates_*.parquet"))]
+
+
+@main.command("ablation-by-split")
+@click.option(
+    "--results-dir", type=click.Path(path_type=Path), default=Path("results"), show_default=True
+)
+@click.option(
+    "--data-dir", type=click.Path(path_type=Path), default=Path("data"), show_default=True
+)
+@click.option(
+    "--split", "split_path", type=click.Path(exists=True, path_type=Path),
+    default=Path("tools/evaluation/split.json"), show_default=True,
+)
+@click.option(
+    "--out", type=click.Path(path_type=Path), default=None,
+    help="TSV to write (default RESULTS_DIR/ablation_by_split.tsv)",
+)
+def ablation_by_split(
+    results_dir: Path, data_dir: Path, split_path: Path, out: Path | None
+) -> None:
+    """Recall@k on the dev and test items for every RESULTS_DIR/candidates_<run>.parquet.
+
+    Recomputed from the candidate tables, so it covers runs that were
+    scored before the split existed; `all` repeats the ablation row as a
+    check. Stage and model come from metrics_<run>.json when it exists.
+    """
+    from lablink import split as split_mod
+
+    runs = _candidate_runs(results_dir)
+    if not runs:
+        raise click.ClickException(f"no candidates_*.parquet in {results_dir}")
+    items, _, gold, _ = _load_items_and_queries(data_dir)
+    parts = {"all": gold} | split_mod.gold_by_part(gold, items, split_mod.read_split(split_path))
+    rows = []
+    for run, path in runs:
+        metrics_path = results_dir / f"metrics_{run}.json"
+        info = _ablation_row(metrics_path) if metrics_path.exists() else {
+            "run": run, "stage": run.split("_")[0], "model": None}
+        candidates = pd.read_parquet(path)
+        for part, part_gold in parts.items():
+            recall = _recall_metrics(candidates, part_gold)
+            rows.append({
+                "run": run, "stage": info["stage"], "model": info["model"],
+                "k": int(candidates["rank"].max()), "part": part,
+                "n_scorable": int(part_gold.notna().sum()),
+                **{f"recall@{k}": recall.get(f"recall_at_{k}") for k in RECALL_CUTOFFS},
+            })
+    rows.sort(key=lambda r: (_STAGE_ORDER.get(r["stage"], 99), "_v" not in r["run"], r["run"],
+                             list(parts).index(r["part"])))
+    table = pd.DataFrame(rows, columns=ABLATION_BY_SPLIT_COLUMNS)
+    out = out or results_dir / "ablation_by_split.tsv"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    table.to_csv(out, sep="\t", index=False)
+    click.echo(table.to_string(index=False, float_format=lambda v: f"{v:.3f}"))
+    click.echo(f"wrote {out}")
+
+
 if __name__ == "__main__":
     main()

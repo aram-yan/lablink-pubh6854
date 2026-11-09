@@ -91,3 +91,49 @@ def test_split_command_writes_itemids_of_scorable_items_only(tmp_path):
     assert 1000 not in doc["dev"] + doc["test"]
     assert "52 scorable items" in result.output and "Blood" in result.output
     assert not any(k.startswith("C:") for k in json.dumps(doc).split('"'))  # no local paths
+
+
+def test_ablation_by_split_reports_each_part_per_candidate_table(tmp_path):
+    items = pd.DataFrame({"itemid": [11, 12, 13, 14], "fluid": "Blood", "category": "Chemistry"})
+    data_dir = _write_data_dir(tmp_path, items, ["A", "G", "ZZ", None])
+    split_path = tmp_path / "split.json"
+    split_path.write_text(json.dumps({"dev": [11, 13], "test": [12]}))
+    results = tmp_path / "results"
+    results.mkdir()
+    # query 0 hits at 1, query 1 hits at 3, query 2 never (5 deep), query 3 unscorable
+    pd.DataFrame([
+        (0, 1, "A"), (0, 2, "B"), (1, 1, "X"), (1, 2, "Y"), (1, 3, "G"),
+        *((2, r, c) for r, c in enumerate("MNOQR", start=1)), (3, 1, "P"),
+    ], columns=["query_idx", "rank", "loinc"]).to_parquet(
+        results / "candidates_demo.parquet", index=False
+    )
+    (results / "metrics_demo.json").write_text(json.dumps({"stage": "rerank", "model": "ce"}))
+    (results / "candidates_other.parquet").write_bytes(
+        (results / "candidates_demo.parquet").read_bytes()
+    )  # no metrics file: stage falls back to the run name
+
+    result = CliRunner().invoke(cli.main, [
+        "ablation-by-split", "--results-dir", str(results), "--data-dir", str(data_dir),
+        "--split", str(split_path),
+    ])
+    assert result.exit_code == 0, result.output
+    table = pd.read_csv(results / "ablation_by_split.tsv", sep="\t")
+    assert list(table.columns) == cli.ABLATION_BY_SPLIT_COLUMNS
+    assert table["run"].tolist() == ["demo"] * 3 + ["other"] * 3  # rerank sorts before unknown
+    assert table["part"].tolist() == ["all", "dev", "test"] * 2
+    demo = table[table["run"].eq("demo")].set_index("part")
+    assert demo["stage"].tolist() == ["rerank"] * 3 and demo["model"].tolist() == ["ce"] * 3
+    assert demo["n_scorable"].tolist() == [3, 2, 1]
+    assert demo["recall@1"].tolist() == pytest.approx([1 / 3, 1 / 2, 0.0])
+    assert demo["recall@5"].tolist() == pytest.approx([2 / 3, 1 / 2, 1.0])
+    assert demo["recall@20"].isna().all()  # the table is only 5 deep
+    assert table.loc[table["run"].eq("other"), "stage"].eq("other").all()
+
+
+def test_ablation_by_split_errors_without_candidate_tables(tmp_path):
+    split_path = tmp_path / "split.json"
+    split_path.write_text(json.dumps({"dev": [], "test": []}))
+    result = CliRunner().invoke(cli.main, [
+        "ablation-by-split", "--results-dir", str(tmp_path), "--split", str(split_path),
+    ])
+    assert result.exit_code != 0 and "no candidates_*.parquet" in result.output
