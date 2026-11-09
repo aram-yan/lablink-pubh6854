@@ -389,6 +389,147 @@ kept its old size. Redone as an exact edit and the file size checked again.
 
 **Rejected suggestions:** none this round.
 
+## 2026-11-09: making the labelling page clear for Isabel (Aram)
+
+**Model:** Claude Opus 5.5 via Claude Code.
+
+**Prompt / ask:** "it is not clear what Isa should do here. create a more
+intuitive interface, make her work ad choices better visible".
+
+**AI-generated:** a rewrite of `tools/labeling/index.html`, republished to the
+same artifact URL. New: a guide on first visit, three steps with progress
+(calibration, all tests, finish), plain-language reasons with examples taken
+from issue #1, a side-by-side comparison of the hospital record, the correct
+code and the system's first guess, a confirmation bar with Undo, the last
+answers, and a "My answers" view with counts per reason where any answer can
+be changed. The saved format did not change (collections, doc ids, fields and
+category codes), so the sync step and `lablink annotations check` still apply.
+
+**Design choices to be aware of:**
+
+- The comparison uses the first search's top pick, not the reranked one,
+  because these 673 items are first-search misses and the exported TSV's
+  `top1` is that pick. For 178 of them re-ranking already has the correct code
+  in its top 5, so a reranked column would often show no difference at all.
+  The reranked top 5 is still shown underneath.
+- The comparison marks only where the guess differs from the correct code. It
+  does not suggest a reason, so Isabel's labels stay independent of any rule.
+  The one hint is on `not_in_catalog`, which issue #1 defines by that flag.
+- The step 1 answers are not copied into the main labels automatically. In
+  step 2 those tests show the step 1 answer with a "Keep this answer" button.
+
+**Problems found and fixed:**
+
+1. The first pattern for splitting LOINC long names into what is measured,
+   reported as, sample and method cut names in the wrong place: on the real
+   queue, "Base excess in Blood by calculation" came out with analyte "Base",
+   and "Cholesterol in HDL [Mass/volume] in Serum or Plasma" with the whole
+   tail as the sample. Rewritten, then checked by script over all 2,926
+   distinct names in the queue: no word lost in any of them.
+2. Reading the live store showed a reviewer name in Armenian script. The
+   calibration doc id used a Latin-only slug, which is empty for such a name,
+   so any two such reviewers would have shared one key and overwritten each
+   other. The viewer's opaque id is now the fallback. The store had no
+   calibration documents yet, so nothing needed migrating.
+3. A live update redrew the Undo button, so a click could land on a button
+   that had just been replaced. It now redraws only when its content changes.
+4. At phone width the save confirmation was out of sight after the page moved
+   to the next test, so it became a floating bar. Mid-word line breaks in the
+   step names and the comparison were also fixed.
+
+**Checked before accepting:** a local preview with six real queue rows and an
+in-memory stand-in for the database, at desktop width and 375 px, light and
+dark: guide, starting a step, answering by key, Undo, a finished step, changing
+an answer under "My answers", "Keep this answer" in step 2, the Finish page; no
+horizontal scroll, no console errors. After republishing: version 2 is live with
+the same capabilities and files, and the two labels already in the store are
+intact.
+
+**Not verified:** a save on the live page, or Isabel's own view of it. The
+artifact was still readable only by its owner at republish.
+
+**Rejected suggestions:** none this round.
+
+## 2026-11-09: AI graders on the 50 calibration tests, as a pilot (Aram)
+
+**Model:** Claude Fable 5.1 via Claude Code (three independent subagents).
+
+**Prompt / ask:** while waiting for Isabel's labels, have subagents "behave
+like a human and grade each mislabeling", to test the error categories early
+and get a rough breakdown of reasons. Done as a 50-test pilot, not all 673.
+
+**Setup:** three graders, each with its own shuffled copy of the 50
+calibration tests holding exactly what the labelling page shows (hospital
+name, sample, category, the query text, gold code and name, the catalog flag,
+retrieval's first guess, the two gold ranks, the reranked top 5) plus the
+category definitions from issue #1. No other files, no web, no commands.
+Scored with `lablink.annotations.agreement`, the same code that will score
+Isabel against Aram.
+
+**Outcome (from `results/ai_grading_pilot/pilot_report.txt`):** all 150
+grades validate; pairwise agreement 0.94 / 0.92 / 0.86, Cohen's kappa
+0.92 / 0.90 / 0.82; 43 of 50 unanimous, none with three different answers.
+Majority categories: axis 17, synonym 11, not_in_catalog 8, specimen 7,
+gold_doubtful 5, cryptic 2, unclear 0. All 8 flagged items got
+`not_in_catalog` from every grader. Agreement between copies of one model
+overstates what two people would reach, and these grades are not ground
+truth: they stay in `results/` (git-ignored), never in `annotations/` or the
+labelling store, and Isabel does not see them until she has finished.
+
+**Claims checked:** a grader called the missing LD code 2532-0 a "catalog
+filter bug". loinc.org lists 2532-0 as DISCOURAGED with Map-To 14804-9 and
+14805-6, so the filter is right; but the system's first guess for the LD
+items is exactly such a successor code and is scored as a miss. Worth
+following up as an evaluation question (see the pilot report). Not checked:
+the graders' reading of individual gold codes (anti-microsomal antibody,
+Metas#, hypersegmented neutrophils); those are for Isabel's `gold_doubtful`
+notes and a look at the gold file.
+
+**Rejected / kept apart:** the graders' suggestions to add categories
+(abbreviation, retrieval noise, query-construction artefact, Map-To
+successor) were not applied; they are recorded for the category discussion
+before Isabel starts, not acted on by AI.
+
+## 2026-11-09: AI graders on all 673 retrieval misses (Aram)
+
+**Model:** Claude Opus 5.5 at high effort, 42 independent subagents (three
+graders x 14 packs of up to 50 tests), orchestrated from Claude Code.
+
+**Prompt / ask:** "do all 673, but deploy agents on Opus 5.5 High", after
+the 50-test pilot above. Same setup as the pilot: each grader saw only what
+the labelling page shows plus the issue #1 definitions; no other files, no
+web, no commands; every pack shuffled differently per grader.
+
+**Outcome (from `results/ai_grading_all/report.txt`):** 2,019 grades, each
+grader covering every queue item exactly once (one grader skipped one test
+in its first pass and was asked to fill it in). Pairwise agreement
+0.905 / 0.908 / 0.938, Cohen's kappa 0.875 / 0.879 / 0.918; 591 of 673
+unanimous, 78 with a two-of-three majority, 4 with three different answers.
+Majority categories: axis 240 (36%), synonym 188 (28%), specimen 87 (13%),
+cryptic 69 (10%), gold_doubtful 50 (7%), not_in_catalog 35 (5%), unclear 0.
+Every flagged item got `not_in_catalog` from every grader (105 of 105).
+By where the correct code sits after reranking: axis misses are mostly
+already within reach (115 of 240 in the reranked top 5, 106 at rank 6-50,
+20 never retrieved), while synonym (116 of 188) and cryptic (47 of 69)
+misses are mostly never retrieved at all.
+
+**Limits, stated for the report:** agreement between copies of one model
+overstates what two people would reach; these grades are model output, not
+ground truth, and live in `results/` (git-ignored), never in `annotations/`
+or the labelling store; Isabel does not see them until she has finished.
+The 50 `gold_doubtful` majority calls and the graders' claims about MIMIC
+or LOINC conventions were not checked against the gold file or LOINC
+beyond the 2532-0 check in the pilot entry.
+
+**What the graders asked for, 119 NEW: notes grouped by theme:** crowding
+by near-duplicate codes (43), unexpanded abbreviations and truncations (22),
+look-alike tokens such as CD13 vs CD138 (19), underspecified labels (13),
+typos in the hospital label (8), normaliser or query-expansion harm (5).
+None of these was acted on; they are input to the category discussion with
+Isabel and to the retrieval work, not changes made by AI.
+
+**Rejected suggestions:** none; nothing in the codebase was changed.
+
 ## Template for new entries
 
 ```
