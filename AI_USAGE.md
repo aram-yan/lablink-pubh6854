@@ -442,13 +442,27 @@ before the first run.
 | retrieval | 0.225 | 0.510 | 0.720 | 0.790 |
 | hybrid | 0.266 | 0.570 | 0.793 | 0.839 |
 | rerank | 0.277 | 0.582 | 0.755 | 0.790 |
+| rerank_hybrid | 0.288 | 0.593 | 0.792 | 0.839 |
 
 Hybrid beats dense-only at every cutoff, but is not a pure gain: against dense,
 147 items were gained and 65 lost at top 5, and 89 gained and 22 lost at top 50
-(counts from the separate script, from the parquet files). Rerank still leads
-at 1 and 5; it reorders the dense top 50 and cannot add codes, so its recall@50
-equals retrieval's. Not measured: the reranker run on the hybrid candidates.
+(counts from the separate script, from the parquet files). Rerank over the dense
+list still leads hybrid alone at 1 and 5; it reorders the dense top 50 and
+cannot add codes, so its recall@50 equals retrieval's.
 Not a held-out result: the idea came from looking at errors on these same items.
+
+**Follow-up run, `rerank_hybrid`:** the existing cross-encoder over the hybrid
+candidates (`lablink rerank --candidates results/candidates_hybrid.parquet`, no
+code change, its own `*_rerank_hybrid*` output files). It is the best row at 1
+and 5, and level with hybrid at 20. Its recall@50 equals hybrid's because the
+reranker only reorders; the 81,100 (query, code) pairs were checked to be the
+same set. Against rerank over the dense list, 21 items were gained and 6 lost
+at top 1, and 40 gained and 25 lost at top 5 (separate script, parquet files).
+Recall recounted outside `_recall_metrics` matched the metrics file at every
+cutoff. SHA-256 of the 16 earlier files in `results/` other than the rewritten
+`ablation.tsv` were the same before and after. Its `seconds` (2678.5) includes
+about 7.5 minutes of PC sleep and a slow spell after waking, so it is not
+comparable with rerank's 1512.5.
 
 **Rejected suggestions:** TF-IDF (BM25 adds term saturation and length
 normalisation for almost no extra code), a scipy sparse matrix (a numpy inverted
