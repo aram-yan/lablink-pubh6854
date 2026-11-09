@@ -389,6 +389,72 @@ kept its old size. Redone as an exact edit and the file size checked again.
 
 **Rejected suggestions:** none this round.
 
+## 2026-11-09: rare-word (BM25) retrieval fused with the dense candidates (Aram)
+
+**Model:** Claude Opus 5.5 via Claude Code.
+
+**Prompt / ask:** Aram observed that a rare word such as "tidal" should count
+for more than a common one such as "volume", and neither retrieval stage uses
+word rarity computed from the catalog. Add a lexical retriever over
+`catalog_text`, fuse it with the existing dense candidates by reciprocal rank
+fusion, and report it as a separate ablation row, without changing
+`retrieve.py`, `rerank.py`, `evaluate.py` or the files behind Isabel's
+673-item labelling queue.
+
+**AI-generated:** `src/lablink/lexical.py` (`tokenize`, `BM25Index`,
+`reciprocal_rank_fusion`), `tests/test_lexical.py` (19 tests on made-up
+catalogs), the `lablink hybrid` command, and `hybrid` in `_STAGE_ORDER`.
+
+**Design choices to be aware of:**
+
+- k1 = 1.5, b = 0.75 and RRF c = 60 are the usual published defaults, untuned
+  and deliberately not CLI options: the 1,373 scorable items are the only
+  labelled data, so fitting these to them would inflate the row.
+- A score tie goes to the dense list. Rank 1 in only one list scores the same
+  from either list, so this choice can decide a top-1 result.
+- Fusion cuts the union of two 50-item lists back to 50, so a dense hit low in
+  its list can be pushed out; that is where the losses below come from.
+- Plain word tokens, no stemming or stop list; numpy only, no new dependency.
+
+**Errors quoted:** none this round. Worth knowing for worktrees: the conda
+env's editable install points at the main checkout, so the worktree's code runs
+only with `PYTHONPATH` set to its `src`. Checked by printing `lablink.__file__`
+before the first run.
+
+**Checked before accepting:**
+
+- pytest 82 passed, 3 network tests deselected; `ruff check src tests` clean.
+- A BM25 score and the RRF sums are asserted against hand-computed values.
+- Real run on 62,148 catalog rows and 1,622 queries: recall@1/5/20/50 recounted
+  from the parquet files by a separate script, not through `_recall_metrics`,
+  matched `results/metrics_hybrid.json`; schema, no repeated code per query,
+  every code in the catalog, ranks contiguous, 50 candidates for every query.
+- A rerun under a different `PYTHONHASHSEED` produced an identical table.
+- SHA-256 of `candidates_retrieval.parquet`, `errors_retrieval.tsv`,
+  `labeling_queue.json`, `candidates_rerank.parquet` and the two existing
+  metrics files were the same before and after; the existing `ablation.tsv`
+  rows did not change.
+
+**Outcome (values copied from `results/ablation.tsv`):**
+
+| run | recall@1 | recall@5 | recall@20 | recall@50 |
+|---|---|---|---|---|
+| retrieval | 0.225 | 0.510 | 0.720 | 0.790 |
+| hybrid | 0.266 | 0.570 | 0.793 | 0.839 |
+| rerank | 0.277 | 0.582 | 0.755 | 0.790 |
+
+Hybrid beats dense-only at every cutoff, but is not a pure gain: against dense,
+147 items were gained and 65 lost at top 5, and 89 gained and 22 lost at top 50
+(counts from the separate script, from the parquet files). Rerank still leads
+at 1 and 5; it reorders the dense top 50 and cannot add codes, so its recall@50
+equals retrieval's. Not measured: the reranker run on the hybrid candidates.
+Not a held-out result: the idea came from looking at errors on these same items.
+
+**Rejected suggestions:** TF-IDF (BM25 adds term saturation and length
+normalisation for almost no extra code), a scipy sparse matrix (a numpy inverted
+index needs no package that `environment.yml` does not name directly), and
+k1 / b / c as CLI options (they would invite tuning on the evaluation items).
+
 ## Template for new entries
 
 ```
