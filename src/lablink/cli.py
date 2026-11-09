@@ -77,6 +77,47 @@ def coverage(data_dir: Path, out: Path | None) -> None:
     click.echo(f"wrote {out}")
 
 
+@main.command()
+@click.option(
+    "--data-dir", type=click.Path(path_type=Path), default=Path("data"), show_default=True
+)
+@click.option(
+    "--out", type=click.Path(path_type=Path),
+    default=Path("tools/evaluation/split.json"), show_default=True,
+)
+@click.option("--test-fraction", type=float, default=None, help="held out share (default 0.3)")
+@click.option("--seed", type=int, default=None, help="draw seed (default: 6854)")
+def split(data_dir: Path, out: Path, test_fraction: float | None, seed: int | None) -> None:
+    """Draw the fixed dev / test split of the scorable items (itemids only, committed).
+
+    Stratified by fluid and category over the items that have a gold LOINC
+    code. Rules, prompts and thresholds are developed on dev; test is for
+    the final report. Rerunning with the defaults reproduces the same file.
+    """
+    from lablink import split as split_mod
+
+    seed = split_mod.SPLIT_SEED if seed is None else seed
+    test_fraction = split_mod.TEST_FRACTION if test_fraction is None else test_fraction
+    items, _, gold, _ = _load_items_and_queries(data_dir)
+    scorable = items.loc[gold.notna().to_numpy(), ["itemid", *split_mod.SPLIT_STRATA]]
+    parts = split_mod.make_split(scorable, test_fraction=test_fraction, seed=seed)
+    doc = {
+        "seed": seed,
+        "strata": list(split_mod.SPLIT_STRATA),
+        "test_fraction": test_fraction,
+        "source": "d_labitems.csv.gz items with a LOINC code in d_labitems_to_loinc.csv",
+        "n_scorable": int(len(scorable)),
+        "n_dev": len(parts["dev"]),
+        "n_test": len(parts["test"]),
+        **parts,
+    }
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(doc, indent=2) + "\n", newline="\n")
+    click.echo(split_mod.stratum_table(scorable, parts).to_string(index=False))
+    click.echo(f"{len(scorable)} scorable items: {len(parts['dev'])} dev, "
+               f"{len(parts['test'])} test -> {out}")
+
+
 @main.command("build-catalog")
 @click.option(
     "--loinc", "loinc_path", type=click.Path(exists=True, path_type=Path), required=True,
