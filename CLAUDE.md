@@ -103,8 +103,9 @@ https://claude.ai/artifact/DBw9Ws8roy3tHvTHM6yZyQ
 - Database: collection `labels`, doc id = itemid, fields `category`, `note`,
   `reviewer`, `reviewer_id`, `labelled_at`, `itemid` (one main label per
   item, last save wins). Collection `calibration`, doc id
-  `<itemid>--<reviewer slug>`, same fields, one per item and reviewer, so
-  two reviewers never overwrite each other.
+  `<itemid>--<reviewer slug>` (the viewer's opaque id when the name has no
+  Latin letters), same fields, one per item and reviewer, so two reviewers
+  never overwrite each other.
 - Republish after a queue change: `lablink errors` (retrieval), then
   `lablink export-queue`, then publish with the Artifact tool:
   `file_path` `tools/labeling/index.html`, `url` the artifact URL above,
