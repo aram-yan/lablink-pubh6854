@@ -273,11 +273,19 @@ ADJUDICATE_INPUTS = (
     help="adjudicate only this many randomly drawn scorable items (a paid trial run)",
 )
 @click.option("--seed", type=int, default=6854, show_default=True, help="seed for --sample")
+@click.option(
+    "--split", "split_path", type=click.Path(exists=True, path_type=Path), default=None,
+    help="split JSON with itemid lists (e.g. tools/evaluation/split.json); use with --part",
+)
+@click.option(
+    "--part", default=None,
+    help="key in the split file whose itemids to adjudicate, e.g. dev. Tune prompts on dev only",
+)
 @click.option("--workers", type=int, default=4, show_default=True, help="parallel API calls")
 def adjudicate_cmd(
     candidates_path: Path | None, data_dir: Path, catalog_path: Path, out_dir: Path,
     run_name: str, top_n: int | None, model: str | None, effort: str | None,
-    sample: int | None, seed: int, workers: int,
+    sample: int | None, seed: int, split_path: Path | None, part: str | None, workers: int,
 ) -> None:
     """Let an LLM pick one of the top candidates per item, or abstain. Costs API money.
 
@@ -306,6 +314,16 @@ def adjudicate_cmd(
     model_name = model or adj.DEFAULT_MODEL
     top_n = top_n or adj.DEFAULT_TOP_N
     effort = effort or adj.DEFAULT_EFFORT
+
+    if (split_path is None) != (part is None):
+        raise click.ClickException("--split and --part go together")
+    if split_path is not None:
+        split = json.loads(split_path.read_text())
+        if not isinstance(split.get(part), list):
+            raise click.ClickException(f"{split_path} has no itemid list called {part!r}")
+        in_part = items.index[items["itemid"].isin(split[part])]
+        candidates = candidates[candidates["query_idx"].isin(in_part)]
+        gold = gold[gold.index.isin(in_part)]
 
     sampled_itemids = None
     if sample is not None:
@@ -352,6 +370,8 @@ def adjudicate_cmd(
         "input_recall_at_1": evaluate.precision_at_k(candidates, scored_gold, 1),
         f"input_recall_at_{top_n}": evaluate.precision_at_k(candidates, scored_gold, top_n),
         "usage": usage.as_dict(),
+        "split": str(split_path) if split_path else None,
+        "part": part,
         "sample": sample,
         "seed": seed if sample is not None else None,
         "sampled_itemids": sampled_itemids,

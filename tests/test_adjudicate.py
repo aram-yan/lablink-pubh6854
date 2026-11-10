@@ -308,6 +308,29 @@ def test_adjudicate_command_sample_and_run_name(tmp_path, monkeypatch):
     assert (results / "candidates_adjudicate_sample1.parquet").exists()
 
 
+def test_adjudicate_command_restricts_to_a_split_part(tmp_path, monkeypatch):
+    data_dir, cat_path, results = _write_inputs(tmp_path)
+    _candidates().to_parquet(results / "candidates_hybrid.parquet", index=False)
+    split = tmp_path / "split.json"
+    split.write_text(json.dumps({"dev": [12], "test": [11]}))
+    client = FakeClient(lambda prompt: _reply("2-2"))
+    monkeypatch.setattr(adj, "make_client", lambda: client)
+    base = ["--data-dir", str(data_dir), "--catalog", str(cat_path), "--out-dir", str(results)]
+
+    result = _invoke([*base, "--split", str(split), "--part", "dev", "--sample", "5"])
+    assert result.exit_code == 0, result.output
+    assert len(client.calls) == 1
+    assert client.calls[0]["messages"][0]["content"].startswith("Label: Glucose")
+    m = json.loads((results / "metrics_adjudicate.json").read_text())
+    assert m["part"] == "dev" and m["sampled_itemids"] == [12] and m["n_scorable"] == 1
+    assert m["recall_at_1"] == 1.0 and m["input_recall_at_1"] == 0.0
+
+    result = _invoke([*base, "--split", str(split)])
+    assert result.exit_code != 0 and "go together" in result.output
+    result = _invoke([*base, "--split", str(split), "--part", "nope"])
+    assert result.exit_code != 0 and "no itemid list" in result.output
+
+
 def test_adjudicate_command_errors_without_inputs_or_key(tmp_path, monkeypatch):
     data_dir, cat_path, results = _write_inputs(tmp_path)
     base = ["--data-dir", str(data_dir), "--catalog", str(cat_path), "--out-dir", str(results)]
