@@ -242,6 +242,51 @@ ADJUDICATE_INPUTS = (
 )
 
 
+def _llm_input(candidates_path: Path | None, out_dir: Path) -> Path:
+    """The candidate table an LLM stage reads: the given one, or the default in OUT_DIR."""
+    if candidates_path is None:
+        found = [out_dir / name for name in ADJUDICATE_INPUTS if (out_dir / name).exists()]
+        if not found:
+            raise click.ClickException(
+                f"no candidate table in {out_dir} (looked for {', '.join(ADJUDICATE_INPUTS)}); "
+                "pass --candidates"
+            )
+        return found[0]
+    if not candidates_path.exists():
+        raise click.ClickException(f"no candidate table at {candidates_path}")
+    return candidates_path
+
+
+def _restrict_items(
+    items: pd.DataFrame, gold: pd.Series, candidates: pd.DataFrame,
+    split_path: Path | None, part: str | None, sample: int | None, seed: int,
+) -> tuple[pd.DataFrame, pd.Series, list[int] | None]:
+    """Keep one part of a split file and/or a random sample of scorable items.
+
+    Returns (candidates, gold, sampled itemids or None), both tables cut to the kept items.
+    """
+    import numpy as np
+
+    if (split_path is None) != (part is None):
+        raise click.ClickException("--split and --part go together")
+    if split_path is not None:
+        split = json.loads(split_path.read_text())
+        if not isinstance(split.get(part), list):
+            raise click.ClickException(f"{split_path} has no itemid list called {part!r}")
+        in_part = items.index[items["itemid"].isin(split[part])]
+        candidates = candidates[candidates["query_idx"].isin(in_part)]
+        gold = gold[gold.index.isin(in_part)]
+    sampled_itemids = None
+    if sample is not None:
+        scorable = gold.dropna().index.to_numpy()
+        picked = np.sort(
+            np.random.default_rng(seed).choice(scorable, min(sample, len(scorable)), replace=False)
+        )
+        candidates = candidates[candidates["query_idx"].isin(picked)]
+        sampled_itemids = [int(i) for i in items["itemid"].to_numpy()[picked]]
+    return candidates, gold, sampled_itemids
+
+
 @main.command("adjudicate")
 @click.option(
     "--candidates", "candidates_path", type=click.Path(path_type=Path), default=None,
@@ -292,47 +337,19 @@ def adjudicate_cmd(
     The model only ever sees the candidate list; an answer outside it is
     recorded as ABSTAIN. Needs ANTHROPIC_API_KEY (in .env). Try `--sample 25` first.
     """
-    import numpy as np
-
     from lablink import adjudicate as adj
     from lablink import evaluate
 
-    if candidates_path is None:
-        found = [out_dir / name for name in ADJUDICATE_INPUTS if (out_dir / name).exists()]
-        if not found:
-            raise click.ClickException(
-                f"no candidate table in {out_dir} (looked for {', '.join(ADJUDICATE_INPUTS)}); "
-                "pass --candidates"
-            )
-        candidates_path = found[0]
-    elif not candidates_path.exists():
-        raise click.ClickException(f"no candidate table at {candidates_path}")
-
+    candidates_path = _llm_input(candidates_path, out_dir)
     items, _, gold, queries = _load_items_and_queries(data_dir)
     catalog = pd.read_parquet(catalog_path)
     candidates = pd.read_parquet(candidates_path)
     model_name = model or adj.DEFAULT_MODEL
     top_n = top_n or adj.DEFAULT_TOP_N
     effort = effort or adj.DEFAULT_EFFORT
-
-    if (split_path is None) != (part is None):
-        raise click.ClickException("--split and --part go together")
-    if split_path is not None:
-        split = json.loads(split_path.read_text())
-        if not isinstance(split.get(part), list):
-            raise click.ClickException(f"{split_path} has no itemid list called {part!r}")
-        in_part = items.index[items["itemid"].isin(split[part])]
-        candidates = candidates[candidates["query_idx"].isin(in_part)]
-        gold = gold[gold.index.isin(in_part)]
-
-    sampled_itemids = None
-    if sample is not None:
-        scorable = gold.dropna().index.to_numpy()
-        picked = np.sort(
-            np.random.default_rng(seed).choice(scorable, min(sample, len(scorable)), replace=False)
-        )
-        candidates = candidates[candidates["query_idx"].isin(picked)]
-        sampled_itemids = [int(i) for i in items["itemid"].to_numpy()[picked]]
+    candidates, gold, sampled_itemids = _restrict_items(
+        items, gold, candidates, split_path, part, sample, seed
+    )
     n_items = int(candidates["query_idx"].nunique())
     click.echo(
         f"adjudicating {n_items:,} items from {candidates_path} with {model_name} "
@@ -380,6 +397,121 @@ def adjudicate_cmd(
     metrics_path.write_text(json.dumps(metrics, indent=2) + "\n")
     click.echo(json.dumps({k: v for k, v in metrics.items() if k != "sampled_itemids"}, indent=2))
     click.echo(f"wrote {out} and {metrics_path}")
+
+
+@main.command("llm-rank")
+@click.option(
+    "--candidates", "candidates_path", type=click.Path(path_type=Path), default=None,
+    help="candidate table to rank (default: as for `adjudicate`)",
+)
+@click.option(
+    "--data-dir", type=click.Path(path_type=Path), default=Path("data"), show_default=True
+)
+@click.option(
+    "--catalog", "catalog_path", type=click.Path(exists=True, path_type=Path),
+    default=Path("data/processed/loinc_catalog.parquet"), show_default=True,
+)
+@click.option(
+    "--out-dir", type=click.Path(path_type=Path), default=Path("results"), show_default=True
+)
+@click.option(
+    "--run", "run_name", default="llm_rank", show_default=True,
+    help="names the outputs: candidates_<run>.parquet, metrics_<run>.json, llm_rank_log_<run>.tsv",
+)
+@click.option(
+    "--shows", default="50,10", show_default=True,
+    help="list size per round, e.g. 50,10: rank the top 50 and keep 10, then rank those 10",
+)
+@click.option("--model", default=None, help="Anthropic model id (default: claude-sonnet-5-5)")
+@click.option(
+    "--effort", type=click.Choice(["low", "medium", "high", "xhigh", "max"]), default=None,
+    help="thinking effort (default: medium)",
+)
+@click.option("--sample", type=int, default=None, help="rank only this many random scorable items")
+@click.option("--seed", type=int, default=6854, show_default=True, help="seed for --sample")
+@click.option(
+    "--split", "split_path", type=click.Path(exists=True, path_type=Path), default=None,
+    help="split JSON with itemid lists; use with --part",
+)
+@click.option("--part", default=None, help="key in the split file whose itemids to rank, e.g. dev")
+@click.option("--workers", type=int, default=4, show_default=True, help="parallel API calls")
+def llm_rank_cmd(
+    candidates_path: Path | None, data_dir: Path, catalog_path: Path, out_dir: Path,
+    run_name: str, shows: str, model: str | None, effort: str | None,
+    sample: int | None, seed: int, split_path: Path | None, part: str | None, workers: int,
+) -> None:
+    """Let an LLM rank the top candidates per item in shrinking rounds. Costs API money.
+
+    Experimental. The model can only reorder the candidates it is shown.
+    Needs ANTHROPIC_API_KEY (in .env). Try `--sample 25` first.
+    """
+    from lablink import adjudicate as adj
+    from lablink import llm_rank
+
+    try:
+        sizes = tuple(int(x) for x in shows.split(","))
+    except ValueError as exc:
+        raise click.ClickException(f"--shows needs comma-separated numbers: {shows!r}") from exc
+    candidates_path = _llm_input(candidates_path, out_dir)
+    items, _, gold, _ = _load_items_and_queries(data_dir)
+    catalog = pd.read_parquet(catalog_path)
+    candidates = pd.read_parquet(candidates_path)
+    model_name = model or adj.DEFAULT_MODEL
+    effort = effort or adj.DEFAULT_EFFORT
+    candidates, gold, sampled_itemids = _restrict_items(
+        items, gold, candidates, split_path, part, sample, seed
+    )
+    n_items = int(candidates["query_idx"].nunique())
+    click.echo(
+        f"ranking {n_items:,} items from {candidates_path} with {model_name} "
+        f"(rounds {sizes}, effort {effort})"
+    )
+
+    usage = adj.Usage()
+    start = time.perf_counter()
+    try:
+        ranked, log = llm_rank.cascade(
+            candidates, items, catalog, shows=sizes, model_name=model_name, effort=effort,
+            workers=workers, progress=True, usage=usage,
+        )
+    except (RuntimeError, ValueError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    seconds = time.perf_counter() - start
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out = out_dir / f"candidates_{run_name}.parquet"
+    metrics_path = out_dir / f"metrics_{run_name}.json"
+    log_path = out_dir / f"llm_rank_log_{run_name}.tsv"
+    ranked.to_parquet(out, index=False)
+    log.to_csv(log_path, sep="\t", index=False)
+    scored_gold = gold[gold.index.isin(ranked["query_idx"])]
+    outcomes = log.groupby("round")["outcome"].value_counts()
+    metrics = {
+        "stage": "llm_rank",
+        "model": model_name,
+        "effort": effort,
+        "input": str(candidates_path),
+        "k": int(ranked["rank"].max()) if len(ranked) else 0,
+        "shows": list(sizes),
+        "n_queries": n_items,
+        "n_scorable": int(scored_gold.notna().sum()),
+        "seconds": round(seconds, 1),
+        **_recall_metrics(ranked, scored_gold),
+        # the input stage's own recall on the same items, for a like-for-like comparison
+        **{f"input_{k}": v for k, v in _recall_metrics(candidates, scored_gold).items()},
+        "outcomes": {f"round{r}_{o}": int(n) for (r, o), n in outcomes.items()},
+        "invalid_numbers": int(log["n_invalid"].sum()),
+        "usage": usage.as_dict(),
+        "split": str(split_path) if split_path else None,
+        "part": part,
+        "sample": sample,
+        "seed": seed if sample is not None else None,
+        "sampled_itemids": sampled_itemids,
+        "candidates": str(out),
+    }
+    metrics_path.write_text(json.dumps(metrics, indent=2) + "\n")
+    click.echo(json.dumps({k: v for k, v in metrics.items() if k != "sampled_itemids"}, indent=2))
+    click.echo(f"wrote {out}, {metrics_path} and {log_path}")
 
 
 @main.command()
