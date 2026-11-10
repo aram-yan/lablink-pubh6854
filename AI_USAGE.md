@@ -583,6 +583,40 @@ prompt is below the minimum cacheable size); structured-output schemas
 (plain JSON with strict parsing, so a malformed answer is visible as
 `unparsed` instead of being repaired).
 
+## 2026-11-10: API key from a git-ignored `.env` file (Aram)
+
+**Tool:** Claude Code (Claude Fable 5.2).
+
+**What was asked:** where to put the Anthropic key. The assistant first
+suggested replacing the Windows user variable; Aram rejected that and asked
+for a git-ignored `.env` file instead.
+
+**What was kept:** `adjudicate.py` looks for `.env` in the working directory
+or a parent and reads `ANTHROPIC_API_KEY` from it; without one it falls back
+to the environment. The file wins over the environment, because the Windows
+variable on this machine holds the rejected key and would otherwise shadow
+it. A 401 now names where the key was read from. `.env.example` is the
+committed template; `.env` was already in `.gitignore`.
+
+**Rejected suggestions:** the Windows user variable (Aram's call); adding
+`python-dotenv` as a dependency for one variable (a 12-line parser instead).
+
+**Error met while testing:**
+
+```
+FAILED tests/test_adjudicate.py::test_adjudicate_stops_when_the_api_rejects_the_request_itself
+tests\test_adjudicate.py:192: AssertionError
+```
+
+Asked what it meant before fixing: the fail-fast test had been passing by
+timing. `ThreadPoolExecutor.map` queues every item up front, so after the
+first rejection the worker could send a second item before the queue was
+cancelled. Fixed with a `threading.Event` set on the first rejection and
+checked before every call.
+
+**How verified:** `pytest` three times in a row (83 passed, 4 deselected),
+`ruff check src tests` clean. The 25-item sample has still not been run.
+
 ## Template for new entries
 
 ```
