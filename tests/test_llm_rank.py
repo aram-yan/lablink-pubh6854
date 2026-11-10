@@ -26,7 +26,7 @@ def test_build_prompt_is_short_and_asks_for_the_best_keep():
         "1. name a",
         "2. name b",
         "Rank the candidates by how well they match the lab test, best first. "
-        "Answer with their numbers only, comma-separated.",
+        "Answer with their numbers only, comma-separated, no explanation.",
     ]
     fewer = llm_rank.build_prompt("Glucose", None, float("nan"), ["a", "b", "c"], keep=2)
     assert fewer.startswith("Lab test: Glucose\n")
@@ -35,6 +35,8 @@ def test_build_prompt_is_short_and_asks_for_the_best_keep():
 
 def test_parse_ranking_keeps_order_drops_repeats_and_counts_out_of_range():
     assert llm_rank.parse_ranking("3, 1, 3, 9, 0, 2", 3) == ([3, 1, 2], 2)
+    explained = "Candidate 2 is closest, then 1.\n\nFinal order: 2, 1, 3\n\n**2, 3, 1**\n"
+    assert llm_rank.parse_ranking(explained, 3) == ([2, 3, 1], 0)  # the last line is the answer
     assert llm_rank.parse_ranking("no idea", 3) == ([], 0)
     assert llm_rank.parse_ranking(None, 3) == ([], 0)
 

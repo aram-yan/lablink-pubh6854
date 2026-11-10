@@ -29,7 +29,7 @@ Lab test: {name}
 Candidates:
 {candidates}
 Rank the candidates by how well they match the lab test, best first. \
-Answer with {ask} only, comma-separated."""
+Answer with {ask} only, comma-separated, no explanation."""
 
 _NUMBER = re.compile(r"\d+")
 
@@ -46,10 +46,15 @@ def build_prompt(
 
 
 def parse_ranking(text: str, n_shown: int) -> tuple[list[int], int]:
-    """(valid positions in the model's order without repeats, count of invalid numbers)."""
+    """(valid positions in the model's order without repeats, count of invalid numbers).
+
+    Only the last line that holds a number is read: when the model explains
+    itself first, the numbers in the explanation are not the ranking.
+    """
+    lines = [line for line in (text or "").splitlines() if _NUMBER.search(line)]
     order: list[int] = []
     invalid = 0
-    for token in _NUMBER.findall(text or ""):
+    for token in _NUMBER.findall(lines[-1] if lines else ""):
         position = int(token)
         if not 1 <= position <= n_shown:
             invalid += 1
