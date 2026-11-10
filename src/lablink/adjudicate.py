@@ -63,6 +63,12 @@ Reply with one JSON object and nothing else, in this form:
 """
 
 _MISSING = ("", "nan", "none")
+# HTTP statuses that will fail the same way for every item: stop instead of abstaining
+_FATAL_STATUS = (400, 401, 403, 404)
+
+
+class AdjudicationError(RuntimeError):
+    """The API rejected the request itself (bad key, unknown model, bad parameters)."""
 
 
 def enforce_candidate_set(choice: str | None, allowed: set[str]) -> str:
@@ -148,12 +154,18 @@ def make_client():
 
     key = os.environ.get("ANTHROPIC_API_KEY", "")
     if not key:
-        raise RuntimeError("ANTHROPIC_API_KEY is not set; the adjudicate stage needs it")
+        raise AdjudicationError("ANTHROPIC_API_KEY is not set; the adjudicate stage needs it")
     return anthropic.Anthropic(api_key=key)
 
 
 def _ask(client, model_name: str, effort: str, prompt: str) -> tuple[str, str, str, object]:
-    """One API call -> (raw text, stop_reason, error, usage). Failures become `error`."""
+    """One API call -> (raw text, stop_reason, error, usage).
+
+    A failure that is specific to the call (rate limit after the SDK's
+    retries, server error, dropped connection) becomes `error`, so one bad
+    item does not sink a long run. A rejection of the request itself raises
+    AdjudicationError, because every other item would fail the same way.
+    """
     try:
         response = client.messages.create(
             model=model_name,
@@ -163,6 +175,8 @@ def _ask(client, model_name: str, effort: str, prompt: str) -> tuple[str, str, s
             messages=[{"role": "user", "content": prompt}],
         )
     except Exception as exc:  # noqa: BLE001 - one failed item must not sink the run
+        if getattr(exc, "status_code", None) in _FATAL_STATUS:
+            raise AdjudicationError(f"{type(exc).__name__}: {exc}") from exc
         return "", "error", f"{type(exc).__name__}: {exc}", None
     text = "".join(b.text for b in response.content if getattr(b, "type", "") == "text")
     return text, response.stop_reason or "", "", response.usage

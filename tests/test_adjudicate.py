@@ -182,6 +182,16 @@ def test_adjudicate_turns_an_api_failure_into_an_abstention():
     assert out.loc[0, "raw_response"] == "ConnectionError: boom"
 
 
+def test_adjudicate_stops_when_the_api_rejects_the_request_itself():
+    class Rejected(Exception):
+        status_code = 401
+
+    client = FakeClient(lambda prompt: Rejected("invalid x-api-key"))
+    with pytest.raises(adj.AdjudicationError, match="invalid x-api-key"):
+        adj.adjudicate(_candidates(), _items(), _catalog(), client=client, workers=1)
+    assert len(client.calls) == 1  # no further items are sent
+
+
 def test_adjudicate_validates_inputs_and_handles_empty():
     client = FakeClient(lambda prompt: _reply("ABSTAIN"))
     with pytest.raises(ValueError, match="not in the catalog"):
@@ -196,7 +206,7 @@ def test_adjudicate_validates_inputs_and_handles_empty():
 
 def test_make_client_requires_the_environment_key(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    with pytest.raises(RuntimeError, match="ANTHROPIC_API_KEY"):
+    with pytest.raises(adj.AdjudicationError, match="ANTHROPIC_API_KEY"):
         adj.make_client()
 
 
