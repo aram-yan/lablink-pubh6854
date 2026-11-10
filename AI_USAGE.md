@@ -642,6 +642,62 @@ of the 192 items whose gold code was not shown the model abstained on 115
 and picked a wrong code on 77; it gained 242 items over the reranker and
 lost 31. The 412 test items were not run.
 
+## 2026-11-10: LLM ranking in shrinking rounds, `lablink llm-rank` (Aram, branch `claude/llm-cascade`)
+
+**Tool:** Claude Code (Claude Fable 5.2).
+
+**What was asked:** Aram proposed a cascade of reranking (rerank, then
+again on the top 100, then 90, and so on), with a much shorter prompt
+("here's the lab test name, here are the candidates, rank them"), on a
+separate branch.
+
+**Corrected before building:** the assistant pointed out that the
+cross-encoder scores each (item, candidate) pair on its own, so repeating it
+on a shorter list gives the same order. A cascade only matters with a scorer
+that reads the whole list. Aram chose the LLM in two rounds.
+
+**What was kept:** `src/lablink/llm_rank.py` and `lablink llm-rank --shows
+50,10`: round 1 ranks the top 50 and returns 10, round 2 ranks those 10. The
+prompt is Aram's short form with no system prompt; the model answers with
+list positions, so it can only reorder shown candidates. The assistant kept
+fluid and category in brackets after the label (Aram's sketch had the name
+only), because specimen decided many cases in the earlier dev run.
+
+**Bug found on the 25-item trial:** `invalid_numbers: 50` in the metrics.
+The model explained its ranking before giving it, and the parser read every
+number in the answer, so the order came from the explanation. Fixed by
+reading only the last line that holds a number and adding "no explanation"
+to the prompt; checked by `test_parse_ranking_...` and a rerun with
+`invalid_numbers: 0`. The two trial runs before the fix (recall@1 0.52 and
+0.48) are discarded.
+
+**Trial after the fix (25 dev items, seed 6854, `claude-sonnet-5-5`, effort
+medium):** from `results/metrics_llm_cascade_sample25.json`: recall@1 0.60,
+recall@5 0.76, against 0.24 and 0.56 for the reranker on the same items;
+49,087 input and 10,320 output tokens. Too few items to quote.
+
+**Dev run failed:** after 569 of 961 round-1 calls the API answered
+
+```
+BadRequestError: Error code: 400 - {'type': 'error', 'error': {'type':
+'invalid_request_error', 'message': 'Your credit balance is too low to
+access the Anthropic API. Please go to Plans & Billing to upgrade or
+purchase credits.'}}
+```
+
+The run stopped as designed, but the 569 answers already paid for were held
+in memory only and were lost. Fix: `AnswerCache` writes each answer to
+`results/llm_cache_<run>.jsonl` as it arrives, keyed by model, effort,
+system prompt and prompt, and a rerun asks only for what is missing. Checked
+by `test_a_stopped_run_resumes_from_saved_answers_without_asking_again`.
+`pytest` (91 passed, 4 deselected) and `ruff check src tests` clean. There
+is no dev number for the cascade yet.
+
+**Rejected suggestions:** using Claude Code subagents instead of API calls
+for the stage (not rerunnable from the repo, and a subagent with file tools
+could read the gold mapping); a local model on the Arc A370M as the main
+LLM stage (4 GB card, hours per run; kept as a possible ablation row).
+
 ## Template for new entries
 
 ```
