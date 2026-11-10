@@ -615,7 +615,21 @@ cancelled. Fixed with a `threading.Event` set on the first rejection and
 checked before every call.
 
 **How verified:** `pytest` three times in a row (83 passed, 4 deselected),
-`ruff check src tests` clean. The 25-item sample has still not been run.
+`ruff check src tests` clean.
+
+**First real run (25 dev items, seed 6854, `claude-sonnet-5-5`, effort
+medium, top 20 of `candidates_rerank_hybrid.parquet`):** numbers from
+`results/metrics_adjudicate_sample25.json`: recall@1 0.44 against 0.24 for
+the reranker on the same 25 items, abstention rate 0.28, precision when
+answering 0.611 (11 of 18), gold shown in the top 20 for 0.80 of items;
+outcomes 18 chosen, 7 abstain, none out of set or unparsed; 32,532 input and
+5,987 output tokens. Read by hand: of the 5 items whose gold code was not
+shown, the model abstained on 3 and picked a wrong code on 2; two items the
+reranker had right at rank 1 were lost (one wrong pick, one abstention).
+Several wrong picks chose the method-less code where the gold code names a
+method, which is what the prompt asks for; that instruction is a candidate
+for tuning on dev items. 25 items is too few to quote as a result; the
+prompt was not changed after seeing them.
 
 ## Template for new entries
 
