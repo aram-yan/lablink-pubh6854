@@ -290,7 +290,7 @@ def adjudicate_cmd(
     """Let an LLM pick one of the top candidates per item, or abstain. Costs API money.
 
     The model only ever sees the candidate list; an answer outside it is
-    recorded as ABSTAIN. Needs ANTHROPIC_API_KEY. Try `--sample 25` first.
+    recorded as ABSTAIN. Needs ANTHROPIC_API_KEY (in .env). Try `--sample 25` first.
     """
     import numpy as np
 

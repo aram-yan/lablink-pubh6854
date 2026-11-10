@@ -3,7 +3,8 @@
 Owner: Aram. INVARIANT: the model is shown the candidate list and must return
 either one of those LOINC codes or ABSTAIN. Any other output is treated as
 ABSTAIN and logged. The model can therefore never hallucinate a code.
-API key from the ANTHROPIC_API_KEY environment variable only.
+API key: ANTHROPIC_API_KEY, from a git-ignored `.env` file at the repo root
+or, without one, from the environment. Never from anything committed.
 
 The output is a candidate table with one row per query at rank 1, so
 `evaluate.precision_at_k(..., k=1)` scores it like any other stage; an
@@ -20,6 +21,7 @@ import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from pathlib import Path
 
 import pandas as pd
 
@@ -30,6 +32,8 @@ DEFAULT_MODEL = "claude-sonnet-5-5"
 DEFAULT_TOP_N = 20
 DEFAULT_EFFORT = "medium"
 MAX_TOKENS = 4096  # the answer is a two-field JSON object; the rest is thinking room
+KEY_NAME = "ANTHROPIC_API_KEY"
+ENV_FILE = ".env"
 
 ADJUDICATE_COLUMNS = [
     "query_idx", "rank", "loinc", "input_rank", "outcome", "rationale", "raw_response",
@@ -148,13 +152,51 @@ class Usage:
         }
 
 
+def find_env_file(start: Path | None = None) -> Path | None:
+    """The nearest `.env` in `start` (default: the working directory) or a parent."""
+    here = (start or Path.cwd()).resolve()
+    for folder in (here, *here.parents):
+        if (folder / ENV_FILE).is_file():
+            return folder / ENV_FILE
+    return None
+
+
+def read_env_key(path: Path, name: str = KEY_NAME) -> str:
+    """The value of `name` in a .env file ('' when absent). Lines are NAME=value;
+    blank lines, # comments, an `export ` prefix and quotes around the value are allowed.
+    """
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        line = line.strip().removeprefix("export ").strip()
+        if line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        if key.strip() == name:
+            return value.strip().strip("'\"")
+    return ""
+
+
+def api_key() -> tuple[str, str]:
+    """(key, where it came from). A git-ignored .env file wins over the process
+    environment, so a stale key left in the shell cannot shadow the project's one.
+    """
+    env_file = find_env_file()
+    if env_file is not None:
+        key = read_env_key(env_file)
+        if key:
+            return key, str(env_file)
+    return os.environ.get(KEY_NAME, ""), f"the {KEY_NAME} environment variable"
+
+
 def make_client():
-    """The real Anthropic client. Reads ANTHROPIC_API_KEY and nothing else."""
+    """The real Anthropic client, keyed from .env or the environment (see api_key)."""
     import anthropic
 
-    key = os.environ.get("ANTHROPIC_API_KEY", "")
+    key, _ = api_key()
     if not key:
-        raise AdjudicationError("ANTHROPIC_API_KEY is not set; the adjudicate stage needs it")
+        raise AdjudicationError(
+            f"{KEY_NAME} is not set; put {KEY_NAME}=... in a git-ignored {ENV_FILE} file "
+            "at the repo root, or set it in the environment"
+        )
     return anthropic.Anthropic(api_key=key)
 
 
@@ -176,7 +218,8 @@ def _ask(client, model_name: str, effort: str, prompt: str) -> tuple[str, str, s
         )
     except Exception as exc:  # noqa: BLE001 - one failed item must not sink the run
         if getattr(exc, "status_code", None) in _FATAL_STATUS:
-            raise AdjudicationError(f"{type(exc).__name__}: {exc}") from exc
+            hint = f" (key read from {api_key()[1]})" if exc.status_code == 401 else ""
+            raise AdjudicationError(f"{type(exc).__name__}: {exc}{hint}") from exc
         return "", "error", f"{type(exc).__name__}: {exc}", None
     text = "".join(b.text for b in response.content if getattr(b, "type", "") == "text")
     return text, response.stop_reason or "", "", response.usage
@@ -253,9 +296,17 @@ def adjudicate(
     if client is None and jobs:
         client = make_client()
 
+    stopped = threading.Event()  # set by the first fatal rejection: queued items are not sent
+
     def run(job):
         q, prompt, allowed = job
-        text, stop_reason, error, used = _ask(client, model_name, effort, prompt)
+        if stopped.is_set():
+            raise AdjudicationError("stopped after an earlier rejection")
+        try:
+            text, stop_reason, error, used = _ask(client, model_name, effort, prompt)
+        except AdjudicationError:
+            stopped.set()
+            raise
         if usage is not None and used is not None:
             usage.add(used)
         code, input_rank, outcome, rationale = _decide(text, stop_reason, allowed)

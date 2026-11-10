@@ -7,7 +7,6 @@ network. The one real-API test carries `@pytest.mark.network`.
 from __future__ import annotations
 
 import json
-import os
 from types import SimpleNamespace
 
 import pandas as pd
@@ -204,10 +203,33 @@ def test_adjudicate_validates_inputs_and_handles_empty():
     assert list(empty.columns) == adj.ADJUDICATE_COLUMNS and empty.empty
 
 
-def test_make_client_requires_the_environment_key(monkeypatch):
+def test_make_client_requires_a_key(monkeypatch):
+    monkeypatch.setattr(adj, "find_env_file", lambda start=None: None)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     with pytest.raises(adj.AdjudicationError, match="ANTHROPIC_API_KEY"):
         adj.make_client()
+
+
+def test_env_file_is_found_in_a_parent_and_parsed(tmp_path):
+    env = tmp_path / ".env"
+    env.write_text(
+        '# secrets\nOTHER=1\nexport ANTHROPIC_API_KEY = "fake-from-file"\n', encoding="utf-8"
+    )
+    nested = tmp_path / "a" / "b"
+    nested.mkdir(parents=True)
+    assert adj.find_env_file(nested) == env
+    assert adj.read_env_key(env) == "fake-from-file"
+    assert adj.read_env_key(env, "ABSENT") == ""
+
+
+def test_env_file_wins_over_the_environment(tmp_path, monkeypatch):
+    env = tmp_path / ".env"
+    env.write_text("ANTHROPIC_API_KEY=fake-from-file\n", encoding="utf-8")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "fake-from-shell")
+    monkeypatch.setattr(adj, "find_env_file", lambda start=None: env)
+    assert adj.api_key() == ("fake-from-file", str(env))
+    env.write_text("OTHER=1\n", encoding="utf-8")  # a .env without the key falls back
+    assert adj.api_key()[0] == "fake-from-shell"
 
 
 def test_summarise_recall_abstention_and_precision_when_answering():
@@ -347,6 +369,7 @@ def test_adjudicate_command_errors_without_inputs_or_key(tmp_path, monkeypatch):
     result = _invoke(base)
     assert result.exit_code != 0 and "no candidate table" in result.output
     _candidates().to_parquet(results / "candidates_hybrid.parquet", index=False)
+    monkeypatch.setattr(adj, "find_env_file", lambda start=None: None)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     result = _invoke(base)
     assert result.exit_code != 0 and "ANTHROPIC_API_KEY is not set" in result.output
@@ -355,7 +378,7 @@ def test_adjudicate_command_errors_without_inputs_or_key(tmp_path, monkeypatch):
 @pytest.mark.network
 def test_real_model_picks_the_urine_glucose_code():
     """Costs a fraction of a cent; needs ANTHROPIC_API_KEY. Run with `pytest -m network`."""
-    if not os.environ.get("ANTHROPIC_API_KEY"):
+    if not adj.api_key()[0]:
         pytest.skip("ANTHROPIC_API_KEY is not set")
     out = adj.adjudicate(_candidates(), _items().head(2), _catalog(), workers=1)
     assert out.loc[1, "loinc"] == "2-2" and out.loc[1, "outcome"] == "chosen"
