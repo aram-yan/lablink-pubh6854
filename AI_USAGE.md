@@ -631,6 +631,17 @@ method, which is what the prompt asks for; that instruction is a candidate
 for tuning on dev items. 25 items is too few to quote as a result; the
 prompt was not changed after seeing them.
 
+**Dev run (all 961 dev items, same settings, prompt unchanged, Aram's
+go-ahead given first):** numbers from `results/metrics_adjudicate_dev.json`:
+recall@1 0.510 against 0.290 for the reranker on the same items, abstention
+rate 0.212 (204 items), precision when answering 0.647 (490 of 757), gold
+shown in the top 20 for 0.800 of items; no out-of-set, unparsed, refused,
+truncated or failed answers; 1,220,451 input and 208,091 output tokens in
+537.5 s. A scratch breakdown (not a results file, so not for the report):
+of the 192 items whose gold code was not shown the model abstained on 115
+and picked a wrong code on 77; it gained 242 items over the reranker and
+lost 31. The 412 test items were not run.
+
 ## Template for new entries
 
 ```
