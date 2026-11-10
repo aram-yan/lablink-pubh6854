@@ -530,6 +530,59 @@ Isabel and to the retrieval work, not changes made by AI.
 
 **Rejected suggestions:** none; nothing in the codebase was changed.
 
+## 2026-11-09: LLM adjudication stage, `lablink adjudicate` (Aram)
+**Prompt / ask:** Claude Code (Claude Fable 5.1, then 5.2) was asked to
+implement the `adjudicate()` stub: show the model about 20 candidates with
+long common names plus the item's label, fluid and category, keep the
+invariant that it can only return a listed code or ABSTAIN, add a CLI
+command that writes recall@1, abstention rate and precision on answered
+items, and test it offline with a fake client. Before the code was written
+Aram asked whether a local model could do this stage, or a stronger model
+during development.
+
+**What was kept:** `src/lablink/adjudicate.py` (prompt, strict JSON parsing,
+`enforce_candidate_set` on every answer, an `outcome` per item:
+chosen / abstain / out_of_set / unparsed / refusal / truncated / error),
+the `lablink adjudicate` command with `--sample`, `--run`, `--model`,
+`--effort`, and `--split` / `--part` so prompt work stays on dev items once
+the held-out split from the sibling branch is merged, and
+`tests/test_adjudicate.py` (fake client, no network; one real-API test
+marked `network`). The answer to the local-model question was kept as
+advice: stay on the Anthropic API because a full run is a few dollars and a
+CPU-only local model would take hours per prompt variant and is weaker on
+near-duplicate codes; tune the prompt on a small dev sample with the
+default model and compare models as separate ablation runs afterwards.
+
+**Error quoted:**
+```text
+AuthenticationError: Error code: 401 - {'type': 'error', 'error': {'type':
+'authentication_error', 'message': 'invalid x-api-key'}, ...}
+```
+**What the AI said it meant:** the key stored in the Windows user
+environment variable `ANTHROPIC_API_KEY` is not accepted by the API
+(revoked, mistyped or from another workspace). All 25 sample calls failed
+this way, no tokens were billed, and the first version of the code turned
+each failure into an abstention and still wrote a metrics file.
+
+**Fix applied and how verified:** request rejections (HTTP 400, 401, 403,
+404) now raise `AdjudicationError` and stop the run; only per-call failures
+(rate limit after retries, server error, dropped connection) become an
+`error` abstention. Checked by
+`test_adjudicate_stops_when_the_api_rejects_the_request_itself`. The two
+junk sample files were deleted from `results/`. `pytest` (81 passed) and
+`ruff check src tests` are clean. The 25-item sample has NOT been run
+successfully yet, so there is no adjudication number to report; it needs a
+valid key.
+
+**Rejected suggestions:** the `claude-api` skill's default of Claude
+Opus 5.5 (kept the stub's `claude-sonnet-5-5` as default, model is an
+option); its server-side refusal `fallbacks` beta (a refusal on a lab label
+is recorded as ABSTAIN instead, which keeps one plain `messages.create`
+call that a fake client can stand in for); prompt caching (the system
+prompt is below the minimum cacheable size); structured-output schemas
+(plain JSON with strict parsing, so a malformed answer is visible as
+`unparsed` instead of being repaired).
+
 ## Template for new entries
 
 ```
