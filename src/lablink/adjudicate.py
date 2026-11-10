@@ -200,7 +200,9 @@ def make_client():
     return anthropic.Anthropic(api_key=key)
 
 
-def _ask(client, model_name: str, effort: str, prompt: str) -> tuple[str, str, str, object]:
+def _ask(
+    client, model_name: str, effort: str, prompt: str, system: str = SYSTEM_PROMPT
+) -> tuple[str, str, str, object]:
     """One API call -> (raw text, stop_reason, error, usage).
 
     A failure that is specific to the call (rate limit after the SDK's
@@ -212,7 +214,7 @@ def _ask(client, model_name: str, effort: str, prompt: str) -> tuple[str, str, s
         response = client.messages.create(
             model=model_name,
             max_tokens=MAX_TOKENS,
-            system=SYSTEM_PROMPT,
+            **({"system": system} if system else {}),
             output_config={"effort": effort},
             messages=[{"role": "user", "content": prompt}],
         )
@@ -223,6 +225,47 @@ def _ask(client, model_name: str, effort: str, prompt: str) -> tuple[str, str, s
         return "", "error", f"{type(exc).__name__}: {exc}", None
     text = "".join(b.text for b in response.content if getattr(b, "type", "") == "text")
     return text, response.stop_reason or "", "", response.usage
+
+
+def ask_all(
+    prompts: list[str],
+    model_name: str = DEFAULT_MODEL,
+    effort: str = DEFAULT_EFFORT,
+    system: str = SYSTEM_PROMPT,
+    client=None,
+    workers: int = 4,
+    progress: bool = False,
+    usage: Usage | None = None,
+    desc: str = "adjudicate",
+) -> list[tuple[str, str, str]]:
+    """Send every prompt, `workers` at a time -> (raw text, stop_reason, error) in order.
+
+    The first rejection of the request itself stops the run: queued prompts
+    are not sent and AdjudicationError is raised.
+    """
+    if client is None and prompts:
+        client = make_client()
+    stopped = threading.Event()
+
+    def run(prompt):
+        if stopped.is_set():
+            raise AdjudicationError("stopped after an earlier rejection")
+        try:
+            text, stop_reason, error, used = _ask(client, model_name, effort, prompt, system)
+        except AdjudicationError:
+            stopped.set()
+            raise
+        if usage is not None and used is not None:
+            usage.add(used)
+        return text, stop_reason, error
+
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        results = pool.map(run, prompts)
+        if progress:
+            from tqdm import tqdm
+
+            results = tqdm(results, total=len(prompts), desc=desc, unit="item")
+        return list(results)
 
 
 def _decide(
@@ -293,33 +336,15 @@ def adjudicate(
         )
         jobs.append((int(q), prompt, {c: r for c, r in zip(codes, group["rank"], strict=True)}))
 
-    if client is None and jobs:
-        client = make_client()
-
-    stopped = threading.Event()  # set by the first fatal rejection: queued items are not sent
-
-    def run(job):
-        q, prompt, allowed = job
-        if stopped.is_set():
-            raise AdjudicationError("stopped after an earlier rejection")
-        try:
-            text, stop_reason, error, used = _ask(client, model_name, effort, prompt)
-        except AdjudicationError:
-            stopped.set()
-            raise
-        if usage is not None and used is not None:
-            usage.add(used)
+    answers = ask_all(
+        [prompt for _, prompt, _ in jobs], model_name, effort, client=client,
+        workers=workers, progress=progress, usage=usage,
+    )
+    rows = []
+    for (q, _, allowed), (text, stop_reason, error) in zip(jobs, answers, strict=True):
         code, input_rank, outcome, rationale = _decide(text, stop_reason, allowed)
         raw = error if outcome == "error" else text
-        return (q, 1, code, input_rank, outcome, rationale, raw)
-
-    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        results = pool.map(run, jobs)
-        if progress:
-            from tqdm import tqdm
-
-            results = tqdm(results, total=len(jobs), desc="adjudicate", unit="item")
-        rows = list(results)
+        rows.append((q, 1, code, input_rank, outcome, rationale, raw))
     out = pd.DataFrame(rows, columns=ADJUDICATE_COLUMNS)
     out["input_rank"] = out["input_rank"].astype("float")
     return out
