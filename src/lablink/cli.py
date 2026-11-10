@@ -235,6 +235,133 @@ def rerank_cmd(
     click.echo(f"wrote {confidence_path}")
 
 
+# first one found wins: the reranked hybrid candidates under either spelling, then plain hybrid
+ADJUDICATE_INPUTS = (
+    "candidates_hybrid_rerank.parquet", "candidates_rerank_hybrid.parquet",
+    "candidates_hybrid.parquet",
+)
+
+
+@main.command("adjudicate")
+@click.option(
+    "--candidates", "candidates_path", type=click.Path(path_type=Path), default=None,
+    help="candidate table to adjudicate (default: the reranked hybrid candidates in OUT_DIR "
+    "when they exist, otherwise OUT_DIR/candidates_hybrid.parquet)",
+)
+@click.option(
+    "--data-dir", type=click.Path(path_type=Path), default=Path("data"), show_default=True
+)
+@click.option(
+    "--catalog", "catalog_path", type=click.Path(exists=True, path_type=Path),
+    default=Path("data/processed/loinc_catalog.parquet"), show_default=True,
+)
+@click.option(
+    "--out-dir", type=click.Path(path_type=Path), default=Path("results"), show_default=True
+)
+@click.option(
+    "--run", "run_name", default="adjudicate", show_default=True,
+    help="names the outputs: OUT_DIR/candidates_<run>.parquet and OUT_DIR/metrics_<run>.json",
+)
+@click.option("--top-n", type=int, default=None, help="candidates shown per item (default 20)")
+@click.option("--model", default=None, help="Anthropic model id (default: claude-sonnet-5-5)")
+@click.option(
+    "--effort", type=click.Choice(["low", "medium", "high", "xhigh", "max"]), default=None,
+    help="thinking effort (default: medium)",
+)
+@click.option(
+    "--sample", type=int, default=None,
+    help="adjudicate only this many randomly drawn scorable items (a paid trial run)",
+)
+@click.option("--seed", type=int, default=6854, show_default=True, help="seed for --sample")
+@click.option("--workers", type=int, default=4, show_default=True, help="parallel API calls")
+def adjudicate_cmd(
+    candidates_path: Path | None, data_dir: Path, catalog_path: Path, out_dir: Path,
+    run_name: str, top_n: int | None, model: str | None, effort: str | None,
+    sample: int | None, seed: int, workers: int,
+) -> None:
+    """Let an LLM pick one of the top candidates per item, or abstain. Costs API money.
+
+    The model only ever sees the candidate list; an answer outside it is
+    recorded as ABSTAIN. Needs ANTHROPIC_API_KEY. Try `--sample 25` first.
+    """
+    import numpy as np
+
+    from lablink import adjudicate as adj
+    from lablink import evaluate
+
+    if candidates_path is None:
+        found = [out_dir / name for name in ADJUDICATE_INPUTS if (out_dir / name).exists()]
+        if not found:
+            raise click.ClickException(
+                f"no candidate table in {out_dir} (looked for {', '.join(ADJUDICATE_INPUTS)}); "
+                "pass --candidates"
+            )
+        candidates_path = found[0]
+    elif not candidates_path.exists():
+        raise click.ClickException(f"no candidate table at {candidates_path}")
+
+    items, _, gold, queries = _load_items_and_queries(data_dir)
+    catalog = pd.read_parquet(catalog_path)
+    candidates = pd.read_parquet(candidates_path)
+    model_name = model or adj.DEFAULT_MODEL
+    top_n = top_n or adj.DEFAULT_TOP_N
+    effort = effort or adj.DEFAULT_EFFORT
+
+    sampled_itemids = None
+    if sample is not None:
+        scorable = gold.dropna().index.to_numpy()
+        picked = np.sort(
+            np.random.default_rng(seed).choice(scorable, min(sample, len(scorable)), replace=False)
+        )
+        candidates = candidates[candidates["query_idx"].isin(picked)]
+        sampled_itemids = [int(i) for i in items["itemid"].to_numpy()[picked]]
+    n_items = int(candidates["query_idx"].nunique())
+    click.echo(
+        f"adjudicating {n_items:,} items from {candidates_path} with {model_name} "
+        f"(top {top_n}, effort {effort})"
+    )
+
+    usage = adj.Usage()
+    start = time.perf_counter()
+    try:
+        adjudicated = adj.adjudicate(
+            candidates, items, catalog, queries=queries, model_name=model_name, top_n=top_n,
+            effort=effort, workers=workers, progress=True, usage=usage,
+        )
+    except RuntimeError as exc:
+        raise click.ClickException(str(exc)) from exc
+    seconds = time.perf_counter() - start
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out = out_dir / f"candidates_{run_name}.parquet"
+    metrics_path = out_dir / f"metrics_{run_name}.json"
+    adjudicated.to_parquet(out, index=False)
+    scored_gold = gold[gold.index.isin(adjudicated["query_idx"])]
+    metrics = {
+        "stage": "adjudicate",
+        "model": model_name,
+        "effort": effort,
+        "input": str(candidates_path),
+        "k": 1,
+        "top_n": top_n,
+        "n_queries": n_items,
+        "n_scorable": int(scored_gold.notna().sum()),
+        "seconds": round(seconds, 1),
+        **adj.summarise(adjudicated, gold),
+        # the input stage's own top-1 on the same items, for a like-for-like comparison
+        "input_recall_at_1": evaluate.precision_at_k(candidates, scored_gold, 1),
+        f"input_recall_at_{top_n}": evaluate.precision_at_k(candidates, scored_gold, top_n),
+        "usage": usage.as_dict(),
+        "sample": sample,
+        "seed": seed if sample is not None else None,
+        "sampled_itemids": sampled_itemids,
+        "candidates": str(out),
+    }
+    metrics_path.write_text(json.dumps(metrics, indent=2) + "\n")
+    click.echo(json.dumps({k: v for k, v in metrics.items() if k != "sampled_itemids"}, indent=2))
+    click.echo(f"wrote {out} and {metrics_path}")
+
+
 @main.command()
 @click.argument("candidates_path", type=click.Path(path_type=Path), required=False, default=None)
 @click.option(
