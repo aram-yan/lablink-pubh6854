@@ -15,6 +15,7 @@ JSON with a loinc field), `refusal`, `truncated` or `error`.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -227,6 +228,52 @@ def _ask(
     return text, response.stop_reason or "", "", response.usage
 
 
+class AnswerCache:
+    """Answers already paid for, one JSON line each, so an interrupted run can resume.
+
+    The key is a hash of model, effort, system prompt and prompt: change any
+    of them and the answer is asked for again. Only completed answers are
+    stored, never failures. `hits` counts the answers served from the file.
+    """
+
+    def __init__(self, path: Path) -> None:
+        self.path = Path(path)
+        self.hits = 0
+        self._lock = threading.Lock()
+        self._answers: dict[str, tuple[str, str]] = {}
+        if self.path.exists():
+            for line in self.path.read_text(encoding="utf-8").splitlines():
+                try:
+                    row = json.loads(line)
+                    self._answers[row["key"]] = (row["text"], row["stop_reason"])
+                except (json.JSONDecodeError, KeyError, TypeError):
+                    continue  # a line cut short by an interrupted write
+
+    @staticmethod
+    def key(model_name: str, effort: str, system: str, prompt: str) -> str:
+        blob = "\x1f".join((model_name, effort, system, prompt)).encode("utf-8")
+        return hashlib.sha256(blob).hexdigest()
+
+    def __contains__(self, key: str) -> bool:
+        with self._lock:
+            return key in self._answers
+
+    def get(self, key: str) -> tuple[str, str] | None:
+        with self._lock:
+            found = self._answers.get(key)
+            if found is not None:
+                self.hits += 1
+            return found
+
+    def put(self, key: str, text: str, stop_reason: str) -> None:
+        with self._lock:
+            self._answers[key] = (text, stop_reason)
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            with self.path.open("a", encoding="utf-8") as handle:
+                row = {"key": key, "text": text, "stop_reason": stop_reason}
+                handle.write(json.dumps(row) + "\n")
+
+
 def ask_all(
     prompts: list[str],
     model_name: str = DEFAULT_MODEL,
@@ -237,17 +284,25 @@ def ask_all(
     progress: bool = False,
     usage: Usage | None = None,
     desc: str = "adjudicate",
+    cache: AnswerCache | None = None,
 ) -> list[tuple[str, str, str]]:
     """Send every prompt, `workers` at a time -> (raw text, stop_reason, error) in order.
 
     The first rejection of the request itself stops the run: queued prompts
-    are not sent and AdjudicationError is raised.
+    are not sent and AdjudicationError is raised. With `cache`, answers are
+    saved as they arrive and a prompt answered before is not sent again.
     """
-    if client is None and prompts:
+    keys = [AnswerCache.key(model_name, effort, system, p) if cache else "" for p in prompts]
+    if client is None and any(cache is None or k not in cache for k in keys):
         client = make_client()
     stopped = threading.Event()
 
-    def run(prompt):
+    def run(job):
+        prompt, key = job
+        if cache is not None:
+            saved = cache.get(key)
+            if saved is not None:
+                return saved[0], saved[1], ""
         if stopped.is_set():
             raise AdjudicationError("stopped after an earlier rejection")
         try:
@@ -257,7 +312,11 @@ def ask_all(
             raise
         if usage is not None and used is not None:
             usage.add(used)
+        if cache is not None and not error:
+            cache.put(key, text, stop_reason)
         return text, stop_reason, error
+
+    prompts = list(zip(prompts, keys, strict=True))
 
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
         results = pool.map(run, prompts)
@@ -301,6 +360,7 @@ def adjudicate(
     workers: int = 4,
     progress: bool = False,
     usage: Usage | None = None,
+    cache: AnswerCache | None = None,
 ) -> pd.DataFrame:
     """One row per query at rank 1: the chosen candidate code or ABSTAIN.
 
@@ -338,7 +398,7 @@ def adjudicate(
 
     answers = ask_all(
         [prompt for _, prompt, _ in jobs], model_name, effort, client=client,
-        workers=workers, progress=progress, usage=usage,
+        workers=workers, progress=progress, usage=usage, cache=cache,
     )
     rows = []
     for (q, _, allowed), (text, stop_reason, error) in zip(jobs, answers, strict=True):

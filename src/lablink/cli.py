@@ -357,14 +357,16 @@ def adjudicate_cmd(
     )
 
     usage = adj.Usage()
+    # answers are saved as they arrive, so a stopped run resumes without paying twice
+    cache = adj.AnswerCache(out_dir / f"llm_cache_{run_name}.jsonl")
     start = time.perf_counter()
     try:
         adjudicated = adj.adjudicate(
             candidates, items, catalog, queries=queries, model_name=model_name, top_n=top_n,
-            effort=effort, workers=workers, progress=True, usage=usage,
+            effort=effort, workers=workers, progress=True, usage=usage, cache=cache,
         )
     except RuntimeError as exc:
-        raise click.ClickException(str(exc)) from exc
+        raise click.ClickException(f"{exc}\nanswers so far are kept in {cache.path}") from exc
     seconds = time.perf_counter() - start
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -386,7 +388,8 @@ def adjudicate_cmd(
         # the input stage's own top-1 on the same items, for a like-for-like comparison
         "input_recall_at_1": evaluate.precision_at_k(candidates, scored_gold, 1),
         f"input_recall_at_{top_n}": evaluate.precision_at_k(candidates, scored_gold, top_n),
-        "usage": usage.as_dict(),
+        "usage": usage.as_dict(),  # tokens of this invocation only
+        "answers_from_cache": cache.hits,
         "split": str(split_path) if split_path else None,
         "part": part,
         "sample": sample,
@@ -468,14 +471,16 @@ def llm_rank_cmd(
     )
 
     usage = adj.Usage()
+    # answers are saved as they arrive, so a stopped run resumes without paying twice
+    cache = adj.AnswerCache(out_dir / f"llm_cache_{run_name}.jsonl")
     start = time.perf_counter()
     try:
         ranked, log = llm_rank.cascade(
             candidates, items, catalog, shows=sizes, model_name=model_name, effort=effort,
-            workers=workers, progress=True, usage=usage,
+            workers=workers, progress=True, usage=usage, cache=cache,
         )
     except (RuntimeError, ValueError) as exc:
-        raise click.ClickException(str(exc)) from exc
+        raise click.ClickException(f"{exc}\nanswers so far are kept in {cache.path}") from exc
     seconds = time.perf_counter() - start
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -501,7 +506,8 @@ def llm_rank_cmd(
         **{f"input_{k}": v for k, v in _recall_metrics(candidates, scored_gold).items()},
         "outcomes": {f"round{r}_{o}": int(n) for (r, o), n in outcomes.items()},
         "invalid_numbers": int(log["n_invalid"].sum()),
-        "usage": usage.as_dict(),
+        "usage": usage.as_dict(),  # tokens of this invocation only
+        "answers_from_cache": cache.hits,
         "split": str(split_path) if split_path else None,
         "part": part,
         "sample": sample,

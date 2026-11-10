@@ -93,6 +93,38 @@ def test_cascade_feeds_each_round_the_previous_order():
     assert len(client.calls) == 6
 
 
+def test_a_stopped_run_resumes_from_saved_answers_without_asking_again(tmp_path):
+    class Rejected(Exception):
+        status_code = 400
+
+    answers = iter(["2, 1", "2, 1", Rejected("credit balance is too low")])
+    first = FakeClient(lambda prompt: next(answers))
+    path = tmp_path / "cache.jsonl"
+    with pytest.raises(adj.AdjudicationError, match="credit balance"):
+        llm_rank.rank_round(
+            _candidates(), _items(), _catalog(), show=2, client=first, workers=1,
+            cache=adj.AnswerCache(path),
+        )
+    assert len(path.read_text(encoding="utf-8").splitlines()) == 2  # the two paid answers
+
+    second = FakeClient(lambda prompt: "1, 2")
+    cache = adj.AnswerCache(path)
+    ranked, _ = llm_rank.rank_round(
+        _candidates(), _items(), _catalog(), show=2, client=second, workers=1, cache=cache
+    )
+    assert len(second.calls) == 1 and cache.hits == 2  # only the third item is asked
+    assert ranked.loc[ranked["query_idx"] == 0, "loinc"].tolist()[:2] == ["3-3", "1-1"]
+    assert ranked.loc[ranked["query_idx"] == 2, "loinc"].tolist()[:2] == ["4-4", "3-3"]
+
+    # a different model is a different question: nothing is reused
+    third = FakeClient(lambda prompt: "1, 2")
+    llm_rank.rank_round(
+        _candidates(), _items(), _catalog(), show=2, client=third, workers=1,
+        cache=adj.AnswerCache(path), model_name="another-model",
+    )
+    assert len(third.calls) == 3
+
+
 def test_cascade_rejects_bad_round_sizes():
     for shows in ((), (0,), (5, 10)):
         with pytest.raises(ValueError):
