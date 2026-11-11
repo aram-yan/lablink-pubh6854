@@ -540,3 +540,37 @@ Isabel and to the retrieval work, not changes made by AI.
 **Fix applied and how verified:** ...
 **Rejected suggestions:** ...
 ```
+
+## 2026-11-11: Week 11+12 practical, logged here as the practical asks (Aram)
+
+**Part 1 (same task, two tools).** Prompt: 36-month Kaplan-Meier OS by sex
+plus log-rank on `data_clinical_patient.txt`, with the file's first lines,
+the drop rule and the exact output format. Claude Code and Codex both
+returned scripts that ran unchanged: Female 269/95 deaths/0.639, Male
+236/87/0.619, log-rank p 0.68, 61 of 566 rows dropped with per-column
+counts. Both scored 5/5. Verified by: a hand-written product-limit
+estimator with no lifelines import gave the same three numbers.
+
+**Part 2 (plan-first).** Asked for steps, file-specific risks and one check
+per step before any code. The plan surfaced a silent choice neither Part 1
+script mentioned: four patients (all male) have OS_MONTHS = 0. Dropping
+them moves only the male estimate, 0.619 to 0.622 (n 236 to 232); kept them,
+reported here.
+
+**Part 3 (packet).** Five AI outputs, each wrong once: an invented DOI, an
+invented lifelines method, a confidently hedged wrong median (27.2 months in
+the file, not 14), agent tests that only probe out-of-range values, and a
+summary claiming p < 0.05 against a table showing 0.68. Answers and the
+checks that caught each are in the course clone,
+`lectures/week12-advanced-prompt-engineering/practical/part3_answers.md`.
+
+## Verified: recall@1 of the reranked candidates (Part 4)
+- Model / tool: Claude Code (wrote `evaluate.precision_at_k` and the rerank CLI)
+- Prompt (key part): "precision@k over the items that have a gold LOINC code;
+  every stage emits the same candidate table"
+- What I checked, and how: recomputed recall@1 from
+  `results/candidates_rerank.parquet` and `results/confidence_rerank.tsv`
+  with plain pandas, importing nothing from the `lablink` package
+- Result: right (1,373 scorable items; 0.2775 both ways)
+- What I changed: nothing
+- Verified by: an independent calculation, not the AI's own tests
