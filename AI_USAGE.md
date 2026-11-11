@@ -693,6 +693,22 @@ by `test_a_stopped_run_resumes_from_saved_answers_without_asking_again`.
 `pytest` (91 passed, 4 deselected) and `ruff check src tests` clean. There
 is no dev number for the cascade yet.
 
+**Dev runs with `claude-haiku-5-5` (Aram's choice after credit was added;
+961 dev items, effort medium, test items not run):**
+`results/metrics_llm_cascade_haiku_dev.json`: recall@1 0.511, recall@5
+0.777, recall@20 0.835, against 0.290, 0.604 and 0.800 for the reranker on
+the same items; every call returned a usable ranking, no invalid numbers;
+1,791,220 input and 902,165 output tokens.
+`results/metrics_adjudicate_haiku_dev.json` (the single-shot adjudicator,
+same model): recall@1 0.469, abstention rate 0.202, precision when answering
+0.588. A scratch re-reading of the round-1 answers in
+`results/llm_rank_log_llm_cascade_haiku_dev.tsv` (not a results file):
+round 1 alone already had recall@1 0.510, so the second round changed one
+item in 961. The cascade idea itself is therefore not supported; the gain
+comes from one LLM ranking of the top 50. The comparison with the
+adjudicator is not clean: prompt, depth (50 against 20) and abstaining all
+differ.
+
 **Rejected suggestions:** using Claude Code subagents instead of API calls
 for the stage (not rerunnable from the repo, and a subagent with file tools
 could read the gold mapping); a local model on the Arc A370M as the main
