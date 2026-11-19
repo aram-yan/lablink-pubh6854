@@ -574,3 +574,28 @@ checks that caught each are in the course clone,
 - Result: right (1,373 scorable items; 0.2775 both ways)
 - What I changed: nothing
 - Verified by: an independent calculation, not the AI's own tests
+
+## 2026-11-18: Week 13 practical (human-in-the-loop checkpoints), logged here as the practical asks (Aram)
+
+**Practical pipeline (course clone, not this repo).** Ask to Claude Code
+(Claude Opus 5.5): "let's do this week's practical", then "go". It wrote
+13 routed validator rules in `validate.py`, tested each on a row built to
+break it and on a clean row (`check_rules.py`), and dropped the
+ambiguous-date rule from routing: it flagged 11 rows, and the 4 wrong ones
+were already caught by the rule comparing the AI date with the raw date.
+22 of 60 rows were reviewed against the raw record and 14 were fixed; the
+routed rules flag 0 rows of `reviewed.tsv`. The review decisions were made
+by Claude Code, not by a person, so the log's `human:claude-code` actor is
+not a human gate until rows are re-checked by hand. Notes and the methods
+paragraph: `lectures/week13-human-in-the-loop/practical/pipeline/checkpoints.md`
+in the WSL course clone.
+
+**Part 4 (this repo).** `CHECKPOINTS.md` for the LLM adjudication step and
+`tools/checkpoints/route_dev.py`, which measures agreement routing on the
+961 dev items from existing results (no API calls). Verified by: the script
+recomputes recall@1 of the Sonnet adjudicator (0.5099) and of the reranker
+top 1 (0.2903) and asserts both match `results/metrics_adjudicate_dev.json`
+before it writes `results/checkpoint_routing_dev.tsv`. Dev items only; the
+test split was not touched.
+
+Checkpoint: LLM adjudication reviewed by Aram against the LOINC table's axes (component, property, system, scale, method) and the MIMIC `d_labitems` row; log in the `review_decisions` table defined in `src/lablink/db.py` (the review command that writes it is not built yet).
