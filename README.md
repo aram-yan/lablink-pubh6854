@@ -51,7 +51,18 @@ lablink rerank                      # cross-encoder re-scores the 50 candidates 
 lablink errors [--stage rerank]     # misses at top-5 with the gold code's rank -> results/errors_<stage>.tsv,
                                     # share of gold codes present in the catalog -> results/recall_ceiling.json
 lablink ablation                    # every results/metrics_*.json as one recall@k table -> results/ablation.tsv
+lablink split                       # fixed dev/test split of the scorable items -> tools/evaluation/split.json (committed)
+lablink ablation-by-split           # recall@k on dev and test for every results/candidates_*.parquet
+                                    # -> results/ablation_by_split.tsv
 ```
+
+`tools/evaluation/split.json` holds itemids only: 30% of the scorable items
+are held out as test, stratified by fluid and category, seed 6854, drawn
+once and never redrawn. Rules, prompts and thresholds are tuned on the dev
+part; test numbers are reported once in the final report. Retrieval v2, the
+reranker and the BM25 hybrid were developed before the split existed, while
+looking at every item, so their test rows in `results/ablation_by_split.tsv`
+are not a clean held-out estimate; stages developed after the split are.
 
 `lablink retrieve` encodes the catalog once into `data/processed/retrieval.faiss`
 and reuses it (`--rebuild` to re-encode after `build-catalog`). Because every

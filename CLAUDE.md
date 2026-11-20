@@ -59,6 +59,14 @@ without a code. Evaluate on the 1,373; report the others separately.
   suggestion is accepted, corrected, or rejected.
 - Numbers in README/report must come from files in `results/` produced by
   code in this repo. Do not type numbers from memory into prose.
+- Dev / test split: `tools/evaluation/split.json` (from `lablink split`,
+  seed 6854, 30% test stratified by fluid and category) is fixed; do not
+  redraw it. Rules, abbreviations, prompts and thresholds are developed and
+  tuned on dev items only; test items are reported once, in the final
+  report (`lablink ablation-by-split` -> `results/ablation_by_split.tsv`).
+  Retrieval v2, rerank and the BM25 hybrid were developed before the split
+  existed, while looking at every item, so say so wherever their test
+  numbers appear.
 - Commit small and often; the rubric scores commit history (15% of code).
   Commit messages: imperative, one line, body only if needed.
 - Dates: check-in Nov 11 (in class), presentation Dec 7 or 9 (8 min + 2),

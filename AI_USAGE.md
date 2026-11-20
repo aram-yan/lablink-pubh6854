@@ -530,6 +530,52 @@ Isabel and to the retrieval work, not changes made by AI.
 
 **Rejected suggestions:** none; nothing in the codebase was changed.
 
+## 2026-11-09: Fixed dev / test split and recall by split (Aram)
+
+**Model:** Claude Fable 5.1 in Claude Code, in a side session started from
+the main session.
+
+**Prompt / ask:** add a fixed, roughly 30% held-out test split of the 1,373
+scorable items, stratified by fluid and category with a fixed seed, in the
+style of `calibration_sample`; report recall@1/5/20/50 per run for dev and
+test from the existing `results/candidates_<run>.parquet` files without
+changing `evaluate.py` (Isabel's); offline tests; a working rule in
+`CLAUDE.md`. Must not touch the candidate tables, `errors_retrieval.tsv` or
+`labeling_queue.json`.
+
+**What was produced:** `src/lablink/split.py` (`make_split`, `read_split`,
+`gold_by_part`, `stratum_table`), `lablink split` and
+`lablink ablation-by-split` in `cli.py`, `tools/evaluation/split.json`
+(961 dev / 412 test itemids, committed), `tests/test_split.py` (7 tests),
+`results/ablation_by_split.tsv` (git-ignored). The split restricts the gold
+Series on the caller's side; `evaluate.py` is unchanged.
+
+**Error quoted (test, not the command):**
+```text
+assert [nan, nan, nan] == approx([0.666....0 ± 1.0e-06])
+```
+**What the AI said it meant:** `_recall_metrics` only reports cutoffs the
+candidate table is deep enough for (the same reason `retrieval_v1`, k=20,
+has no recall@50 in `ablation.tsv`); the test's fake table was only 3
+deep, so recall@5 was rightly absent. The fix was to the test (pad one
+query to rank 5), not to the command.
+
+**Corrected:** the first draft wrote the absolute path of the data folder
+into the committed `split.json`; replaced by a plain description so the
+committed file carries no machine path.
+
+**Fix applied and how verified:** `pytest` 70 passed, 3 network tests
+deselected; `ruff check src tests` clean. The `all` rows of
+`ablation_by_split.tsv` equal `ablation.tsv` to every printed digit (same
+candidate tables, same metric). md5 sums of `candidates_*.parquet`,
+`errors_retrieval.tsv` and `labeling_queue.json` in the main checkout were
+unchanged after the run.
+
+**Rejected suggestions:** none. Caveat recorded in `CLAUDE.md` and the
+README: retrieval v2, rerank and the BM25 hybrid were developed while
+looking at every item, so their test rows are not a clean held-out
+estimate; only stages built after the split are.
+
 ## Template for new entries
 
 ```
