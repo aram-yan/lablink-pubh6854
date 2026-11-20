@@ -31,8 +31,8 @@ RERANK_TABLE = "candidates_rerank_hybrid.parquet"
 COLUMNS = [
     "run", "model", "where", "think", "n", "recall@1", "abstention_rate",
     "precision_answered", "chosen", "abstain", "out_of_set", "unparsed", "truncated",
-    "error", "seconds_per_item", "prompt_tokens_per_second", "output_tokens_per_second",
-    "max_prompt_tokens", "hours_for_dev",
+    "error", "from_cache", "seconds_per_item", "prompt_tokens_per_second",
+    "output_tokens_per_second", "max_prompt_tokens", "hours_for_dev",
 ]
 
 
@@ -62,10 +62,13 @@ def compare(results_dir: Path, data_dir: Path, split_path: Path) -> pd.DataFrame
         run = metrics_path.stem.removeprefix("metrics_")
         table = pd.read_parquet(results_dir / f"candidates_{run}.parquet")
         local = metrics["local"]
-        seconds = metrics["seconds"] / metrics["n_queries"] if metrics["n_queries"] else None
+        # Ollama's own clock per call it answered in this invocation, so the figure
+        # stays right when part of a run came from the answer cache
+        seconds = local["seconds_per_call"]
         rows.append(_row(
             run, metrics["model"], "local", adj.summarise(table, gold),
-            think=local["think"], seconds_per_item=round(seconds, 1) if seconds else None,
+            think=local["think"], from_cache=metrics.get("answers_from_cache", 0),
+            seconds_per_item=seconds,
             prompt_tokens_per_second=local["prompt_tokens_per_second"],
             output_tokens_per_second=local["output_tokens_per_second"],
             max_prompt_tokens=local["max_prompt_tokens"],
@@ -94,7 +97,9 @@ def compare(results_dir: Path, data_dir: Path, split_path: Path) -> pd.DataFrame
             "truncated": 0, "error": 0,
         })
     table = pd.DataFrame(rows, columns=COLUMNS)
-    counts = ["n", "chosen", "abstain", "out_of_set", "unparsed", "truncated", "error"]
+    counts = [
+        "n", "chosen", "abstain", "out_of_set", "unparsed", "truncated", "error", "from_cache",
+    ]
     table[counts] = table[counts].astype("Int64")
     return table
 

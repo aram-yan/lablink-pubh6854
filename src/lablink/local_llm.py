@@ -27,7 +27,9 @@ from dataclasses import dataclass, field
 from types import SimpleNamespace
 
 DEFAULT_BASE_URL = "http://127.0.0.1:11434"
-DEFAULT_NUM_CTX = 8192
+# Ollama's own default. The adjudication prompt with 20 candidates is about 1,000
+# tokens, and a larger window only costs memory for the model's attention cache.
+DEFAULT_NUM_CTX = 4096
 # a local answer is one short JSON object; the API stage's 4,096 is thinking room
 DEFAULT_MAX_OUTPUT_TOKENS = 512
 
