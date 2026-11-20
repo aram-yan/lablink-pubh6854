@@ -389,6 +389,86 @@ kept its old size. Redone as an exact edit and the file size checked again.
 
 **Rejected suggestions:** none this round.
 
+## 2026-11-09: rare-word (BM25) retrieval fused with the dense candidates (Aram)
+
+**Model:** Claude Opus 5.5 via Claude Code.
+
+**Prompt / ask:** Aram observed that a rare word such as "tidal" should count
+for more than a common one such as "volume", and neither retrieval stage uses
+word rarity computed from the catalog. Add a lexical retriever over
+`catalog_text`, fuse it with the existing dense candidates by reciprocal rank
+fusion, and report it as a separate ablation row, without changing
+`retrieve.py`, `rerank.py`, `evaluate.py` or the files behind Isabel's
+673-item labelling queue.
+
+**AI-generated:** `src/lablink/lexical.py` (`tokenize`, `BM25Index`,
+`reciprocal_rank_fusion`), `tests/test_lexical.py` (19 tests on made-up
+catalogs), the `lablink hybrid` command, and `hybrid` in `_STAGE_ORDER`.
+
+**Design choices to be aware of:**
+
+- k1 = 1.5, b = 0.75 and RRF c = 60 are the usual published defaults, untuned
+  and deliberately not CLI options: the 1,373 scorable items are the only
+  labelled data, so fitting these to them would inflate the row.
+- A score tie goes to the dense list. Rank 1 in only one list scores the same
+  from either list, so this choice can decide a top-1 result.
+- Fusion cuts the union of two 50-item lists back to 50, so a dense hit low in
+  its list can be pushed out; that is where the losses below come from.
+- Plain word tokens, no stemming or stop list; numpy only, no new dependency.
+
+**Errors quoted:** none this round. Worth knowing for worktrees: the conda
+env's editable install points at the main checkout, so the worktree's code runs
+only with `PYTHONPATH` set to its `src`. Checked by printing `lablink.__file__`
+before the first run.
+
+**Checked before accepting:**
+
+- pytest 82 passed, 3 network tests deselected; `ruff check src tests` clean.
+- A BM25 score and the RRF sums are asserted against hand-computed values.
+- Real run on 62,148 catalog rows and 1,622 queries: recall@1/5/20/50 recounted
+  from the parquet files by a separate script, not through `_recall_metrics`,
+  matched `results/metrics_hybrid.json`; schema, no repeated code per query,
+  every code in the catalog, ranks contiguous, 50 candidates for every query.
+- A rerun under a different `PYTHONHASHSEED` produced an identical table.
+- SHA-256 of `candidates_retrieval.parquet`, `errors_retrieval.tsv`,
+  `labeling_queue.json`, `candidates_rerank.parquet` and the two existing
+  metrics files were the same before and after; the existing `ablation.tsv`
+  rows did not change.
+
+**Outcome (values copied from `results/ablation.tsv`):**
+
+| run | recall@1 | recall@5 | recall@20 | recall@50 |
+|---|---|---|---|---|
+| retrieval | 0.225 | 0.510 | 0.720 | 0.790 |
+| hybrid | 0.266 | 0.570 | 0.793 | 0.839 |
+| rerank | 0.277 | 0.582 | 0.755 | 0.790 |
+| rerank_hybrid | 0.288 | 0.593 | 0.792 | 0.839 |
+
+Hybrid beats dense-only at every cutoff, but is not a pure gain: against dense,
+147 items were gained and 65 lost at top 5, and 89 gained and 22 lost at top 50
+(counts from the separate script, from the parquet files). Rerank over the dense
+list still leads hybrid alone at 1 and 5; it reorders the dense top 50 and
+cannot add codes, so its recall@50 equals retrieval's.
+Not a held-out result: the idea came from looking at errors on these same items.
+
+**Follow-up run, `rerank_hybrid`:** the existing cross-encoder over the hybrid
+candidates (`lablink rerank --candidates results/candidates_hybrid.parquet`, no
+code change, its own `*_rerank_hybrid*` output files). It is the best row at 1
+and 5, and level with hybrid at 20. Its recall@50 equals hybrid's because the
+reranker only reorders; the 81,100 (query, code) pairs were checked to be the
+same set. Against rerank over the dense list, 21 items were gained and 6 lost
+at top 1, and 40 gained and 25 lost at top 5 (separate script, parquet files).
+Recall recounted outside `_recall_metrics` matched the metrics file at every
+cutoff. SHA-256 of the 16 earlier files in `results/` other than the rewritten
+`ablation.tsv` were the same before and after. Its `seconds` (2678.5) includes
+about 7.5 minutes of PC sleep and a slow spell after waking, so it is not
+comparable with rerank's 1512.5.
+
+**Rejected suggestions:** TF-IDF (BM25 adds term saturation and length
+normalisation for almost no extra code), a scipy sparse matrix (a numpy inverted
+index needs no package that `environment.yml` does not name directly), and
+k1 / b / c as CLI options (they would invite tuning on the evaluation items).
+
 ## 2026-11-09: making the labelling page clear for Isabel (Aram)
 
 **Model:** Claude Opus 5.5 via Claude Code.
@@ -529,6 +609,52 @@ None of these was acted on; they are input to the category discussion with
 Isabel and to the retrieval work, not changes made by AI.
 
 **Rejected suggestions:** none; nothing in the codebase was changed.
+
+## 2026-11-09: Fixed dev / test split and recall by split (Aram)
+
+**Model:** Claude Fable 5.1 in Claude Code, in a side session started from
+the main session.
+
+**Prompt / ask:** add a fixed, roughly 30% held-out test split of the 1,373
+scorable items, stratified by fluid and category with a fixed seed, in the
+style of `calibration_sample`; report recall@1/5/20/50 per run for dev and
+test from the existing `results/candidates_<run>.parquet` files without
+changing `evaluate.py` (Isabel's); offline tests; a working rule in
+`CLAUDE.md`. Must not touch the candidate tables, `errors_retrieval.tsv` or
+`labeling_queue.json`.
+
+**What was produced:** `src/lablink/split.py` (`make_split`, `read_split`,
+`gold_by_part`, `stratum_table`), `lablink split` and
+`lablink ablation-by-split` in `cli.py`, `tools/evaluation/split.json`
+(961 dev / 412 test itemids, committed), `tests/test_split.py` (7 tests),
+`results/ablation_by_split.tsv` (git-ignored). The split restricts the gold
+Series on the caller's side; `evaluate.py` is unchanged.
+
+**Error quoted (test, not the command):**
+```text
+assert [nan, nan, nan] == approx([0.666....0 ± 1.0e-06])
+```
+**What the AI said it meant:** `_recall_metrics` only reports cutoffs the
+candidate table is deep enough for (the same reason `retrieval_v1`, k=20,
+has no recall@50 in `ablation.tsv`); the test's fake table was only 3
+deep, so recall@5 was rightly absent. The fix was to the test (pad one
+query to rank 5), not to the command.
+
+**Corrected:** the first draft wrote the absolute path of the data folder
+into the committed `split.json`; replaced by a plain description so the
+committed file carries no machine path.
+
+**Fix applied and how verified:** `pytest` 70 passed, 3 network tests
+deselected; `ruff check src tests` clean. The `all` rows of
+`ablation_by_split.tsv` equal `ablation.tsv` to every printed digit (same
+candidate tables, same metric). md5 sums of `candidates_*.parquet`,
+`errors_retrieval.tsv` and `labeling_queue.json` in the main checkout were
+unchanged after the run.
+
+**Rejected suggestions:** none. Caveat recorded in `CLAUDE.md` and the
+README: retrieval v2, rerank and the BM25 hybrid were developed while
+looking at every item, so their test rows are not a clean held-out
+estimate; only stages built after the split are.
 
 ## 2026-11-09: LLM adjudication stage, `lablink adjudicate` (Aram)
 **Prompt / ask:** Claude Code (Claude Fable 5.1, then 5.2) was asked to
@@ -724,3 +850,62 @@ LLM stage (4 GB card, hours per run; kept as a possible ablation row).
 **Fix applied and how verified:** ...
 **Rejected suggestions:** ...
 ```
+
+## 2026-11-11: Week 11+12 practical, logged here as the practical asks (Aram)
+
+**Part 1 (same task, two tools).** Prompt: 36-month Kaplan-Meier OS by sex
+plus log-rank on `data_clinical_patient.txt`, with the file's first lines,
+the drop rule and the exact output format. Claude Code and Codex both
+returned scripts that ran unchanged: Female 269/95 deaths/0.639, Male
+236/87/0.619, log-rank p 0.68, 61 of 566 rows dropped with per-column
+counts. Both scored 5/5. Verified by: a hand-written product-limit
+estimator with no lifelines import gave the same three numbers.
+
+**Part 2 (plan-first).** Asked for steps, file-specific risks and one check
+per step before any code. The plan surfaced a silent choice neither Part 1
+script mentioned: four patients (all male) have OS_MONTHS = 0. Dropping
+them moves only the male estimate, 0.619 to 0.622 (n 236 to 232); kept them,
+reported here.
+
+**Part 3 (packet).** Five AI outputs, each wrong once: an invented DOI, an
+invented lifelines method, a confidently hedged wrong median (27.2 months in
+the file, not 14), agent tests that only probe out-of-range values, and a
+summary claiming p < 0.05 against a table showing 0.68. Answers and the
+checks that caught each are in the course clone,
+`lectures/week12-advanced-prompt-engineering/practical/part3_answers.md`.
+
+## Verified: recall@1 of the reranked candidates (Part 4)
+- Model / tool: Claude Code (wrote `evaluate.precision_at_k` and the rerank CLI)
+- Prompt (key part): "precision@k over the items that have a gold LOINC code;
+  every stage emits the same candidate table"
+- What I checked, and how: recomputed recall@1 from
+  `results/candidates_rerank.parquet` and `results/confidence_rerank.tsv`
+  with plain pandas, importing nothing from the `lablink` package
+- Result: right (1,373 scorable items; 0.2775 both ways)
+- What I changed: nothing
+- Verified by: an independent calculation, not the AI's own tests
+
+## 2026-11-18: Week 13 practical (human-in-the-loop checkpoints), logged here as the practical asks (Aram)
+
+**Practical pipeline (course clone, not this repo).** Ask to Claude Code
+(Claude Opus 5.5): "let's do this week's practical", then "go". It wrote
+13 routed validator rules in `validate.py`, tested each on a row built to
+break it and on a clean row (`check_rules.py`), and dropped the
+ambiguous-date rule from routing: it flagged 11 rows, and the 4 wrong ones
+were already caught by the rule comparing the AI date with the raw date.
+22 of 60 rows were reviewed against the raw record and 14 were fixed; the
+routed rules flag 0 rows of `reviewed.tsv`. The review decisions were made
+by Claude Code, not by a person, so the log's `human:claude-code` actor is
+not a human gate until rows are re-checked by hand. Notes and the methods
+paragraph: `lectures/week13-human-in-the-loop/practical/pipeline/checkpoints.md`
+in the WSL course clone.
+
+**Part 4 (this repo).** `CHECKPOINTS.md` for the LLM adjudication step and
+`tools/checkpoints/route_dev.py`, which measures agreement routing on the
+961 dev items from existing results (no API calls). Verified by: the script
+recomputes recall@1 of the Sonnet adjudicator (0.5099) and of the reranker
+top 1 (0.2903) and asserts both match `results/metrics_adjudicate_dev.json`
+before it writes `results/checkpoint_routing_dev.tsv`. Dev items only; the
+test split was not touched.
+
+Checkpoint: LLM adjudication reviewed by Aram against the LOINC table's axes (component, property, system, scale, method) and the MIMIC `d_labitems` row; log in the `review_decisions` table defined in `src/lablink/db.py` (the review command that writes it is not built yet).

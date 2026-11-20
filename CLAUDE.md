@@ -5,10 +5,12 @@ Fall 2026, instructor Matthew Bendall). Team: Aram Ghulijanyan (architecture,
 retrieval + LLM stages, integration) and Isabel Berdecio (evaluation harness,
 ablation, error analysis). Database layer and review CLI are shared.
 Proposal: `docs/proposal/LabLink_proposal.pdf` (approved; text source in
-`build_proposal_pdf.py` next to it). Course spec lives in the course repo
-clone at `C:\Users\Aram\OneDrive\Desktop\Bioinformatics PhD\12. Applied
-Computing in Health Data Science\applied-computing-HDS\project\`
-(`requirements.md`, `rubrics/`).
+`build_proposal_pdf.py` next to it). Course spec lives in the `project/`
+folder of the course repo clone (`requirements.md`, `rubrics/`). The clone
+is in OneDrive at `Desktop/Bioinformatics PhD/12. Applied Computing in
+Health Data Science/applied-computing-HDS/`, below
+`~/Library/CloudStorage/OneDrive-Personal/` on the MacBook and below
+`C:\Users\Aram\OneDrive\` on the Windows computer.
 
 ## What LabLink does
 
@@ -43,7 +45,8 @@ without a code. Evaluate on the 1,373; report the others separately.
 
 - Environment: conda env `lablink` from `environment.yml` (conda-forge only).
   Run things with `conda run -n lablink ...` or after `conda activate lablink`
-  in Git Bash. `conda activate` does not work in PowerShell on this machine.
+  (Terminal on the MacBook, Git Bash on the Windows computer; `conda activate`
+  does not work in PowerShell there).
 - Tests: `pytest` from the repo root. Tests must run offline; network tests
   carry `@pytest.mark.network` and are deselected by default.
 - Style: `ruff check src tests` clean; modules small and single-purpose.
@@ -57,6 +60,14 @@ without a code. Evaluate on the 1,373; report the others separately.
   suggestion is accepted, corrected, or rejected.
 - Numbers in README/report must come from files in `results/` produced by
   code in this repo. Do not type numbers from memory into prose.
+- Dev / test split: `tools/evaluation/split.json` (from `lablink split`,
+  seed 6854, 30% test stratified by fluid and category) is fixed; do not
+  redraw it. Rules, abbreviations, prompts and thresholds are developed and
+  tuned on dev items only; test items are reported once, in the final
+  report (`lablink ablation-by-split` -> `results/ablation_by_split.tsv`).
+  Retrieval v2, rerank and the BM25 hybrid were developed before the split
+  existed, while looking at every item, so say so wherever their test
+  numbers appear.
 - Commit small and often; the rubric scores commit history (15% of code).
   Commit messages: imperative, one line, body only if needed.
 - Dates: check-in Nov 11 (in class), presentation Dec 7 or 9 (8 min + 2),

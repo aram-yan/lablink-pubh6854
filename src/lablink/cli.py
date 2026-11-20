@@ -77,6 +77,47 @@ def coverage(data_dir: Path, out: Path | None) -> None:
     click.echo(f"wrote {out}")
 
 
+@main.command()
+@click.option(
+    "--data-dir", type=click.Path(path_type=Path), default=Path("data"), show_default=True
+)
+@click.option(
+    "--out", type=click.Path(path_type=Path),
+    default=Path("tools/evaluation/split.json"), show_default=True,
+)
+@click.option("--test-fraction", type=float, default=None, help="held out share (default 0.3)")
+@click.option("--seed", type=int, default=None, help="draw seed (default: 6854)")
+def split(data_dir: Path, out: Path, test_fraction: float | None, seed: int | None) -> None:
+    """Draw the fixed dev / test split of the scorable items (itemids only, committed).
+
+    Stratified by fluid and category over the items that have a gold LOINC
+    code. Rules, prompts and thresholds are developed on dev; test is for
+    the final report. Rerunning with the defaults reproduces the same file.
+    """
+    from lablink import split as split_mod
+
+    seed = split_mod.SPLIT_SEED if seed is None else seed
+    test_fraction = split_mod.TEST_FRACTION if test_fraction is None else test_fraction
+    items, _, gold, _ = _load_items_and_queries(data_dir)
+    scorable = items.loc[gold.notna().to_numpy(), ["itemid", *split_mod.SPLIT_STRATA]]
+    parts = split_mod.make_split(scorable, test_fraction=test_fraction, seed=seed)
+    doc = {
+        "seed": seed,
+        "strata": list(split_mod.SPLIT_STRATA),
+        "test_fraction": test_fraction,
+        "source": "d_labitems.csv.gz items with a LOINC code in d_labitems_to_loinc.csv",
+        "n_scorable": int(len(scorable)),
+        "n_dev": len(parts["dev"]),
+        "n_test": len(parts["test"]),
+        **parts,
+    }
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(doc, indent=2) + "\n", newline="\n")
+    click.echo(split_mod.stratum_table(scorable, parts).to_string(index=False))
+    click.echo(f"{len(scorable)} scorable items: {len(parts['dev'])} dev, "
+               f"{len(parts['test'])} test -> {out}")
+
+
 @main.command("build-catalog")
 @click.option(
     "--loinc", "loinc_path", type=click.Path(exists=True, path_type=Path), required=True,
@@ -150,6 +191,68 @@ def retrieve(
         "n_queries": int(len(queries)),
         "n_scorable": int(gold.notna().sum()),
         **_recall_metrics(candidates, gold),
+        "candidates": str(out),
+    }
+    metrics_path.parent.mkdir(parents=True, exist_ok=True)
+    metrics_path.write_text(json.dumps(metrics, indent=2) + "\n")
+    click.echo(json.dumps(metrics, indent=2))
+    click.echo(f"wrote {out} and {metrics_path}")
+
+
+@main.command()
+@click.option(
+    "--candidates", "candidates_path", type=click.Path(exists=True, path_type=Path),
+    default=Path("results/candidates_retrieval.parquet"), show_default=True,
+    help="dense candidates to fuse with; only read",
+)
+@click.option(
+    "--data-dir", type=click.Path(path_type=Path), default=Path("data"), show_default=True
+)
+@click.option(
+    "--catalog", "catalog_path", type=click.Path(exists=True, path_type=Path),
+    default=Path("data/processed/loinc_catalog.parquet"), show_default=True,
+)
+@click.option(
+    "--out", type=click.Path(path_type=Path),
+    default=Path("results/candidates_hybrid.parquet"), show_default=True,
+)
+@click.option(
+    "--metrics", "metrics_path", type=click.Path(path_type=Path),
+    default=Path("results/metrics_hybrid.json"), show_default=True,
+)
+@click.option("-k", "top_k", type=int, default=50, show_default=True, help="candidates per item")
+def hybrid(
+    candidates_path: Path, data_dir: Path, catalog_path: Path, out: Path,
+    metrics_path: Path, top_k: int,
+) -> None:
+    """Rank the catalog with BM25 and fuse that with the dense candidates by RRF."""
+    from lablink import lexical
+
+    _, _, gold, queries = _load_items_and_queries(data_dir)
+    catalog = pd.read_parquet(catalog_path)
+    dense = pd.read_parquet(candidates_path)
+    if len(dense) and dense["query_idx"].max() >= len(queries):
+        raise click.ClickException(
+            f"{candidates_path} refers to a query_idx beyond the {len(queries)} queries"
+        )
+
+    start = time.perf_counter()
+    index = lexical.BM25Index(catalog)
+    fused = lexical.reciprocal_rank_fusion(dense, index.search(queries, k=top_k), k=top_k)
+    seconds = time.perf_counter() - start
+
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fused.to_parquet(out, index=False)
+    metrics = {
+        "stage": "hybrid",
+        "model": lexical.MODEL_NAME,
+        "input": str(candidates_path),
+        "k": top_k,
+        "n_catalog": int(len(catalog)),
+        "n_queries": int(len(queries)),
+        "n_scorable": int(gold.notna().sum()),
+        "seconds": round(seconds, 1),
+        **_recall_metrics(fused, gold),
         "candidates": str(out),
     }
     metrics_path.parent.mkdir(parents=True, exist_ok=True)
@@ -744,7 +847,7 @@ ABLATION_COLUMNS = [
     "run", "stage", "model", "k", "n_scorable", "recall@1", "recall@5", "recall@20", "recall@50",
     "seconds",
 ]
-_STAGE_ORDER = {"retrieval": 0, "rerank": 1, "adjudicate": 2}
+_STAGE_ORDER = {"retrieval": 0, "hybrid": 1, "rerank": 2, "adjudicate": 3}
 
 
 def _ablation_row(path: Path) -> dict:
@@ -785,6 +888,73 @@ def ablation(results_dir: Path, out: Path | None) -> None:
     rows.sort(key=lambda r: (_STAGE_ORDER.get(r["stage"], 99), "_v" not in r["run"], r["run"]))
     table = pd.DataFrame(rows, columns=ABLATION_COLUMNS)
     out = out or results_dir / "ablation.tsv"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    table.to_csv(out, sep="\t", index=False)
+    click.echo(table.to_string(index=False, float_format=lambda v: f"{v:.3f}"))
+    click.echo(f"wrote {out}")
+
+
+ABLATION_BY_SPLIT_COLUMNS = [
+    "run", "stage", "model", "k", "part", "n_scorable",
+    "recall@1", "recall@5", "recall@20", "recall@50",
+]
+
+
+def _candidate_runs(results_dir: Path) -> list[tuple[str, Path]]:
+    """(run, candidates path) for every RESULTS_DIR/candidates_<run>.parquet."""
+    return [(p.stem.removeprefix("candidates_"), p)
+            for p in sorted(results_dir.glob("candidates_*.parquet"))]
+
+
+@main.command("ablation-by-split")
+@click.option(
+    "--results-dir", type=click.Path(path_type=Path), default=Path("results"), show_default=True
+)
+@click.option(
+    "--data-dir", type=click.Path(path_type=Path), default=Path("data"), show_default=True
+)
+@click.option(
+    "--split", "split_path", type=click.Path(exists=True, path_type=Path),
+    default=Path("tools/evaluation/split.json"), show_default=True,
+)
+@click.option(
+    "--out", type=click.Path(path_type=Path), default=None,
+    help="TSV to write (default RESULTS_DIR/ablation_by_split.tsv)",
+)
+def ablation_by_split(
+    results_dir: Path, data_dir: Path, split_path: Path, out: Path | None
+) -> None:
+    """Recall@k on the dev and test items for every RESULTS_DIR/candidates_<run>.parquet.
+
+    Recomputed from the candidate tables, so it covers runs that were
+    scored before the split existed; `all` repeats the ablation row as a
+    check. Stage and model come from metrics_<run>.json when it exists.
+    """
+    from lablink import split as split_mod
+
+    runs = _candidate_runs(results_dir)
+    if not runs:
+        raise click.ClickException(f"no candidates_*.parquet in {results_dir}")
+    items, _, gold, _ = _load_items_and_queries(data_dir)
+    parts = {"all": gold} | split_mod.gold_by_part(gold, items, split_mod.read_split(split_path))
+    rows = []
+    for run, path in runs:
+        metrics_path = results_dir / f"metrics_{run}.json"
+        info = _ablation_row(metrics_path) if metrics_path.exists() else {
+            "run": run, "stage": run.split("_")[0], "model": None}
+        candidates = pd.read_parquet(path)
+        for part, part_gold in parts.items():
+            recall = _recall_metrics(candidates, part_gold)
+            rows.append({
+                "run": run, "stage": info["stage"], "model": info["model"],
+                "k": int(candidates["rank"].max()), "part": part,
+                "n_scorable": int(part_gold.notna().sum()),
+                **{f"recall@{k}": recall.get(f"recall_at_{k}") for k in RECALL_CUTOFFS},
+            })
+    rows.sort(key=lambda r: (_STAGE_ORDER.get(r["stage"], 99), "_v" not in r["run"], r["run"],
+                             list(parts).index(r["part"])))
+    table = pd.DataFrame(rows, columns=ABLATION_BY_SPLIT_COLUMNS)
+    out = out or results_dir / "ablation_by_split.tsv"
     out.parent.mkdir(parents=True, exist_ok=True)
     table.to_csv(out, sep="\t", index=False)
     click.echo(table.to_string(index=False, float_format=lambda v: f"{v:.3f}"))
