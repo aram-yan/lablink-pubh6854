@@ -955,3 +955,87 @@ read by a person.
 hand as a whole-file conflict instead of fixing the line endings first. Not
 done, left for a decision: a `.gitattributes` rule so CRLF does not come
 back from the Windows computer.
+
+## 2026-11-20: local open-weights models for adjudication, 25-item dev sample (Aram)
+
+**Model:** Claude Fable 5.2 via Claude Code. Models under test, served by
+Ollama 0.40.16: `medgemma:4b`, `qwen3:8b`, `qwen3.5:9b`, `gemma4:12b`.
+
+**Prompt / ask:** "what if we embed a local llm model in this machine instead
+of using api calls?" The answer was: not as a replacement (the Sonnet dev
+run cost a few dollars and a model that fits 16 GB should score lower), but
+worth one ablation row, tried first on the 25-item dev sample. Then "Yes,
+try it". Asked which runtime and which models, Aram answered: "make sure to
+create a virtual machine and place the local LLM there only" and "download
+and try each of them separately. then we'll decide later based on the
+banchmarks".
+
+**What was kept:** `src/lablink/local_llm.py` (`OllamaClient`, standard
+library only, same `.messages.create` surface as the Anthropic client),
+`lablink adjudicate --backend local`, `tools/local_llm/run_samples.sh` and
+`compare_sample.py`, and the README section. Same prompt, parsing and
+candidate-set rule as the API stage; the local runs differ in three stated
+ways: temperature 0, thinking off, and the reply held to the answer's JSON
+schema. The runtime and the weights live only in a Lima VM (`lablink-llm`,
+Ubuntu 24.04, 6 CPUs, 10 GiB, no host folder mounted); the Mac itself got
+Lima 2.3.0 from Homebrew and nothing else.
+
+**Error quoted** (the first run, after one model):
+```text
+Out of memory: Killed process 2198 (llama-server) total-vm:10777288kB, anon-rss:9777648kB
+```
+
+**What the AI said it meant:** not the model's size (3.3 GB). The Ollama log
+said "prompt cache is enabled, size limit: 8192 MiB": the runner keeps every
+finished prompt in RAM, about 234 MiB each here, 5,148 MiB after 21 prompts.
+The service restart that followed made the next three models fail their
+start-up check.
+
+**Fix applied and how verified:** `LLAMA_ARG_CACHE_RAM=0` as a systemd
+drop-in for `ollama.service` in the VM; the log then said "prompt cache is
+disabled" and the second run had no out-of-memory kill. The default context
+window went from 8192 to 4096 tokens (prompts were at most 1,225). The
+failed run's files were moved out of `results/` and all four models were run
+again from scratch. `gemma4:12b` was then killed the same way while loading
+(9.3 GiB resident in the 10 GiB VM, which has 9.7 GiB usable); it ran with
+the VM at 12 GiB, about 9.5 GiB resident. `pytest` 127 passed, `ruff check
+src tests tools` clean.
+
+**Result** (`results/local_sample_comparison.tsv`, written by
+`compare_sample.py`; the 25 itemids equal those of
+`results/metrics_adjudicate_sample25.json`; the API rows are recomputed from
+the saved dev tables, no API call was made, the test split was not touched):
+
+| Model | Correct of 25 | recall@1 | No answer | Precision answered | s / item | Hours for dev (961) |
+|---|---|---|---|---|---|---|
+| claude-sonnet-5-5 (API) | 13 | 0.52 | 6 | 0.68 | | |
+| gemma4:12b | 11 | 0.44 | 2 | 0.48 | 40.3 | 10.8 |
+| claude-haiku-5-5 (API) | 9 | 0.36 | 9 | 0.56 | | |
+| qwen3:8b | 9 | 0.36 | 0 | 0.36 | 22.2 | 5.9 |
+| qwen3.5:9b | 8 | 0.32 | 7 | 0.44 | 28.9 | 7.7 |
+| reranker top 1 (no LLM) | 6 | 0.24 | 0 | 0.24 | | |
+| medgemma:4b | 2 | 0.08 | 1 | 0.08 | 13.3 | 3.6 |
+
+"No answer" is abstain + out of set + cut off. `qwen3.5:9b` returned one
+code that was not a candidate; it became ABSTAIN, as the invariant requires.
+Two answers (one `medgemma:4b`, one `qwen3.5:9b`) gave a code and then
+repeated themselves in the rationale up to the 512-token cap; they count as
+no answer.
+
+**What this does not show:** 25 items is a small sample and the runs are not
+exactly repeatable. `medgemma:4b` gave the same code on 18 of the 25 items
+in the failed first run and the second run (5 correct, then 2), at
+temperature 0. Sonnet gave the same code on 20 of these 25 items in its two
+saved runs (11 correct in the 25-item trial, 13 in the dev run). A gap of
+two or three items between models is inside that noise. The speeds are CPU
+speeds in a VM (no GPU there), measured while the Mac was in normal use.
+
+**Corrected / rejected suggestions:** Claude Code first proposed installing
+Ollama on the Mac with Homebrew; Aram asked for a virtual machine instead.
+Dropped along the way: conda-forge's Ollama (0.9.6, far behind 0.40.16);
+Ollama's OpenAI-compatible endpoint (its docs do not show the JSON-schema
+request or the token-count fields; the native `/api/chat` documents both);
+raising the 512-token cap or reading the code out of a cut-off answer (the
+rule stayed fixed for all four models; a `maxLength` on the rationale is the
+candidate fix, not applied). Not decided: which model, if any, gets a full
+dev run. The code and results have not been read by a person.
