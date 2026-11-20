@@ -5,10 +5,12 @@ Fall 2026, instructor Matthew Bendall). Team: Aram Ghulijanyan (architecture,
 retrieval + LLM stages, integration) and Isabel Berdecio (evaluation harness,
 ablation, error analysis). Database layer and review CLI are shared.
 Proposal: `docs/proposal/LabLink_proposal.pdf` (approved; text source in
-`build_proposal_pdf.py` next to it). Course spec lives in the course repo
-clone at `C:\Users\Aram\OneDrive\Desktop\Bioinformatics PhD\12. Applied
-Computing in Health Data Science\applied-computing-HDS\project\`
-(`requirements.md`, `rubrics/`).
+`build_proposal_pdf.py` next to it). Course spec lives in the `project/`
+folder of the course repo clone (`requirements.md`, `rubrics/`). The clone
+is in OneDrive at `Desktop/Bioinformatics PhD/12. Applied Computing in
+Health Data Science/applied-computing-HDS/`, below
+`~/Library/CloudStorage/OneDrive-Personal/` on the MacBook and below
+`C:\Users\Aram\OneDrive\` on the Windows computer.
 
 ## What LabLink does
 
@@ -43,7 +45,8 @@ without a code. Evaluate on the 1,373; report the others separately.
 
 - Environment: conda env `lablink` from `environment.yml` (conda-forge only).
   Run things with `conda run -n lablink ...` or after `conda activate lablink`
-  in Git Bash. `conda activate` does not work in PowerShell on this machine.
+  (Terminal on the MacBook, Git Bash on the Windows computer; `conda activate`
+  does not work in PowerShell there).
 - Tests: `pytest` from the repo root. Tests must run offline; network tests
   carry `@pytest.mark.network` and are deselected by default.
 - Style: `ruff check src tests` clean; modules small and single-purpose.

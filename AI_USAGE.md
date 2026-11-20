@@ -586,3 +586,62 @@ estimate; only stages built after the split are.
 **Fix applied and how verified:** ...
 **Rejected suggestions:** ...
 ```
+
+## 2026-11-11: Week 11+12 practical, logged here as the practical asks (Aram)
+
+**Part 1 (same task, two tools).** Prompt: 36-month Kaplan-Meier OS by sex
+plus log-rank on `data_clinical_patient.txt`, with the file's first lines,
+the drop rule and the exact output format. Claude Code and Codex both
+returned scripts that ran unchanged: Female 269/95 deaths/0.639, Male
+236/87/0.619, log-rank p 0.68, 61 of 566 rows dropped with per-column
+counts. Both scored 5/5. Verified by: a hand-written product-limit
+estimator with no lifelines import gave the same three numbers.
+
+**Part 2 (plan-first).** Asked for steps, file-specific risks and one check
+per step before any code. The plan surfaced a silent choice neither Part 1
+script mentioned: four patients (all male) have OS_MONTHS = 0. Dropping
+them moves only the male estimate, 0.619 to 0.622 (n 236 to 232); kept them,
+reported here.
+
+**Part 3 (packet).** Five AI outputs, each wrong once: an invented DOI, an
+invented lifelines method, a confidently hedged wrong median (27.2 months in
+the file, not 14), agent tests that only probe out-of-range values, and a
+summary claiming p < 0.05 against a table showing 0.68. Answers and the
+checks that caught each are in the course clone,
+`lectures/week12-advanced-prompt-engineering/practical/part3_answers.md`.
+
+## Verified: recall@1 of the reranked candidates (Part 4)
+- Model / tool: Claude Code (wrote `evaluate.precision_at_k` and the rerank CLI)
+- Prompt (key part): "precision@k over the items that have a gold LOINC code;
+  every stage emits the same candidate table"
+- What I checked, and how: recomputed recall@1 from
+  `results/candidates_rerank.parquet` and `results/confidence_rerank.tsv`
+  with plain pandas, importing nothing from the `lablink` package
+- Result: right (1,373 scorable items; 0.2775 both ways)
+- What I changed: nothing
+- Verified by: an independent calculation, not the AI's own tests
+
+## 2026-11-18: Week 13 practical (human-in-the-loop checkpoints), logged here as the practical asks (Aram)
+
+**Practical pipeline (course clone, not this repo).** Ask to Claude Code
+(Claude Opus 5.5): "let's do this week's practical", then "go". It wrote
+13 routed validator rules in `validate.py`, tested each on a row built to
+break it and on a clean row (`check_rules.py`), and dropped the
+ambiguous-date rule from routing: it flagged 11 rows, and the 4 wrong ones
+were already caught by the rule comparing the AI date with the raw date.
+22 of 60 rows were reviewed against the raw record and 14 were fixed; the
+routed rules flag 0 rows of `reviewed.tsv`. The review decisions were made
+by Claude Code, not by a person, so the log's `human:claude-code` actor is
+not a human gate until rows are re-checked by hand. Notes and the methods
+paragraph: `lectures/week13-human-in-the-loop/practical/pipeline/checkpoints.md`
+in the WSL course clone.
+
+**Part 4 (this repo).** `CHECKPOINTS.md` for the LLM adjudication step and
+`tools/checkpoints/route_dev.py`, which measures agreement routing on the
+961 dev items from existing results (no API calls). Verified by: the script
+recomputes recall@1 of the Sonnet adjudicator (0.5099) and of the reranker
+top 1 (0.2903) and asserts both match `results/metrics_adjudicate_dev.json`
+before it writes `results/checkpoint_routing_dev.tsv`. Dev items only; the
+test split was not touched.
+
+Checkpoint: LLM adjudication reviewed by Aram against the LOINC table's axes (component, property, system, scale, method) and the MIMIC `d_labitems` row; log in the `review_decisions` table defined in `src/lablink/db.py` (the review command that writes it is not built yet).
