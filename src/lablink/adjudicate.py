@@ -67,6 +67,14 @@ Reply with one JSON object and nothing else, in this form:
 {"loinc": "<a code copied exactly from the list, or ABSTAIN>", "rationale": "<one sentence>"}
 """
 
+# the reply format SYSTEM_PROMPT asks for, as a JSON schema, for a backend that
+# can hold the model to one (see local_llm.OllamaClient)
+ANSWER_SCHEMA = {
+    "type": "object",
+    "properties": {"loinc": {"type": "string"}, "rationale": {"type": "string"}},
+    "required": ["loinc", "rationale"],
+}
+
 _MISSING = ("", "nan", "none")
 # HTTP statuses that will fail the same way for every item: stop instead of abstaining
 _FATAL_STATUS = (400, 401, 403, 404)
