@@ -72,6 +72,33 @@ The reranker only reorders the retrieved candidates and carries their
 moved. Commands for LLM adjudication and review are added as the stages land;
 see `docs/milestones.md`.
 
+### Local model for the LLM stage (experimental)
+
+`lablink adjudicate --backend local --model <ollama tag>` sends the same
+prompt to a model served by [Ollama](https://ollama.com) on this computer
+instead of the API: no key, no API cost, and nothing leaves the machine. The
+candidate-set rule is unchanged. What differs from the API runs: temperature
+0, thinking off unless `--think`, and the reply held to the answer's JSON
+schema unless `--no-json-schema`.
+
+The runtime and the model weights stay out of the conda environment and out
+of the repository. For the trial of 2026-11-20 they lived only inside a Linux
+virtual machine (Lima, Ubuntu 24.04, 6 CPUs, 10 GiB, no host folder mounted)
+that serves the Ollama port on `127.0.0.1:11434`. A Linux VM on a Mac has no
+GPU, so the speeds measured there are CPU speeds.
+
+```bash
+brew install lima
+limactl start --name=lablink-llm --tty=false --vm-type=vz --cpus=6 --memory=10 --disk=50 \
+    --mount-none --containerd=none template:ubuntu-24.04
+limactl shell lablink-llm -- sh -c 'curl -fsSL https://ollama.com/install.sh | OLLAMA_VERSION=0.40.16 sh'
+limactl shell lablink-llm -- ollama pull qwen3:8b
+bash tools/local_llm/run_samples.sh qwen3:8b   # the 25-item dev sample -> results/metrics_adjudicate_local_*.json
+python tools/local_llm/compare_sample.py       # next to the API runs on the same items
+                                               # -> results/local_sample_comparison.tsv
+limactl stop lablink-llm                       # `limactl delete lablink-llm` removes the VM and the weights
+```
+
 ## Repository layout
 
 ```
