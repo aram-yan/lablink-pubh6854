@@ -2,7 +2,7 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
-/* Layout: a sticky progress bar; the item sheet on the left and the decision panel on the right, stacked on phones. */
+/* Layout: a header with the three steps; the test on the left and the decision on the right, one column on phones. */
 :root {
   --bg: #f2f5f7;
   --surface: #ffffff;
@@ -42,11 +42,7 @@
   color-scheme: dark;
 }
 
-body {
-  background: var(--bg);
-  color: var(--ink);
-  font: 15px/1.5 var(--font-body);
-}
+body { background: var(--bg); color: var(--ink); font: 15px/1.5 var(--font-body); }
 body::before {
   content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px);
   z-index: 10; background: var(--surface);
@@ -59,259 +55,420 @@ body::before {
 button, select, input { font: inherit; color: inherit; }
 code, .mono { font-family: var(--font-mono); font-size: 0.92em; font-variant-numeric: tabular-nums; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-
-/* top bar */
-.bar { background: var(--surface); border-bottom: 1px solid var(--line); }
-@media (min-width: 700px) { .bar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; } }
-.bar-inner { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding-block: 10px 8px; }
-.brand { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
-.brand b { font: 600 18px/1.2 var(--font-display); letter-spacing: 0.01em; }
-.brand span { color: var(--muted); font-size: 13px; }
-.modes { display: flex; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
-.modes button {
-  border: 0; background: transparent; padding: 5px 12px; cursor: pointer; font-size: 14px;
-  display: flex; gap: 6px; align-items: baseline;
-}
-.modes button + button { border-left: 1px solid var(--line); }
-.modes button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
-.modes .n { font-family: var(--font-mono); font-size: 12px; opacity: 0.8; }
-.who { margin-left: auto; font-size: 14px; color: var(--muted); display: flex; gap: 6px; align-items: baseline; min-width: 0; }
-.who strong { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+h1, h2, p { margin: 0; }
 .link { border: 0; background: none; padding: 0; color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
-.progress-row { display: flex; align-items: center; gap: 12px; padding-block: 0 10px; }
-.track { flex: 1; height: 6px; background: var(--sunk); border-radius: 3px; overflow: hidden; min-width: 0; }
-.fill { height: 100%; width: 0; background: var(--good); transition: width 0.3s ease; }
-.progress-text { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-
-/* notices */
-.notice {
-  margin-top: 12px; padding: 10px 12px; border-radius: var(--r); font-size: 14px;
-  background: var(--warn-soft); color: var(--ink); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent);
-}
-.notice.info { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
-
-/* filters */
-.filters { display: flex; flex-wrap: wrap; gap: 10px 14px; padding-block: 14px 4px; align-items: end; }
-.filters label { display: grid; gap: 2px; font-size: 12px; color: var(--muted); letter-spacing: 0.02em; }
-.filters select {
-  min-width: 0; max-width: 100%; padding: 5px 8px; border: 1px solid var(--line); border-radius: var(--r);
-  background: var(--surface); font-size: 14px;
-}
-.view-count { margin-left: auto; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
-
-/* work area */
-.work { display: grid; gap: 16px; padding-block: 12px 24px; grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 900px) {
-  .work { grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr); align-items: start; }
-  .decide { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 96px); }
-}
-.sheet, .decide { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); min-width: 0; }
-.sheet { padding: 18px 20px; display: grid; gap: 18px; }
-.decide { padding: 16px; display: grid; gap: 14px; }
-.empty { padding: 32px 20px; color: var(--muted); text-align: center; }
-
-.item-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--muted); }
-.item-label {
-  margin: 4px 0 8px; font: 600 clamp(24px, 4.2vw, 32px)/1.15 var(--font-display);
-  text-wrap: balance; overflow-wrap: anywhere;
-}
-.chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.chip {
-  display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px;
-  background: var(--sunk); font-size: 13px; white-space: nowrap;
-}
-.chip.warn { background: var(--warn-soft); color: var(--warn); }
-.chip.good { background: var(--good-soft); color: var(--good); }
-.chip.cal { background: var(--accent-soft); color: var(--accent); }
-.cap { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
-.cap.heme { background: var(--cap-heme); } .cap.chem { background: var(--cap-chem); } .cap.gas { background: var(--cap-gas); }
-.query { margin: 10px 0 0; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
-.query code { color: var(--ink); }
-
-h2 { margin: 0 0 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
-.pair { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
-.slot { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r); min-width: 0; }
-.slot.gold { border-color: color-mix(in srgb, var(--good) 45%, var(--line)); }
-.code-line { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
-.code-line code { font-weight: 500; }
-.code-line .nm { overflow-wrap: anywhere; min-width: 0; }
-.ranks { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 10px 0 0; font-size: 13px; }
-.ranks dt { color: var(--muted); }
-.ranks dd { margin: 0; font-variant-numeric: tabular-nums; }
-.ranks dd.hit { color: var(--good); font-weight: 600; }
-.aside-line { margin: 10px 0 0; padding-top: 8px; border-top: 1px dashed var(--line); font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-
-.table-wrap { overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-th { text-align: left; font-size: 12px; font-weight: 500; color: var(--muted); padding: 4px 8px; border-bottom: 1px solid var(--line); }
-td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
-td.r, th.r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-td.c { white-space: nowrap; }
-tr.is-gold td { background: var(--good-soft); }
-tr.is-gold td:first-child { box-shadow: inset 3px 0 0 var(--good); }
-.gold-tag { font-size: 11px; font-weight: 600; color: var(--good); letter-spacing: 0.04em; margin-left: 6px; }
-
-/* decision panel */
-.current { font-size: 14px; padding: 10px 12px; border-radius: var(--r); background: var(--sunk); overflow-wrap: anywhere; }
-.current b { font-family: var(--font-mono); font-weight: 500; }
-.current .sub { display: block; color: var(--muted); font-size: 13px; }
-.cats { display: grid; gap: 6px; grid-template-columns: 1fr; }
-.cat {
-  display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 0 8px; text-align: left; cursor: pointer;
-  padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface);
-}
-.cat:hover:not(:disabled) { border-color: var(--accent); }
-.cat:disabled { cursor: not-allowed; opacity: 0.55; }
-.cat kbd {
-  grid-row: span 2; align-self: center; font: 500 12px/20px var(--font-mono); text-align: center;
-  border: 1px solid var(--line); border-radius: 4px; background: var(--sunk);
-}
-.cat .code { font-family: var(--font-mono); font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
-.cat .what { font-size: 12px; color: var(--muted); line-height: 1.35; }
-.cat.hint { border-style: dashed; border-color: var(--accent); }
-.cat[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-.cat[aria-pressed="true"] .what { color: inherit; opacity: 0.85; }
-.cat[aria-pressed="true"] kbd { background: transparent; border-color: currentColor; }
-.note-field { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
-.note-field input {
-  padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); width: 100%;
-  box-sizing: border-box;
-}
-.nav { display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 6px; }
 .btn {
-  padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface);
+  padding: 7px 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface);
   cursor: pointer; font-size: 14px; white-space: nowrap;
 }
 .btn:hover:not(:disabled) { border-color: var(--accent); }
 .btn:disabled { opacity: 0.5; cursor: default; }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-.status { min-height: 1.5em; margin: 0; font-size: 13px; color: var(--muted); }
-.status.bad { color: var(--warn); }
-.keys { font-size: 13px; color: var(--muted); }
-.keys summary { cursor: pointer; }
-.keys dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 8px 0 0; }
-.keys dt { font-family: var(--font-mono); }
-.keys dd { margin: 0; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 500; }
+.btn.big { padding: 10px 18px; font-size: 16px; }
+kbd {
+  font: 500 12px/18px var(--font-mono); padding: 0 5px; border: 1px solid var(--line);
+  border-radius: 4px; background: var(--sunk);
+}
+.section-title { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 
-.who-form { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--accent); border-radius: var(--r); background: var(--accent-soft); }
-.who-form p { margin: 0; font-size: 14px; }
-.who-form .row { display: flex; gap: 6px; }
+/* header and steps */
+.top { background: var(--surface); border-bottom: 1px solid var(--line); }
+.top-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; padding-block: 10px 8px; }
+.brand { font: 600 18px/1.2 var(--font-display); letter-spacing: 0.01em; }
+.top-links { margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; color: var(--muted); align-items: baseline; }
+.top-links strong { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding-block: 0 12px; }
+.step {
+  display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 0 8px; text-align: left; align-items: start;
+  padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); cursor: pointer;
+}
+.step:hover { border-color: var(--accent); }
+.step[aria-current="step"] { border-color: var(--accent); background: var(--accent-soft); }
+.step-num {
+  width: 24px; height: 24px; border-radius: 50%; background: var(--sunk); display: grid; place-items: center;
+  font: 500 13px/1 var(--font-mono);
+}
+.step[aria-current="step"] .step-num { background: var(--accent); color: var(--accent-ink); }
+.step.done .step-num { background: var(--good); color: var(--accent-ink); }
+.step-body { display: grid; min-width: 0; }
+.step-name { font-weight: 600; overflow-wrap: anywhere; line-height: 1.3; }
+.step-count { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.meter { display: block; height: 5px; margin-top: 5px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--good); border-radius: 3px; transition: width 0.3s ease; }
+
+@media (max-width: 520px) {
+  .step { grid-template-columns: minmax(0, 1fr); gap: 3px; padding: 7px 8px; }
+  .step-name { overflow-wrap: break-word; }
+  .step-count .wide { display: none; }
+}
+
+/* notices */
+.notice {
+  margin-top: 12px; padding: 10px 12px; border-radius: var(--r); font-size: 14px;
+  background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent);
+}
+.who-form { display: grid; gap: 8px; margin-top: 12px; padding: 12px; border: 1px solid var(--accent); border-radius: var(--r); background: var(--accent-soft); }
+.who-form p { font-size: 14px; }
+.who-form .row { display: flex; gap: 6px; max-width: 460px; }
 .who-form input { flex: 1; min-width: 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+.brief {
+  margin-top: 14px; padding: 10px 14px; border-radius: var(--r); background: var(--accent-soft); font-size: 15px;
+  display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between;
+}
+.brief.done { background: var(--good-soft); }
+.brief > span { flex: 1 1 280px; min-width: 0; }
 
-/* export */
-.export { border-top: 1px solid var(--line); padding-block: 14px 28px; display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; font-size: 13px; color: var(--muted); }
-.export p { margin: 0; flex: 1 1 280px; min-width: 0; }
-#tsv-fallback { width: 100%; height: 120px; font: 12px var(--font-mono); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-sizing: border-box; }
+/* guide */
+.guide { padding-block: 22px 40px; display: grid; gap: 26px; max-width: 780px; }
+.guide h1 { font: 600 clamp(26px, 4.4vw, 34px)/1.15 var(--font-display); text-wrap: balance; }
+.lede { font-size: 17px; line-height: 1.5; margin-top: 8px; }
+.guide h2 { font: 600 20px/1.25 var(--font-display); margin-bottom: 10px; }
+.plan { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.plan li { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 0 10px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
+.plan .step-num { width: 28px; height: 28px; font-size: 14px; }
+.plan .state { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.cta { margin-top: 14px; }
+.how { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.table-wrap { overflow-x: auto; }
+.reason-table { width: 100%; border-collapse: collapse; font-size: 14px; background: var(--surface); }
+.reason-table th { text-align: left; font-size: 12px; font-weight: 500; color: var(--muted); padding: 6px 10px; border-bottom: 1px solid var(--line); }
+.reason-table td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.reason-table .t { font-weight: 600; }
+.reason-table .c { display: block; font-family: var(--font-mono); font-size: 12px; color: var(--muted); font-weight: 400; }
 
-@media (prefers-reduced-motion: reduce) { .fill { transition: none; } }
+/* working area */
+.toolbar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; padding-block: 14px 2px; }
+.seg { display: flex; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; background: var(--surface); }
+.seg button { border: 0; background: transparent; padding: 6px 14px; cursor: pointer; font-size: 14px; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.filters { font-size: 14px; min-width: 0; }
+.filters summary { cursor: pointer; color: var(--accent); }
+.filters .count { color: var(--muted); }
+.filter-row { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; padding-top: 10px; }
+.filter-row label { display: grid; gap: 2px; font-size: 12px; color: var(--muted); }
+.filter-row select { max-width: 100%; padding: 5px 8px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); font-size: 14px; }
+
+.work { display: grid; gap: 16px; padding-block: 12px 32px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 760px) {
+  .work { grid-template-columns: minmax(0, 1fr) 290px; align-items: start; }
+  .decide { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 12px); max-height: calc(100vh - 24px); overflow-y: auto; }
+}
+.sheet, .decide { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); min-width: 0; }
+.sheet { padding: 16px 20px 18px; display: grid; gap: 14px; }
+.sheet-body { display: grid; gap: 16px; min-width: 0; }
+.sheet-head { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: space-between; }
+.pos { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.nav { display: flex; flex-wrap: wrap; gap: 6px; }
+.nav .btn { padding: 4px 10px; font-size: 13px; }
+.empty { padding: 28px 8px; color: var(--muted); text-align: center; display: grid; gap: 12px; justify-items: center; }
+
+.item-label { font: 600 clamp(26px, 4.2vw, 34px)/1.15 var(--font-display); text-wrap: balance; overflow-wrap: anywhere; margin-bottom: 8px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; background: var(--sunk); font-size: 13px; white-space: nowrap; }
+.chip.warn { background: var(--warn-soft); color: var(--warn); font-weight: 500; }
+.cap { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
+.cap.heme { background: var(--cap-heme); } .cap.chem { background: var(--cap-chem); } .cap.gas { background: var(--cap-gas); }
+
+.compare-title { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; justify-content: space-between; margin-bottom: 6px; }
+.compare-title h2 { font: 600 17px/1.3 var(--font-display); }
+.legend { font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 0 12px; }
+.compare { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; table-layout: fixed; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.compare thead th { text-align: left; padding: 8px; font-size: 14px; font-weight: 600; vertical-align: top; background: var(--sunk); }
+.compare thead th small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
+.compare thead th.gold { background: var(--good-soft); }
+.compare th[scope="row"] { text-align: left; padding: 8px; font-size: 12px; font-weight: 500; color: var(--muted); vertical-align: top; width: 78px; border-top: 1px solid var(--line); }
+.compare col.rowhead { width: 78px; }
+.compare td { padding: 8px; vertical-align: top; overflow-wrap: break-word; border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+.compare td.is-gold { background: color-mix(in srgb, var(--good-soft) 55%, transparent); }
+.compare td.differs { background: var(--warn-soft); }
+.compare .none { color: var(--muted); }
+.mark { display: inline-block; width: 1.1em; font-weight: 600; font-family: var(--font-mono); }
+.mark.diff { color: var(--warn); }
+.mark.same { color: var(--good); }
+@media (max-width: 640px) {
+  .compare, .compare tbody, .compare tr, .compare td, .compare th[scope="row"] { display: block; width: auto; }
+  .compare thead, .compare colgroup { display: none; }
+  .compare { border: 0; border-radius: 0; }
+  .compare tr { border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+  .compare tr + tr { margin-top: 8px; }
+  .compare th[scope="row"] { background: var(--sunk); border-top: 0; padding-block: 5px; }
+  .compare td { border-left: 0; }
+  .compare tr.code-row, .compare td.blank { display: none; }
+  .compare td::before { content: attr(data-src); display: block; font-size: 11px; color: var(--muted); }
+}
+.close-line { font-size: 14px; }
+.cands table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.cands th { text-align: left; font-size: 12px; font-weight: 500; color: var(--muted); padding: 4px 8px; border-bottom: 1px solid var(--line); }
+.cands td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.cands td.r, .cands th.r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cands td.c { white-space: nowrap; }
+.cands tr.is-gold td { background: var(--good-soft); }
+.correct-tag { font-size: 12px; font-weight: 600; color: var(--good); margin-left: 6px; }
+.cands h2 { margin-bottom: 4px; }
+.tech { font-size: 13px; color: var(--muted); }
+.tech summary { cursor: pointer; }
+.tech dl { display: grid; grid-template-columns: minmax(0, 170px) minmax(0, 1fr); gap: 4px 12px; margin: 8px 0 0; }
+.tech dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+
+@media (min-width: 1040px) { .work { grid-template-columns: minmax(0, 1fr) 350px; } }
+
+/* decision */
+.decide { padding: 14px; display: grid; gap: 10px; }
+.ask { font: 600 19px/1.25 var(--font-display); }
+.ask-sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.toast {
+  position: fixed; z-index: 20; left: 50%; transform: translateX(-50%);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); width: max-content; max-width: min(560px, calc(100vw - 32px));
+  box-sizing: border-box; display: flex; gap: 2px 14px; justify-content: space-between; align-items: baseline;
+  padding: 9px 14px; border-radius: var(--r); background: var(--ink); color: var(--bg); font-size: 14px;
+  overflow-wrap: anywhere; box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
+}
+.toast.bad { background: var(--warn); }
+.toast span { min-width: 0; }
+.toast .link { color: inherit; font-weight: 600; white-space: nowrap; }
+.answer-box { padding: 9px 11px; border-radius: var(--r); background: var(--sunk); font-size: 14px; overflow-wrap: anywhere; color: var(--muted); }
+.answer-box.set { background: var(--accent); color: var(--accent-ink); }
+.answer-box.carry { background: var(--accent-soft); color: var(--ink); display: grid; gap: 8px; justify-items: start; }
+.ans-who { font-size: 12px; letter-spacing: 0.02em; opacity: 0.85; }
+.ans-title { font-weight: 600; font-size: 15px; }
+.ans-meta { font-size: 12px; opacity: 0.85; }
+.reasons { display: grid; gap: 8px; }
+.group { display: grid; gap: 5px; }
+.group-title { font-size: 12px; font-weight: 600; color: var(--muted); }
+.reason {
+  display: grid; grid-template-columns: 24px minmax(0, 1fr) 16px; gap: 0 8px; text-align: left; cursor: pointer;
+  padding: 7px 9px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface);
+}
+.reason:hover:not(:disabled) { border-color: var(--accent); }
+.reason:disabled { cursor: not-allowed; opacity: 0.55; }
+.reason kbd { align-self: start; text-align: center; padding: 0; }
+.reason-title { display: block; font-weight: 600; font-size: 14px; line-height: 1.3; }
+.reason-when { display: block; font-size: 12px; line-height: 1.35; color: var(--muted); overflow-wrap: anywhere; }
+.reason-hint { display: block; font-size: 12px; font-weight: 600; color: var(--accent); margin-top: 2px; }
+.reason-tick { visibility: hidden; font-weight: 600; }
+.reason.hinted { border-color: var(--accent); border-style: dashed; }
+.reason[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); border-style: solid; color: var(--accent-ink); }
+.reason[aria-pressed="true"] .reason-when, .reason[aria-pressed="true"] .reason-hint { color: inherit; opacity: 0.85; }
+.reason[aria-pressed="true"] kbd { background: transparent; border-color: currentColor; }
+.reason[aria-pressed="true"] .reason-tick { visibility: visible; }
+.note-field { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.note-field input { padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); width: 100%; box-sizing: border-box; color: var(--ink); }
+.recent { display: grid; gap: 3px; font-size: 13px; }
+.recent-row { display: block; width: 100%; border: 0; background: none; text-align: left; padding: 2px 0; cursor: pointer; overflow-wrap: anywhere; }
+.recent-row:hover .recent-name { text-decoration: underline; }
+.recent-name { font-weight: 500; }
+.recent-reason { color: var(--muted); }
+.keys { font-size: 12px; color: var(--muted); line-height: 1.9; }
+
+/* my answers */
+.answers { padding-block: 12px 40px; display: grid; gap: 16px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px; min-width: 0; }
+.answers h2 { font: 600 19px/1.25 var(--font-display); margin-bottom: 10px; }
+.tally { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.tally-row {
+  width: 100%; display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(40px, 1fr) 34px 42px; gap: 10px; align-items: center;
+  border: 0; background: none; padding: 5px 6px; border-radius: 4px; text-align: left; cursor: pointer; font-size: 14px;
+}
+.tally-row:hover { background: var(--sunk); }
+.tally-row[aria-pressed="true"] { background: var(--accent-soft); }
+.tally-name { min-width: 0; overflow-wrap: anywhere; line-height: 1.3; }
+.tally-bar { display: block; height: 8px; }
+.tally-bar i { display: block; height: 100%; background: var(--accent); border-radius: 0 4px 4px 0; min-width: 0; }
+.tally-n, .tally-share { text-align: right; font-variant-numeric: tabular-nums; }
+.tally-share { color: var(--muted); font-size: 13px; }
+.ans-list { list-style: none; margin: 0; padding: 0; }
+.ans-row { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.25fr) minmax(0, 1fr) 96px; gap: 4px 14px; padding: 9px 0; border-top: 1px solid var(--line); align-items: start; font-size: 14px; }
+.ans-row small { display: block; color: var(--muted); font-size: 12px; }
+.ans-row select { width: 100%; max-width: 100%; padding: 4px 6px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); font-size: 13px; }
+.ans-note { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.ans-when { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) { .ans-row { grid-template-columns: minmax(0, 1fr); } }
+
+/* finish */
+.finish { padding-block: 22px 40px; display: grid; gap: 18px; max-width: 720px; }
+.finish h1 { font: 600 clamp(24px, 4vw, 30px)/1.15 var(--font-display); }
+.finish h2 { font: 600 18px/1.25 var(--font-display); margin-bottom: 6px; }
+.row-btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.small { font-size: 13px; color: var(--muted); }
+#tsv-fallback { width: 100%; height: 120px; font: 12px var(--font-mono); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-sizing: border-box; margin-top: 8px; }
+
+@media (prefers-reduced-motion: reduce) { .meter i { transition: none; } }
 </style>
 
-<header class="bar gutter">
+<header class="top gutter">
   <div class="wrap">
-    <div class="bar-inner">
-      <div class="brand"><b>LabLink labelling</b><span>retrieval misses at k = 5</span></div>
-      <div class="modes" role="group" aria-label="Queue">
-        <button id="mode-all" type="button" aria-pressed="true">All misses <span class="n" id="mode-all-n">…</span></button>
-        <button id="mode-cal" type="button" aria-pressed="false">Calibration <span class="n" id="mode-cal-n">…</span></button>
+    <div class="top-row">
+      <div class="brand">LabLink labelling</div>
+      <div class="top-links">
+        <button id="open-guide" class="link" type="button">How this works</button>
+        <span>You are <strong id="who-name">…</strong> <button id="who-change" class="link" type="button">change</button></span>
       </div>
-      <div class="who">Labelling as <strong id="who-name">…</strong> <button id="who-change" class="link" type="button">change</button></div>
     </div>
-    <div class="progress-row">
-      <div class="track" role="progressbar" id="progress" aria-label="Labelled" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"><div class="fill" id="fill"></div></div>
-      <span class="progress-text" id="progress-text">Loading the queue…</span>
-    </div>
+    <nav class="steps" aria-label="Your steps">
+      <button class="step" id="step-cal" type="button"></button>
+      <button class="step" id="step-all" type="button"></button>
+      <button class="step" id="step-finish" type="button"></button>
+    </nav>
   </div>
 </header>
 
 <div class="gutter">
   <div class="wrap">
     <div class="notice" id="notice" hidden></div>
-    <div class="notice info" id="cal-notice" hidden>Calibration: label these 50 items without looking at anyone else's answers. Your answers are stored under your name, apart from the main labels, so the two reviewers can be compared. Do this set before browsing the main labels.</div>
+    <form class="who-form" id="who-form" hidden>
+      <p>What name should your answers be saved under? It is remembered in this browser.</p>
+      <div class="row"><input id="who-input" type="text" autocomplete="name" placeholder="e.g. Isabel Berdecio" required><button class="btn primary" type="submit">Save name</button></div>
+    </form>
 
-    <section class="filters" aria-label="Filters">
-      <label>Order
-        <select id="f-order"><option value="unlabelled">Unlabelled first</option><option value="itemid">By itemid</option></select>
-      </label>
-      <label>Fluid <select id="f-fluid"><option value="">Any</option></select></label>
-      <label>Lab category <select id="f-cat"><option value="">Any</option></select></label>
-      <label>Gold in catalog
-        <select id="f-gic"><option value="">Any</option><option value="true">Yes</option><option value="false">No</option></select>
-      </label>
-      <label>Label <select id="f-label"><option value="">Any</option><option value="__none">Unlabelled</option></select></label>
-      <span class="view-count" id="view-count"></span>
+    <section class="guide" id="view-guide" hidden>
+      <div>
+        <h1>Why did the system miss these lab tests?</h1>
+        <p class="lede">LabLink matches hospital lab tests to standard LOINC codes. For <span id="g-all">673</span> tests, the correct code was not among the first five it suggested. You look at each test and pick the main reason it was missed. Your answers become the ground truth for the project's error analysis.</p>
+      </div>
+      <div>
+        <h2>What to do</h2>
+        <ol class="plan">
+          <li><span class="step-num">1</span><div><strong>Calibration.</strong> Answer <span id="g-cal">50</span> tests on your own, without looking at anyone else's answers. Aram answers the same ones, so we can measure how often you agree. <div class="state" id="g-state-cal"></div></div></li>
+          <li><span class="step-num">2</span><div><strong>All tests.</strong> Give every test its main reason. The tests from step 1 come back with your answer ready to keep. Aram does step 1 only. <div class="state" id="g-state-all"></div></div></li>
+          <li><span class="step-num">3</span><div><strong>Finish.</strong> Tell Aram you are done. He copies your answers into the project, so there is no file to send. Then write the error analysis described in <a href="https://github.com/aram-yan/lablink/issues/1" target="_blank" rel="noopener">issue #1</a>.</div></li>
+        </ol>
+        <div class="cta"><button class="btn primary big" id="guide-go" type="button">Start</button></div>
+      </div>
+      <div>
+        <h2>For each test</h2>
+        <ol class="how">
+          <li>Compare the three columns: what the hospital calls the test, the correct code, and the system's first guess. A <span class="mark diff">≠</span> marks where the guess differs from the correct code.</li>
+          <li>Pick the main reason. If more than one fits, pick the one that matters most and mention the other in the note.</li>
+          <li>Your answer saves at once and the next test opens. You can undo it, or change any answer later under "My answers". You can stop at any time and carry on where you left off.</li>
+        </ol>
+      </div>
+      <div>
+        <h2>The seven reasons</h2>
+        <div class="table-wrap"><table class="reason-table" id="g-reasons"></table></div>
+      </div>
+      <div>
+        <h2>Keyboard (optional)</h2>
+        <p class="keys"><kbd>1</kbd>–<kbd>7</kbd> pick a reason · <kbd>←</kbd> <kbd>→</kbd> previous or next test · <kbd>U</kbd> next unanswered test · <kbd>N</kbd> write a note (Enter saves it, Esc leaves the field)</p>
+      </div>
     </section>
 
-    <main class="work">
-      <article class="sheet" id="sheet"><div class="empty">Loading the 673 retrieval misses…</div></article>
-
-      <aside class="decide" aria-label="Decision">
-        <form class="who-form" id="who-form" hidden>
-          <p>Who is labelling? Your name goes into the <code>reviewer</code> column and is remembered in this browser.</p>
-          <div class="row"><input id="who-input" type="text" autocomplete="name" placeholder="e.g. Isabel Berdecio" required><button class="btn primary" type="submit">Start</button></div>
-        </form>
-        <div class="current" id="current">Not labelled yet</div>
-        <div class="cats" id="cats"></div>
-        <label class="note-field" for="note">Note (optional; Enter saves it)
-          <input id="note" type="text" maxlength="500" autocomplete="off">
-        </label>
-        <div class="nav">
-          <button class="btn" id="prev" type="button">← Prev</button>
-          <button class="btn" id="next-unl" type="button">Next unlabelled</button>
-          <button class="btn" id="next" type="button">Next →</button>
+    <section id="view-work" hidden>
+      <div class="brief" id="brief"></div>
+      <div class="toolbar">
+        <div class="seg" role="group" aria-label="View">
+          <button id="tab-label" type="button" aria-pressed="true">Label one by one</button>
+          <button id="tab-answers" type="button" aria-pressed="false">My answers <span id="ans-n"></span></button>
         </div>
-        <p class="status" id="status" aria-live="polite"></p>
-        <details class="keys">
-          <summary>Keyboard</summary>
-          <dl>
-            <dt>1–7</dt><dd>label this item and go to the next</dd>
-            <dt>← →</dt><dd>previous / next item</dd>
-            <dt>U</dt><dd>next unlabelled item</dd>
-            <dt>N</dt><dd>write a note; Enter saves it, Esc leaves the field</dd>
-          </dl>
+        <details class="filters" id="filters">
+          <summary>Filter tests <span class="count" id="filter-n"></span></summary>
+          <div class="filter-row">
+            <label>Order
+              <select id="f-order"><option value="unlabelled">Unanswered first</option><option value="itemid">By test number</option></select>
+            </label>
+            <label>Sample <select id="f-fluid"><option value="">Any</option></select></label>
+            <label>Lab category <select id="f-cat"><option value="">Any</option></select></label>
+            <label>Correct code in catalog
+              <select id="f-gic"><option value="">Any</option><option value="true">Yes</option><option value="false">No</option></select>
+            </label>
+            <label>Answer <select id="f-label"><option value="">Any</option><option value="__none">Unanswered</option></select></label>
+            <button class="link" id="filters-clear" type="button">Clear filters</button>
+          </div>
         </details>
-      </aside>
-    </main>
+      </div>
+
+      <main class="work" id="work">
+        <article class="sheet">
+          <div class="sheet-head">
+            <span class="pos" id="pos"></span>
+            <div class="nav">
+              <button class="btn" id="prev" type="button">← Back</button>
+              <button class="btn" id="next" type="button">Skip →</button>
+              <button class="btn" id="next-unl" type="button">Next unanswered</button>
+            </div>
+          </div>
+          <div class="sheet-body" id="sheet-body"><div class="empty">Loading the tests…</div></div>
+        </article>
+
+        <aside class="decide" aria-label="Your answer">
+          <div>
+            <h2 class="ask">Why did the system miss this test?</h2>
+            <p class="ask-sub">Pick the main reason. It saves at once and the next test opens.</p>
+          </div>
+          <div class="answer-box" id="answer-box">No answer yet</div>
+          <div class="reasons" id="reasons"></div>
+          <label class="note-field" for="note">Note (optional; Enter saves it)
+            <input id="note" type="text" maxlength="500" autocomplete="off">
+          </label>
+          <div class="recent" id="recent"></div>
+          <p class="keys"><kbd>1</kbd>–<kbd>7</kbd> answer · <kbd>←</kbd> <kbd>→</kbd> move · <kbd>U</kbd> next unanswered · <kbd>N</kbd> note</p>
+        </aside>
+      </main>
+
+      <section class="answers" id="answers" hidden></section>
+    </section>
+
+    <section class="finish" id="view-finish" hidden>
+      <h1>Step 3: Finish</h1>
+      <p id="finish-state"></p>
+      <div>
+        <h2>What happens next</h2>
+        <ol class="how">
+          <li>When every test has an answer, tell Aram. He copies the answers from here into the project, so there is no file to send.</li>
+          <li>Write <code>docs/error_analysis.md</code> as described in <a href="https://github.com/aram-yan/lablink/issues/1" target="_blank" rel="noopener">issue #1</a>: a table of counts per reason, and a short paragraph on each.</li>
+        </ol>
+      </div>
+      <div>
+        <h2>Want your own copy?</h2>
+        <p class="small">All answers from step 2 as a table, in the columns of <code>annotations/error_labels_retrieval.tsv</code>. The download is named <code>.tsv.txt</code> because this viewer cannot save <code>.tsv</code> files; remove the <code>.txt</code> before opening it.</p>
+        <div class="row-btns">
+          <button class="btn" id="dl" type="button" hidden>Download TSV</button>
+          <button class="btn" id="copy" type="button">Copy TSV</button>
+          <span class="small" id="finish-status" role="status" aria-live="polite"></span>
+        </div>
+        <textarea id="tsv-fallback" readonly hidden aria-label="TSV text"></textarea>
+      </div>
+    </section>
   </div>
 </div>
 
-<footer class="gutter">
-  <div class="wrap export">
-    <button class="btn" id="dl" type="button" hidden>Download TSV</button>
-    <button class="btn" id="copy" type="button">Copy TSV</button>
-    <p>Main labels for all queue items in the columns of <code>annotations/error_labels_retrieval.tsv</code>, sorted by itemid. The download is named <code>.tsv.txt</code> because this viewer cannot save <code>.tsv</code> files; remove the <code>.txt</code>. The committed file is normally synced from the label store by Aram.</p>
-    <textarea id="tsv-fallback" readonly hidden aria-label="TSV text"></textarea>
-  </div>
-</footer>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <script>
 (async () => {
   "use strict";
-  const CATEGORIES = [
-    ["cryptic", "Label has almost no text signal"],
-    ["specimen", "Right analyte, wrong specimen"],
-    ["synonym", "Analyte named differently"],
-    ["axis", "Right analyte and specimen, wrong property or method"],
-    ["not_in_catalog", "Gold code is not in the catalog"],
-    ["gold_doubtful", "Curated gold code looks wrong"],
-    ["unclear", "Cannot tell"],
+  const REASONS = [
+    { code: "cryptic", title: "Hospital name is too cryptic", when: "The name gives almost nothing to search on.", eg: "Metas#, Plasma#, RFXFRKL, Other" },
+    { code: "specimen", title: "Right test, different sample", when: "Same substance, but the hospital's sample and LOINC's do not line up.", eg: "Ascites vs Body fluid; Blood vs Serum or Plasma" },
+    { code: "synonym", title: "Same test, different name", when: "The hospital and LOINC call the substance different things.", eg: "Uric Acid / Urate; TSH / Thyrotropin" },
+    { code: "axis", title: "Right test and sample, wrong kind of result", when: "Only what is reported, or how it is measured, differs.", eg: "Presence vs Mass/volume; Automated vs Manual count" },
+    { code: "not_in_catalog", title: "Correct code is not in the catalog", when: "The system could never have found it. These tests are marked for you.", eg: "" },
+    { code: "gold_doubtful", title: "The correct code looks wrong", when: "You think the curated code itself is wrong or arguable. Say why in the note.", eg: "" },
+    { code: "unclear", title: "I can't tell", when: "Use this rather than guessing.", eg: "" },
   ];
+  const GROUPS = [["About the test", [0, 1, 2, 3]], ["About the correct code", [4, 5]], ["Can't decide", [6]]];
+  const titleOf = (code) => REASONS.find((r) => r.code === code)?.title || code || "?";
   const TSV_COLUMNS = [
     "query_idx", "itemid", "label", "fluid", "category", "query", "gold", "gold_name",
     "gold_in_catalog", "gold_rank", "top1", "top1_name",
     "error_category", "note", "reviewer", "labelled_at",
   ];
   const CAPS = { "Hematology": "heme", "Chemistry": "chem", "Blood Gas": "gas" };
+  const DEFAULT_FILTERS = { order: "unlabelled", fluid: "", cat: "", gic: "", label: "" };
+  const FILTER_IDS = { order: "f-order", fluid: "f-fluid", cat: "f-cat", gic: "f-gic", label: "f-label" };
 
   const $ = (id) => document.getElementById(id);
+  const present = (kids) => kids.flat().filter((k) => k != null && k !== false && k !== "");
   const el = (tag, attrs = {}, ...kids) => {
     const n = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) {
       if (v == null || v === false) continue;
       if (k === "class") n.className = v; else n.setAttribute(k, v === true ? "" : v);
     }
-    for (const k of kids.flat()) if (k != null && k !== false) n.append(k instanceof Node ? k : String(k));
+    n.append(...present(kids));
     return n;
   };
+  const fill = (node, ...kids) => node.replaceChildren(...present(kids));
   const store = {
     get(k) { try { return localStorage.getItem(k); } catch { return null; } },
     set(k, v) { try { localStorage.setItem(k, v); } catch { /* per-browser convenience only */ } },
@@ -320,33 +477,81 @@ tr.is-gold td:first-child { box-shadow: inset 3px 0 0 var(--good); }
   const use = (name) => (window.claude && typeof window.claude.use === "function")
     ? window.claude.use(name).catch(() => null) : Promise.resolve(null);
   const slug = (s) => (s || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "")
-    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "reviewer";
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   const when = (iso) => {
     const d = new Date(iso);
     return isNaN(d) ? "" : d.toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   };
 
+  // LOINC long names mostly read "What [Reported as] in Sample by Method"; every word is kept.
+  function splitLoincName(name) {
+    const parts = { what: name || "", as: "", sample: "", method: "" };
+    if (!name) return parts;
+    let tail;
+    const br = name.match(/^(.*?) \[([^\]]+)\](.*)$/);
+    if (br) { parts.what = br[1]; parts.as = br[2]; tail = br[3]; } else {
+      const at = name.lastIndexOf(" in ");
+      if (at < 0) return parts;
+      parts.what = name.slice(0, at);
+      tail = name.slice(at);
+    }
+    const link = tail.search(/ (?:in|of) /);
+    if (link >= 0) {
+      const before = tail.slice(0, link).trim();
+      if (before) parts.as = `${parts.as} ${before}`.trim();
+      const after = tail.slice(link + 4);
+      const by = after.lastIndexOf(" by ");
+      parts.sample = by >= 0 ? after.slice(0, by) : after;
+      parts.method = by >= 0 ? after.slice(by + 4) : "";
+    } else if (tail.startsWith(" by ")) parts.method = tail.slice(4);
+    else if (tail.trim()) parts.as = `${parts.as} ${tail.trim()}`.trim();
+    return parts;
+  }
+
   const S = {
     items: [], byId: new Map(), calibIds: new Set(),
     labels: new Map(), calib: new Map(),
     reviewer: { name: store.get("lablink.reviewer") || "", id: null },
-    mode: store.get("lablink.mode") === "cal" ? "cal" : "all",
-    filters: { order: "unlabelled", fluid: "", cat: "", gic: "", label: "" },
-    order: [], pos: 0,
+    whoKnown: false, editingName: false,
+    view: store.get("lablink.seenGuide") ? "work" : "guide",
+    tab: "label",
+    mode: store.get("lablink.mode") === "all" ? "all" : "cal",
+    modeChosen: !!store.get("lablink.mode"),
+    filters: { ...DEFAULT_FILTERS },
+    order: [], pos: 0, shownItem: null,
     db: null, canWrite: true, drafts: new Map(),
+    toast: null, undo: null, answerFilter: "",
   };
 
-  // ---- labels ------------------------------------------------------------
-  const myCalibKey = (itemid) => `${itemid}--${slug(S.reviewer.name)}`;
+  // ---- answers -----------------------------------------------------------
+  // A name in a non-Latin script has no slug, so the viewer's opaque id keys the document instead.
+  const reviewerKey = () => slug(S.reviewer.name) || S.reviewer.id || "reviewer";
+  const myCalibKey = (itemid) => `${itemid}--${reviewerKey()}`;
+  const isMine = (d) => (d.reviewer_id && S.reviewer.id) ? d.reviewer_id === S.reviewer.id : d.reviewer === S.reviewer.name;
   function labelFor(itemid) {
     if (S.mode === "cal") return S.reviewer.name ? S.calib.get(myCalibKey(itemid)) : undefined;
     return S.labels.get(String(itemid));
   }
+  const stepItems = () => (S.mode === "cal" ? S.items.filter((it) => S.calibIds.has(it.itemid)) : S.items);
   const current = () => S.byId.get(S.order[S.pos]);
+
+  function stepProgress(mode) {
+    if (mode === "cal") {
+      const done = S.reviewer.name ? [...S.calibIds].filter((id) => S.calib.has(myCalibKey(id))).length : 0;
+      return { done, total: S.calibIds.size };
+    }
+    return { done: S.items.filter((it) => S.labels.has(String(it.itemid))).length, total: S.items.length };
+  }
+  function nextStep() {
+    const cal = stepProgress("cal");
+    if (cal.done < cal.total) return "cal";
+    const all = stepProgress("all");
+    return all.done < all.total ? "all" : "finish";
+  }
 
   function rebuildOrder(keepId) {
     const f = S.filters;
-    let list = S.mode === "cal" ? S.items.filter((it) => S.calibIds.has(it.itemid)) : S.items.slice();
+    let list = stepItems().slice();
     if (f.fluid) list = list.filter((it) => it.fluid === f.fluid);
     if (f.cat) list = list.filter((it) => it.category === f.cat);
     if (f.gic) list = list.filter((it) => String(it.gold_in_catalog) === f.gic);
@@ -359,142 +564,413 @@ tr.is-gold td:first-child { box-shadow: inset 3px 0 0 var(--good); }
     const i = keepId == null ? -1 : S.order.indexOf(keepId);
     S.pos = i >= 0 ? i : 0;
   }
+  function activeFilters() {
+    const f = S.filters;
+    return [f.fluid, f.cat, f.gic, f.label, f.order !== "unlabelled"].filter(Boolean).length;
+  }
+  function clearFilters() {
+    S.filters = { ...DEFAULT_FILTERS };
+    for (const [key, id] of Object.entries(FILTER_IDS)) $(id).value = S.filters[key];
+    rebuildOrder(S.order[S.pos]);
+  }
 
   // ---- rendering ---------------------------------------------------------
-  function setStatus(text, bad = false) {
-    const s = $("status");
-    s.textContent = text;
-    s.classList.toggle("bad", bad);
-  }
   function setNotice(text) {
     $("notice").textContent = text || "";
     $("notice").hidden = !text;
   }
-
-  function renderBar() {
-    $("mode-all").setAttribute("aria-pressed", String(S.mode === "all"));
-    $("mode-cal").setAttribute("aria-pressed", String(S.mode === "cal"));
-    $("cal-notice").hidden = S.mode !== "cal";
-    $("who-name").textContent = S.reviewer.name || "nobody yet";
-    let done, total, text;
-    if (S.mode === "cal") {
-      total = S.calibIds.size;
-      done = [...S.calibIds].filter((id) => labelFor(id)).length;
-      const others = new Map();
-      for (const d of S.calib.values()) {
-        if (!d || !S.calibIds.has(d.itemid) || slug(d.reviewer) === slug(S.reviewer.name)) continue;
-        others.set(d.reviewer, (others.get(d.reviewer) || 0) + 1);
+  function setToast(text, opts = {}) {
+    S.toast = text ? { text, ...opts } : null;
+    renderToast();
+  }
+  let toastTimer = null, toastSeen = null, toastDrawn = "";
+  function renderToast() {
+    const box = $("toast");
+    const t = S.toast;
+    if (t !== toastSeen) {
+      toastSeen = t;
+      clearTimeout(toastTimer);
+      if (t && !t.bad && !t.sticky) {
+        toastTimer = setTimeout(() => { if (S.toast === t) { S.toast = null; renderToast(); } }, 8000);
       }
-      const rest = [...others].map(([who, n]) => `${who} ${n}/${total}`).join(" · ");
-      text = `You: ${done} of ${total}` + (rest ? ` · ${rest}` : "");
-    } else {
-      total = S.items.length;
-      done = S.items.filter((it) => S.labels.has(String(it.itemid))).length;
-      text = `${done} of ${total} labelled · ${total - done} to go`;
     }
-    $("fill").style.width = total ? `${(100 * done) / total}%` : "0";
-    $("progress").setAttribute("aria-valuemax", String(total));
-    $("progress").setAttribute("aria-valuenow", String(done));
-    $("progress-text").textContent = text;
-    $("view-count").textContent = S.order.length
-      ? `Item ${S.pos + 1} of ${S.order.length} in this view` : "No items match these filters";
+    box.hidden = !t;
+    // redraw only on a real change, so a live update cannot swallow a click on Undo
+    const drawn = t ? `${t.text}|${!!t.bad}|${!!(t.undo && S.undo)}` : "";
+    if (drawn === toastDrawn) return;
+    toastDrawn = drawn;
+    if (!t) return;
+    box.classList.toggle("bad", !!t.bad);
+    const undo = t.undo && S.undo ? el("button", { class: "link", type: "button", id: "undo" }, "Undo") : null;
+    fill(box, el("span", {}, t.text), undo);
+    if (undo) undo.addEventListener("click", undoLast);
   }
 
-  function rankText(rank) {
-    return rank == null ? "not in top 50" : `#${rank}`;
+  function renderSteps() {
+    const steps = [["step-cal", "cal", "1", "Calibration"], ["step-all", "all", "2", "All tests"]];
+    for (const [id, mode, num, name] of steps) {
+      const { done, total } = stepProgress(mode);
+      const finished = total > 0 && done === total;
+      const btn = $(id);
+      btn.classList.toggle("done", finished);
+      if (S.view === "work" && S.mode === mode) btn.setAttribute("aria-current", "step");
+      else btn.removeAttribute("aria-current");
+      const bar = el("i");
+      bar.style.width = total ? `${(100 * done) / total}%` : "0";
+      fill(btn, el("span", { class: "step-num" }, finished ? "✓" : num),
+        el("span", { class: "step-body" },
+          el("span", { class: "step-name" }, name),
+          el("span", { class: "step-count" }, `${done} of ${total}`, el("span", { class: "wide" }, " answered")),
+          el("span", { class: "meter" }, bar)));
+    }
+    const fin = $("step-finish");
+    if (S.view === "finish") fin.setAttribute("aria-current", "step"); else fin.removeAttribute("aria-current");
+    fill(fin, el("span", { class: "step-num" }, "3"),
+      el("span", { class: "step-body" },
+        el("span", { class: "step-name" }, "Finish"),
+        el("span", { class: "step-count" }, el("span", { class: "wide" }, "Tell Aram when you are done"))));
+  }
+
+  function renderViews() {
+    $("view-guide").hidden = S.view !== "guide";
+    $("view-work").hidden = S.view !== "work";
+    $("view-finish").hidden = S.view !== "finish";
+    $("work").hidden = S.tab !== "label";
+    $("answers").hidden = S.tab !== "answers";
+    $("filters").hidden = S.tab !== "label";
+    $("tab-label").setAttribute("aria-pressed", String(S.tab === "label"));
+    $("tab-answers").setAttribute("aria-pressed", String(S.tab === "answers"));
+    $("who-name").textContent = S.reviewer.name || "not set yet";
+    $("who-form").hidden = !(S.editingName || (S.whoKnown && !S.reviewer.name));
+  }
+
+  function renderGuide() {
+    $("g-all").textContent = String(S.items.length);
+    $("g-cal").textContent = String(S.calibIds.size);
+    const cal = stepProgress("cal"), all = stepProgress("all");
+    $("g-state-cal").textContent = `${cal.done} of ${cal.total} answered`;
+    $("g-state-all").textContent = `${all.done} of ${all.total} answered`;
+    const next = nextStep();
+    const go = $("guide-go");
+    if (next === "finish") go.textContent = "Go to step 3";
+    else {
+      const p = next === "cal" ? cal : all;
+      const n = next === "cal" ? 1 : 2;
+      go.textContent = p.done ? `Continue step ${n} (${p.done} of ${p.total} answered)` : `Start step ${n}`;
+    }
+  }
+
+  function renderBrief() {
+    const { done, total } = stepProgress(S.mode);
+    const box = $("brief");
+    const finished = total > 0 && done === total;
+    box.classList.toggle("done", finished);
+    if (finished) {
+      const cal = S.mode === "cal";
+      const go = el("button", { class: "btn primary", type: "button" }, cal ? "Go to step 2" : "Go to step 3");
+      go.addEventListener("click", () => (cal ? goStep("all") : goFinish()));
+      fill(box, el("span", {}, el("strong", {}, cal ? "Step 1 is done. " : "Step 2 is done. "),
+        cal ? `You answered all ${total} tests.` : `All ${total} tests have an answer.`), go);
+    } else if (S.mode === "cal") {
+      fill(box, el("span", {}, el("strong", {}, "Step 1: Calibration. "),
+        `Answer these ${total} tests on your own, without looking at anyone else's answers. Aram answers the same ones.`));
+    } else {
+      fill(box, el("span", {}, el("strong", {}, "Step 2: All tests. "),
+        "Give every test its main reason. Answers save as you go, so you can stop at any time."));
+    }
+    $("ans-n").textContent = `(${done})`;
+    const nf = activeFilters();
+    $("filter-n").textContent = nf ? `(${nf} on)` : "";
+  }
+
+  function compareTable(it) {
+    const gold = splitLoincName(it.gold_name);
+    const guess = splitLoincName(it.top1_retrieval_name);
+    const SRC = ["Hospital record", "Correct code", "System's first guess"];
+    const rows = [
+      ["Code", String(it.itemid), it.gold, it.top1_retrieval, "mono"],
+      ["What is measured", it.label, gold.what || "(name not available)", guess.what, "cmp"],
+      ["Reported as", "", gold.as, guess.as, "cmp"],
+      ["Sample", it.fluid, gold.sample, guess.sample, "cmp"],
+      ["Method", "", gold.method, guess.method, "cmp"],
+    ].filter((r) => r[1] || r[2] || r[3]);
+    const value = (text, mono) => (text
+      ? (mono ? el("code", {}, text) : text)
+      : el("span", { class: "none" }, "–"));
+    const body = rows.map(([name, a, b, c, kind]) => {
+      const mono = kind === "mono";
+      const compare = kind === "cmp" && (b || c);
+      const same = compare && (b || "").trim().toLowerCase() === (c || "").trim().toLowerCase();
+      const mark = !compare ? null : same
+        ? el("span", { class: "mark same", title: "Same as the correct code" }, "=")
+        : el("span", { class: "mark diff", title: "Differs from the correct code" }, "≠");
+      return el("tr", { class: mono ? "code-row" : null },
+        el("th", { scope: "row" }, name),
+        el("td", { "data-src": SRC[0], class: a ? null : "blank" }, value(a, mono)),
+        el("td", { "data-src": SRC[1], class: "is-gold" }, value(b, mono)),
+        el("td", { "data-src": SRC[2], class: compare && !same ? "differs" : null }, mark, value(c, mono)));
+    });
+    return el("table", { class: "compare" },
+      el("colgroup", {}, el("col", { class: "rowhead" }), el("col"), el("col"), el("col")),
+      el("thead", {}, el("tr", {},
+        el("th", { scope: "col" }, el("span", { class: "none" }, "")),
+        el("th", { scope: "col" }, "Hospital record", el("small", {}, "what the lab calls it")),
+        el("th", { scope: "col", class: "gold" }, "Correct code", el("small", {}, "from the MIMIC mapping")),
+        el("th", { scope: "col" }, "System's first guess", el("small", {}, "top pick of the first search")))),
+      el("tbody", {}, body));
+  }
+
+  function closeness(it) {
+    if (!it.gold_in_catalog) return "The correct code is not in the catalog the system searches, so it could not be found.";
+    const a = it.gold_rank_retrieval, b = it.gold_rank_rerank;
+    if (a == null) return "The correct code was not among the 50 codes the system looked at.";
+    if (b != null && b <= 5) return `The first search ranked the correct code #${a}. Re-ranking then moved it to #${b}, into the top five.`;
+    return `The first search ranked the correct code #${a}, outside the top five. After re-ranking it was #${b}.`;
   }
 
   function renderItem() {
-    const sheet = $("sheet");
     const it = current();
+    const body = $("sheet-body");
+    $("pos").textContent = S.order.length
+      ? `Test ${S.pos + 1} of ${S.order.length}${activeFilters() ? " (filtered)" : ""}` : "";
     if (!it) {
-      sheet.replaceChildren(el("div", { class: "empty" }, S.items.length
-        ? "No items match these filters. Change a filter above to see more."
-        : "The queue is empty."));
+      S.shownItem = null;
+      const clear = el("button", { class: "btn", type: "button" }, "Clear filters");
+      clear.addEventListener("click", () => { clearFilters(); render(); });
+      fill(body, S.items.length
+        ? el("div", { class: "empty" }, "No tests match these filters.", clear)
+        : el("div", { class: "empty" }, "Loading the tests…"));
       return;
     }
+    if (S.shownItem === it.itemid) return;
+    S.shownItem = it.itemid;
     const chips = el("div", { class: "chips" },
-      el("span", { class: "chip" }, it.fluid || "no fluid"),
+      el("span", { class: "chip" }, it.fluid || "no sample recorded"),
       el("span", { class: "chip" }, el("i", { class: `cap ${CAPS[it.category] || ""}` }), it.category || "no category"),
-      it.gold_in_catalog
-        ? el("span", { class: "chip" }, "gold in catalog")
-        : el("span", { class: "chip warn" }, "gold not in catalog"),
-      S.calibIds.has(it.itemid) ? el("span", { class: "chip cal" }, "calibration item") : null,
-    );
-    const rerankHit = it.gold_rank_rerank != null && it.gold_rank_rerank <= 5;
-    const gold = el("section", { class: "slot gold" },
-      el("h2", {}, "Gold (MIMIC mapping)"),
-      el("div", { class: "code-line" }, el("code", {}, it.gold || "–"), el("span", { class: "nm" }, it.gold_name || "")),
-      el("dl", { class: "ranks" },
-        el("dt", {}, "retrieval rank"), el("dd", {}, rankText(it.gold_rank_retrieval)),
-        el("dt", {}, "rerank rank"),
-        el("dd", { class: rerankHit ? "hit" : null }, rankText(it.gold_rank_rerank) + (rerankHit ? " (in top 5)" : "")),
-      ),
-    );
-    const top1 = el("section", { class: "slot" },
-      el("h2", {}, "Top 1 after rerank"),
-      el("div", { class: "code-line" }, el("code", {}, it.top1_rerank || "–"), el("span", { class: "nm" }, it.top1_rerank_name || "")),
-      el("p", { class: "aside-line" }, "Retrieval top 1: ", el("code", {}, it.top1_retrieval || "–"), " ", it.top1_retrieval_name || ""),
-    );
+      it.gold_in_catalog ? null : el("span", { class: "chip warn" }, "Correct code not in catalog"));
     const rows = (it.candidates_rerank || []).map((c, i) => el("tr", { class: c.code === it.gold ? "is-gold" : null },
       el("td", { class: "r" }, String(i + 1)),
-      el("td", { class: "c" }, el("code", {}, c.code), c.code === it.gold ? el("span", { class: "gold-tag" }, "GOLD") : null),
-      el("td", {}, c.name || ""),
-      el("td", { class: "r" }, el("span", { class: "mono" }, Number(c.score).toFixed(2))),
-    ));
-    const cands = el("section", {},
-      el("h2", {}, `Reranked top ${rows.length}`),
-      el("div", { class: "table-wrap" }, el("table", {},
-        el("thead", {}, el("tr", {}, el("th", { class: "r" }, "#"), el("th", {}, "LOINC"), el("th", {}, "Long common name"), el("th", { class: "r" }, "score"))),
-        el("tbody", {}, rows),
-      )),
-    );
-    sheet.replaceChildren(
-      el("header", {},
-        el("div", { class: "item-meta" }, el("span", { class: "mono" }, `itemid ${it.itemid}`), el("span", {}, `query ${it.query_idx}`)),
-        el("h1", { class: "item-label" }, it.label || "(empty label)"),
-        chips,
-        el("p", { class: "query" }, "Query sent to retrieval: ", el("code", {}, it.query || "")),
-      ),
-      el("div", { class: "pair" }, gold, top1),
-      cands,
-    );
+      el("td", { class: "c" }, el("code", {}, c.code)),
+      el("td", {}, c.name || "", c.code === it.gold ? el("span", { class: "correct-tag" }, "correct code") : null),
+      el("td", { class: "r" }, el("span", { class: "mono" }, Number(c.score).toFixed(2)))));
+    const tech = el("details", { class: "tech" },
+      el("summary", {}, "Technical details"),
+      el("dl", {},
+        el("dt", {}, "Text the system searched for"), el("dd", {}, el("code", {}, it.query || "")),
+        el("dt", {}, "Correct code, full name"), el("dd", {}, it.gold_name || "not available"),
+        el("dt", {}, "First guess, full name"), el("dd", {}, it.top1_retrieval_name || ""),
+        el("dt", {}, "Top pick after re-ranking"), el("dd", {}, el("code", {}, it.top1_rerank || ""), " ", it.top1_rerank_name || ""),
+        el("dt", {}, "Rank of correct code"), el("dd", {}, `first search ${it.gold_rank_retrieval ?? "not in top 50"}; after re-ranking ${it.gold_rank_rerank ?? "not in top 50"}`),
+        el("dt", {}, "Query number"), el("dd", {}, String(it.query_idx))));
+    fill(body,
+      el("header", {}, el("h1", { class: "item-label" }, it.label || "(the hospital record has no name)"), chips),
+      el("div", {},
+        el("div", { class: "compare-title" },
+          el("h2", {}, "Compare the three columns"),
+          el("span", { class: "legend" },
+            el("span", {}, el("span", { class: "mark diff" }, "≠"), "differs from the correct code"),
+            el("span", {}, el("span", { class: "mark same" }, "="), "same"))),
+        compareTable(it)),
+      el("p", { class: "close-line" }, el("strong", {}, "How close the system got: "), closeness(it)),
+      el("section", { class: "cands" },
+        el("h2", { class: "section-title" }, `After re-ranking: the system's top ${rows.length}`),
+        el("div", { class: "table-wrap" }, el("table", {},
+          el("thead", {}, el("tr", {}, el("th", { class: "r" }, "#"), el("th", {}, "Code"), el("th", {}, "Name"), el("th", { class: "r", title: "Higher means a better match" }, "Score"))),
+          el("tbody", {}, rows)))),
+      tech);
   }
 
+  function renderAnswerBox(it, lab, earlier) {
+    const box = $("answer-box");
+    if (!it) { box.className = "answer-box"; box.textContent = "No test selected"; return; }
+    if (lab) {
+      box.className = "answer-box set";
+      const meta = [when(lab.labelled_at), lab.note ? `Note: ${lab.note}` : ""].filter(Boolean).join(" · ");
+      fill(box,
+        el("div", { class: "ans-who" }, isMine(lab) ? "✓ Your answer" : `✓ Answered by ${lab.reviewer || "another reviewer"}`),
+        el("div", { class: "ans-title" }, titleOf(lab.category)),
+        el("div", { class: "ans-meta" }, meta));
+    } else if (earlier) {
+      box.className = "answer-box carry";
+      const keep = el("button", { class: "btn primary", type: "button", id: "keep" }, "Keep this answer");
+      keep.disabled = !writable();
+      keep.addEventListener("click", () => save(it, earlier.category, { advance: true, note: earlier.note || "" }));
+      fill(box, el("div", {}, el("div", { class: "ans-who" }, "Your answer in step 1"),
+        el("div", { class: "ans-title" }, titleOf(earlier.category))), keep);
+    } else {
+      box.className = "answer-box";
+      box.textContent = "No answer yet";
+    }
+  }
+
+  function renderRecent() {
+    const box = $("recent");
+    const mine = stepItems()
+      .map((it) => ({ it, lab: labelFor(it.itemid) }))
+      .filter((r) => r.lab && isMine(r.lab))
+      .sort((a, b) => (b.lab.labelled_at || "").localeCompare(a.lab.labelled_at || ""))
+      .slice(0, 4);
+    if (!mine.length) { fill(box); return; }
+    fill(box, el("div", { class: "group-title" }, "Your last answers"), mine.map(({ it, lab }) => {
+      const row = el("button", { class: "recent-row", type: "button" },
+        el("span", { class: "recent-name" }, it.label || `Test ${it.itemid}`), " ",
+        el("span", { class: "recent-reason" }, `→ ${titleOf(lab.category)}`));
+      row.addEventListener("click", () => openItem(it.itemid));
+      return row;
+    }));
+  }
+
+  const writable = () => !!(S.db && S.canWrite && S.reviewer.name);
   function renderDecision() {
     const it = current();
     const lab = it ? labelFor(it.itemid) : undefined;
-    const box = $("current");
-    if (!it) {
-      box.textContent = "Nothing selected";
-    } else if (lab) {
-      const by = lab.reviewer ? ` by ${lab.reviewer}` : "";
-      box.replaceChildren(
-        "Labelled ", el("b", {}, lab.category || "?"), by,
-        el("span", { class: "sub" }, [when(lab.labelled_at), lab.note ? `note: ${lab.note}` : ""].filter(Boolean).join(" · ")),
-      );
-    } else {
-      const mine = S.mode === "all" && S.reviewer.name ? S.calib.get(myCalibKey(it.itemid)) : null;
-      box.replaceChildren(...["Not labelled yet",
-        mine && el("span", { class: "sub" }, `Your calibration answer was ${mine.category}; press its key to use it here.`),
-      ].filter(Boolean));
-    }
-    const writable = !!(S.db && S.canWrite && S.reviewer.name && it);
-    $("cats").querySelectorAll(".cat").forEach((b) => {
-      b.disabled = !writable;
-      b.setAttribute("aria-pressed", String(!!lab && lab.category === b.dataset.cat));
-      b.classList.toggle("hint", !!it && !lab && b.dataset.cat === "not_in_catalog" && !it.gold_in_catalog);
+    const earlier = it && !lab && S.mode === "all" && S.reviewer.name && S.calibIds.has(it.itemid)
+      ? S.calib.get(myCalibKey(it.itemid)) : null;
+    renderAnswerBox(it, lab, earlier);
+    $("reasons").querySelectorAll(".reason").forEach((b) => {
+      const code = b.dataset.cat;
+      b.disabled = !writable() || !it;
+      b.setAttribute("aria-pressed", String(!!lab && lab.category === code));
+      const suggest = !!it && !lab && code === "not_in_catalog" && !it.gold_in_catalog;
+      const prior = !!earlier && earlier.category === code;
+      b.classList.toggle("hinted", suggest || prior);
+      const hint = b.querySelector(".reason-hint");
+      hint.hidden = !(suggest || prior);
+      hint.textContent = prior ? "Your answer in step 1" : "This test is marked not in catalog";
     });
     const note = $("note");
-    note.disabled = !writable;
-    if (document.activeElement !== note) note.value = it ? (S.drafts.get(it.itemid) ?? lab?.note ?? "") : "";
+    note.disabled = !writable() || !it;
+    if (document.activeElement !== note) note.value = it ? (S.drafts.get(it.itemid) ?? lab?.note ?? earlier?.note ?? "") : "";
     $("prev").disabled = S.pos <= 0;
     $("next").disabled = S.pos >= S.order.length - 1;
     $("next-unl").disabled = !S.order.some((id) => !labelFor(id));
-    $("who-form").hidden = !!S.reviewer.name;
+    renderRecent();
   }
 
-  function render() { renderBar(); renderItem(); renderDecision(); }
+  function renderAnswers(force) {
+    const root = $("answers");
+    if (S.tab !== "answers" || S.view !== "work") return;
+    const active = document.activeElement;
+    if (!force && active && active.tagName === "SELECT" && root.contains(active)) return;
+    const focusId = active && root.contains(active) ? active.id : null;
+    const rows = stepItems()
+      .map((it) => ({ it, lab: labelFor(it.itemid) }))
+      .filter((r) => r.lab)
+      .sort((a, b) => (b.lab.labelled_at || "").localeCompare(a.lab.labelled_at || ""));
+    const counts = new Map(REASONS.map((r) => [r.code, 0]));
+    for (const { lab } of rows) counts.set(lab.category, (counts.get(lab.category) || 0) + 1);
+    const max = Math.max(1, ...counts.values());
+    const tally = el("ul", { class: "tally" }, REASONS.map((r, i) => {
+      const n = counts.get(r.code) || 0;
+      const bar = el("i");
+      bar.style.width = `${(100 * n) / max}%`;
+      return el("li", {}, el("button", {
+        class: "tally-row", type: "button", id: `tally-${i}`, "data-tally": r.code,
+        "aria-pressed": String(S.answerFilter === r.code),
+        title: `${r.title}: ${n} of ${rows.length} answers`,
+      },
+      el("span", { class: "tally-name" }, r.title),
+      el("span", { class: "tally-bar" }, bar),
+      el("span", { class: "tally-n" }, String(n)),
+      el("span", { class: "tally-share" }, rows.length ? `${Math.round((100 * n) / rows.length)}%` : "–")));
+    }));
+    const shown = S.answerFilter ? rows.filter((r) => r.lab.category === S.answerFilter) : rows;
+    const list = el("ul", { class: "ans-list" }, shown.map(({ it, lab }) => {
+      const select = el("select", { id: `answer-${it.itemid}`, "data-change": it.itemid, "aria-label": `Answer for ${it.label || it.itemid}` },
+        REASONS.map((r) => el("option", { value: r.code, selected: r.code === lab.category }, r.title)));
+      select.disabled = !writable();
+      return el("li", { class: "ans-row" },
+        el("div", {}, el("button", { class: "link", type: "button", "data-open": it.itemid }, it.label || `Test ${it.itemid}`),
+          el("small", {}, `${it.fluid || "no sample"} · ${it.itemid}`)),
+        select,
+        el("div", { class: "ans-note" }, lab.note || ""),
+        el("div", { class: "ans-when" }, when(lab.labelled_at), isMine(lab) ? null : el("small", {}, `by ${lab.reviewer || "another reviewer"}`)));
+    }));
+    const stepName = S.mode === "cal" ? "step 1" : "step 2";
+    fill(root,
+      el("div", { class: "panel" },
+        el("h2", {}, `How your ${rows.length} answers in ${stepName} add up`),
+        tally),
+      el("div", { class: "panel" },
+        el("h2", {}, S.answerFilter ? titleOf(S.answerFilter) : "Every answer, newest first"),
+        S.answerFilter ? el("button", { class: "link", type: "button", id: "ans-clear", "data-tally": "" }, "Show all answers") : null,
+        rows.length ? list : el("p", { class: "small" }, "No answers yet. Go to \"Label one by one\" to start."),
+        el("p", { class: "small" }, "Pick a different reason in a row to change that answer. Click a test name to open it.")));
+    if (focusId) $(focusId)?.focus();
+  }
+
+  function renderFinish() {
+    const cal = stepProgress("cal"), all = stepProgress("all");
+    $("finish-state").textContent = all.done === all.total && all.total
+      ? `Every test has an answer: ${all.done} of ${all.total}. Calibration: ${cal.done} of ${cal.total}.`
+      : `Not finished yet: ${all.done} of ${all.total} tests have an answer. Calibration: ${cal.done} of ${cal.total}.`;
+  }
+
+  function render() {
+    renderSteps();
+    renderViews();
+    renderToast();
+    if (S.view === "guide") renderGuide();
+    if (S.view === "finish") renderFinish();
+    if (S.view === "work") {
+      renderBrief();
+      if (S.tab === "label") { renderItem(); renderDecision(); } else renderAnswers(false);
+    }
+  }
+
+  // ---- navigation --------------------------------------------------------
+  function markGuideSeen() { store.set("lablink.seenGuide", "1"); }
+  function goStep(mode) {
+    markGuideSeen();
+    S.mode = mode;
+    S.modeChosen = true;
+    store.set("lablink.mode", mode);
+    S.view = "work";
+    S.tab = "label";
+    S.answerFilter = "";
+    S.shownItem = null;
+    rebuildOrder(null);
+    render();
+    window.scrollTo({ top: 0 });
+  }
+  function goFinish() { markGuideSeen(); S.view = "finish"; render(); window.scrollTo({ top: 0 }); }
+  function goGuide() { S.view = "guide"; render(); window.scrollTo({ top: 0 }); }
+
+  // on phones the reasons sit below the test: bring the next test's top back into view
+  function showSheetTop() {
+    const sheet = document.querySelector(".sheet");
+    if (sheet && sheet.getBoundingClientRect().top < 0) sheet.scrollIntoView({ block: "start" });
+  }
+  function goto(pos) {
+    if (!S.order.length) return;
+    S.pos = Math.max(0, Math.min(S.order.length - 1, pos));
+    render();
+    showSheetTop();
+  }
+  function nextUnlabelled() {
+    const n = S.order.length;
+    for (let k = 1; k <= n; k++) {
+      const i = (S.pos + k) % n;
+      if (!labelFor(S.order[i])) return goto(i);
+    }
+    setToast("Every test in this list has an answer.");
+  }
+  function openItem(itemid) {
+    S.view = "work";
+    S.tab = "label";
+    if (!S.order.includes(itemid)) { S.filters = { ...DEFAULT_FILTERS }; clearFilters(); }
+    S.pos = Math.max(0, S.order.indexOf(itemid));
+    render();
+    showSheetTop();
+  }
+  function moveOn(wasAnswered) {
+    if (wasAnswered) { if (S.pos < S.order.length - 1) S.pos += 1; return; }
+    const n = S.order.length;
+    for (let k = 1; k < n; k++) {
+      const i = (S.pos + k) % n;
+      if (!labelFor(S.order[i])) { S.pos = i; return; }
+    }
+  }
 
   // ---- writing -----------------------------------------------------------
   const chains = new Map();
@@ -513,61 +989,65 @@ tr.is-gold td:first-child { box-shadow: inset 3px 0 0 var(--good); }
     const code = e && e.code;
     if (code === "invalid_argument" || code === "revoked" || code === "not_granted") {
       S.canWrite = false;
-      setNotice("This account can see the labels but cannot save them. Ask Aram to invite you to this artifact as an Editor, then reload.");
-      render();
+      setNotice("This account can see the answers but cannot save them. Ask Aram to invite you to this page as an Editor, then reload.");
     } else if (code === "quota_exceeded") {
-      setStatus(`Not saved: the label store is full (${e.message}).`, true);
+      setToast(`Not saved: the answer store is full (${e.message}).`, { bad: true });
     } else {
-      setStatus(`Not saved: ${(e && e.message) || "the label store did not answer"}. Try again.`, true);
+      setToast(`Not saved: ${(e && e.message) || "the answer store did not respond"}. Try again.`, { bad: true });
     }
+    render();
   }
 
-  async function save(it, category, { advance }) {
+  async function save(it, category, { advance, note }) {
     if (!S.db || !S.canWrite || !it) return;
-    if (!S.reviewer.name) { $("who-input").focus(); return; }
+    if (!S.reviewer.name) { S.editingName = true; render(); $("who-input").focus(); return; }
+    const cal = S.mode === "cal";
+    const map = cal ? S.calib : S.labels;
+    const ref = cal ? S.db.collection("calibration").doc(myCalibKey(it.itemid))
+      : S.db.collection("labels").doc(String(it.itemid));
+    const prev = map.get(ref.id);
     const body = {
       itemid: it.itemid,
       category,
-      note: ($("note").value || "").replace(/[\t\r\n]+/g, " ").trim(),
+      note: (note || "").replace(/[\t\r\n]+/g, " ").trim(),
       reviewer: S.reviewer.name,
       reviewer_id: S.reviewer.id,
       labelled_at: new Date().toISOString(),
     };
-    const cal = S.mode === "cal";
-    const ref = cal ? S.db.collection("calibration").doc(myCalibKey(it.itemid))
-      : S.db.collection("labels").doc(String(it.itemid));
-    if (cal) S.calib.set(ref.id, body); else S.labels.set(ref.id, body);
+    map.set(ref.id, body);
     S.drafts.delete(it.itemid);
-    if (advance && S.pos < S.order.length - 1) S.pos += 1;
+    const undo = { cal, map, ref, prev, itemid: it.itemid };
+    S.undo = undo;
+    const name = it.label || `Test ${it.itemid}`;
+    S.toast = { text: `Saving ${name}…`, sticky: true };
+    if (advance) moveOn(!!prev);
     render();
     if (advance) showSheetTop();
-    setStatus(`Saving ${category} for ${it.itemid}…`);
+    if (S.tab === "answers") renderAnswers(true);
     try {
       await oneAtATime(ref.path, () => retryOnce(() => ref.set(body)));
-      setStatus(`Saved ${category} for ${it.itemid}.`);
+      if (S.undo === undo) setToast(`Saved: ${name} → ${titleOf(category)}`, { undo: true });
     } catch (e) {
+      if (prev) map.set(ref.id, prev); else map.delete(ref.id);
+      if (S.undo === undo) S.undo = null;
       writeFailed(e);
     }
   }
 
-  // on phones the buttons sit below the item: bring the next item's top back into view
-  function showSheetTop() {
-    const sheet = $("sheet");
-    if (sheet.getBoundingClientRect().top < 0) sheet.scrollIntoView({ block: "start" });
-  }
-  function goto(pos) {
-    if (!S.order.length) return;
-    S.pos = Math.max(0, Math.min(S.order.length - 1, pos));
-    render();
-    showSheetTop();
-  }
-  function nextUnlabelled() {
-    const n = S.order.length;
-    for (let k = 1; k <= n; k++) {
-      const i = (S.pos + k) % n;
-      if (!labelFor(S.order[i])) return goto(i);
+  async function undoLast() {
+    const u = S.undo;
+    if (!u) return;
+    S.undo = null;
+    if (u.prev) u.map.set(u.ref.id, u.prev); else u.map.delete(u.ref.id);
+    S.toast = { text: "Undone." };
+    const mode = u.cal ? "cal" : "all";
+    if (S.mode !== mode) { S.mode = mode; rebuildOrder(null); }
+    openItem(u.itemid);
+    try {
+      await oneAtATime(u.ref.path, () => retryOnce(() => (u.prev ? u.ref.set({ ...u.prev }) : u.ref.delete())));
+    } catch (e) {
+      writeFailed(e);
     }
-    setStatus("Everything in this view is labelled.");
   }
 
   // ---- export ------------------------------------------------------------
@@ -592,34 +1072,73 @@ tr.is-gold td:first-child { box-shadow: inset 3px 0 0 var(--good); }
   }
 
   // ---- controls ----------------------------------------------------------
-  $("cats").append(...CATEGORIES.map(([code, what], i) => {
-    const b = el("button", { class: "cat", type: "button", "data-cat": code, "aria-pressed": "false", disabled: true },
-      el("kbd", {}, String(i + 1)), el("span", { class: "code" }, code), el("span", { class: "what" }, what));
-    b.addEventListener("click", () => save(current(), code, { advance: true }));
-    return b;
-  }));
+  let number = 0;
+  fill($("reasons"), GROUPS.map(([heading, idx]) => el("div", { class: "group" },
+    el("div", { class: "group-title" }, heading),
+    idx.map((i) => {
+      const r = REASONS[i];
+      number += 1;
+      const hint = el("span", { class: "reason-hint" });
+      hint.hidden = true;
+      const b = el("button", { class: "reason", type: "button", id: `reason-${r.code}`, "data-cat": r.code, "aria-pressed": "false", disabled: true },
+        el("kbd", {}, String(number)),
+        el("span", {},
+          el("span", { class: "reason-title" }, r.title),
+          el("span", { class: "reason-when" }, r.when, r.eg ? " " : null, r.eg ? el("i", {}, r.eg) : null),
+          hint),
+        el("span", { class: "reason-tick", "aria-hidden": "true" }, "✓"));
+      b.addEventListener("click", () => save(current(), r.code, { advance: true, note: $("note").value }));
+      return b;
+    }))));
+  fill($("g-reasons"),
+    el("thead", {}, el("tr", {}, el("th", {}, "Key"), el("th", {}, "Reason"), el("th", {}, "Pick this when"), el("th", {}, "Examples"))),
+    el("tbody", {}, REASONS.map((r, i) => el("tr", {},
+      el("td", {}, el("kbd", {}, String(i + 1))),
+      el("td", { class: "t" }, r.title, el("span", { class: "c" }, r.code)),
+      el("td", {}, r.when),
+      el("td", {}, r.eg || "")))));
+
+  $("step-cal").addEventListener("click", () => goStep("cal"));
+  $("step-all").addEventListener("click", () => goStep("all"));
+  $("step-finish").addEventListener("click", goFinish);
+  $("open-guide").addEventListener("click", goGuide);
+  $("guide-go").addEventListener("click", () => {
+    const next = nextStep();
+    if (next === "finish") goFinish(); else goStep(next);
+  });
+  $("tab-label").addEventListener("click", () => { S.tab = "label"; S.shownItem = null; render(); });
+  $("tab-answers").addEventListener("click", () => { S.tab = "answers"; render(); renderAnswers(true); });
   $("prev").addEventListener("click", () => goto(S.pos - 1));
   $("next").addEventListener("click", () => goto(S.pos + 1));
   $("next-unl").addEventListener("click", nextUnlabelled);
-  const setMode = (mode) => {
-    if (S.mode === mode) return;
-    const keep = S.order[S.pos];
-    S.mode = mode;
-    store.set("lablink.mode", mode);
-    rebuildOrder(keep);
-    render();
-  };
-  $("mode-all").addEventListener("click", () => setMode("all"));
-  $("mode-cal").addEventListener("click", () => setMode("cal"));
-  const filterIds = { order: "f-order", fluid: "f-fluid", cat: "f-cat", gic: "f-gic", label: "f-label" };
-  for (const [key, id] of Object.entries(filterIds)) {
+  for (const [key, id] of Object.entries(FILTER_IDS)) {
     $(id).addEventListener("change", (e) => {
       S.filters[key] = e.target.value;
+      S.shownItem = null;
       rebuildOrder(S.order[S.pos]);
       render();
     });
   }
-  for (const [code] of CATEGORIES) $("f-label").append(el("option", { value: code }, code));
+  $("filters-clear").addEventListener("click", () => { clearFilters(); S.shownItem = null; render(); });
+  for (const r of REASONS) $("f-label").append(el("option", { value: r.code }, r.title));
+
+  $("answers").addEventListener("click", (e) => {
+    const open = e.target.closest("[data-open]");
+    if (open) { openItem(Number(open.dataset.open)); return; }
+    const t = e.target.closest("[data-tally]");
+    if (t) {
+      const code = t.dataset.tally;
+      S.answerFilter = code && S.answerFilter !== code ? code : "";
+      renderAnswers(true);
+    }
+  });
+  $("answers").addEventListener("change", (e) => {
+    const id = e.target.dataset.change;
+    if (!id) return;
+    const it = S.byId.get(Number(id));
+    const lab = labelFor(Number(id));
+    save(it, e.target.value, { advance: false, note: lab?.note || "" });
+  });
 
   const note = $("note");
   note.addEventListener("input", () => { const it = current(); if (it) S.drafts.set(it.itemid, note.value); });
@@ -629,14 +1148,15 @@ tr.is-gold td:first-child { box-shadow: inset 3px 0 0 var(--good); }
       e.preventDefault();
       const it = current();
       const lab = it && labelFor(it.itemid);
-      if (lab) save(it, lab.category, { advance: false });
-      else setStatus("Note kept. Pick a category to save the label with it.");
+      if (lab) save(it, lab.category, { advance: false, note: note.value });
+      else setToast("Note kept. Pick a reason to save it with your answer.");
       note.blur();
     }
   });
 
   $("who-change").addEventListener("click", () => {
-    $("who-form").hidden = false;
+    S.editingName = true;
+    render();
     $("who-input").value = S.reviewer.name;
     $("who-input").focus();
   });
@@ -645,18 +1165,21 @@ tr.is-gold td:first-child { box-shadow: inset 3px 0 0 var(--good); }
     const name = $("who-input").value.trim().replace(/\s+/g, " ");
     if (!name) return;
     S.reviewer.name = name;
+    S.editingName = false;
     store.set("lablink.reviewer", name);
+    S.shownItem = null;
     rebuildOrder(S.order[S.pos]);
     render();
   });
 
   document.addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (S.view !== "work" || S.tab !== "label") return;
     const t = e.target;
     if (t && (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA")) return;
     const k = e.key;
-    if (k >= "1" && k <= String(CATEGORIES.length)) {
-      const b = $("cats").children[Number(k) - 1];
+    if (k.length === 1 && k >= "1" && k <= String(REASONS.length)) {
+      const b = $("reasons").querySelectorAll(".reason")[Number(k) - 1];
       if (b && !b.disabled) { e.preventDefault(); b.click(); }
     } else if (k === "ArrowRight") { e.preventDefault(); goto(S.pos + 1); }
     else if (k === "ArrowLeft") { e.preventDefault(); goto(S.pos - 1); }
@@ -668,18 +1191,19 @@ tr.is-gold td:first-child { box-shadow: inset 3px 0 0 var(--good); }
     const text = buildTsv();
     try {
       await navigator.clipboard.writeText(text);
-      setStatus(`Copied ${S.items.length} rows as TSV.`);
+      $("finish-status").textContent = `Copied ${S.items.length} rows.`;
     } catch {
       const ta = $("tsv-fallback");
       ta.hidden = false;
       ta.value = text;
       ta.focus();
       ta.select();
-      setStatus("Copying was refused here; the TSV is selected below, copy it with Ctrl+C.");
+      $("finish-status").textContent = "Copying was refused here. The text is selected below; press Ctrl+C.";
     }
   });
 
   // ---- load --------------------------------------------------------------
+  render();
   try {
     const [q, c] = await Promise.all([
       fetch("labeling_queue.json").then((r) => { if (!r.ok) throw new Error(`labeling_queue.json: HTTP ${r.status}`); return r.json(); }),
@@ -689,19 +1213,15 @@ tr.is-gold td:first-child { box-shadow: inset 3px 0 0 var(--good); }
     S.byId = new Map(S.items.map((it) => [it.itemid, it]));
     S.calibIds = new Set((c.itemids || []).filter((id) => S.byId.has(id)));
   } catch (e) {
-    $("sheet").replaceChildren(el("div", { class: "empty" },
-      `The queue could not be loaded (${e.message}). The file is written by "lablink export-queue" and published next to this page; republish the artifact with it.`));
-    $("progress-text").textContent = "No queue";
+    setNotice(`The list of tests could not be loaded (${e.message}). Tell Aram: the file is written by "lablink export-queue" and published next to this page.`);
     return;
   }
-  $("mode-all-n").textContent = String(S.items.length);
-  $("mode-cal-n").textContent = String(S.calibIds.size);
   const values = (key) => [...new Set(S.items.map((it) => it[key]).filter(Boolean))].sort();
   for (const v of values("fluid")) $("f-fluid").append(el("option", { value: v }, v));
   for (const v of values("category")) $("f-cat").append(el("option", { value: v }, v));
   rebuildOrder(null);
   render();
-  setStatus("Connecting to the label store…");
+  setToast("Connecting to the saved answers…", { sticky: true });
 
   const [db, user, downloads] = await Promise.all([use("db"), use("user"), use("downloads")]);
   if (downloads) {
@@ -709,9 +1229,9 @@ tr.is-gold td:first-child { box-shadow: inset 3px 0 0 var(--good); }
     $("dl").addEventListener("click", async () => {
       try {
         await downloads.save({ filename: "error_labels_retrieval.tsv.txt", data: buildTsv() });
-        setStatus("TSV saved. Rename it to error_labels_retrieval.tsv.");
+        $("finish-status").textContent = "Saved. Rename it to error_labels_retrieval.tsv.";
       } catch (e) {
-        if (e && e.code !== "declined") setStatus(`Download failed: ${e.message || e.code}.`, true);
+        if (e && e.code !== "declined") $("finish-status").textContent = `Download failed: ${e.message || e.code}.`;
       }
     });
   }
@@ -721,18 +1241,19 @@ tr.is-gold td:first-child { box-shadow: inset 3px 0 0 var(--good); }
     if (!S.reviewer.name && me.name) S.reviewer.name = me.name;
     if ((await user.can("data.write")) === false) S.canWrite = false;
   }
+  S.whoKnown = true;
   if (!db) {
-    setNotice("Labels cannot be saved in this view. Open the artifact on claude.ai while signed in to the account it was shared with.");
-    setStatus("");
+    setNotice("Answers cannot be saved in this view. Open this page on claude.ai while signed in to the account it was shared with.");
+    setToast("");
     render();
     return;
   }
   S.db = db;
-  if (!S.canWrite) setNotice("This account can see the labels but cannot save them. Ask Aram to invite you to this artifact as an Editor.");
+  if (!S.canWrite) setNotice("This account can see the answers but cannot save them. Ask Aram to invite you to this page as an Editor.");
   render();
 
   let waiting = 2;
-  const slow = setTimeout(() => setStatus("The label store has not answered yet; labels shown may be out of date.", true), 10000);
+  const slow = setTimeout(() => setToast("The saved answers have not arrived yet; what you see may be out of date.", { bad: true }), 10000);
   const listen = (coll, target) => {
     let first = true;
     db.collection(coll).onSnapshot((snap) => {
@@ -740,13 +1261,19 @@ tr.is-gold td:first-child { box-shadow: inset 3px 0 0 var(--good); }
       for (const d of snap.docs) if (d.exists) target.set(d.id, d.data());
       if (first && !snap.metadata.fromCache) {
         first = false;
-        // both collections confirmed: order the queue by what is really labelled
-        if (--waiting === 0) { clearTimeout(slow); setStatus(""); rebuildOrder(null); }
+        if (--waiting === 0) {
+          clearTimeout(slow);
+          setToast("");
+          // both collections confirmed: open the step that is next and order it by what is really answered
+          if (!S.modeChosen) { const n = nextStep(); S.mode = n === "all" ? "all" : "cal"; }
+          S.shownItem = null;
+          rebuildOrder(null);
+        }
       }
       render();
     }, (e) => {
       clearTimeout(slow);
-      setStatus(`Lost the connection to the label store (${e.message || e.code}). Reload to try again.`, true);
+      setNotice(`Lost the connection to the saved answers (${e.message || e.code}). Reload the page to try again.`);
     });
   };
   listen("labels", S.labels);

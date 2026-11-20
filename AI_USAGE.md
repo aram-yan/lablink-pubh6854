@@ -469,6 +469,193 @@ normalisation for almost no extra code), a scipy sparse matrix (a numpy inverted
 index needs no package that `environment.yml` does not name directly), and
 k1 / b / c as CLI options (they would invite tuning on the evaluation items).
 
+## 2026-11-09: making the labelling page clear for Isabel (Aram)
+
+**Model:** Claude Opus 5.5 via Claude Code.
+
+**Prompt / ask:** "it is not clear what Isa should do here. create a more
+intuitive interface, make her work ad choices better visible".
+
+**AI-generated:** a rewrite of `tools/labeling/index.html`, republished to the
+same artifact URL. New: a guide on first visit, three steps with progress
+(calibration, all tests, finish), plain-language reasons with examples taken
+from issue #1, a side-by-side comparison of the hospital record, the correct
+code and the system's first guess, a confirmation bar with Undo, the last
+answers, and a "My answers" view with counts per reason where any answer can
+be changed. The saved format did not change (collections, doc ids, fields and
+category codes), so the sync step and `lablink annotations check` still apply.
+
+**Design choices to be aware of:**
+
+- The comparison uses the first search's top pick, not the reranked one,
+  because these 673 items are first-search misses and the exported TSV's
+  `top1` is that pick. For 178 of them re-ranking already has the correct code
+  in its top 5, so a reranked column would often show no difference at all.
+  The reranked top 5 is still shown underneath.
+- The comparison marks only where the guess differs from the correct code. It
+  does not suggest a reason, so Isabel's labels stay independent of any rule.
+  The one hint is on `not_in_catalog`, which issue #1 defines by that flag.
+- The step 1 answers are not copied into the main labels automatically. In
+  step 2 those tests show the step 1 answer with a "Keep this answer" button.
+
+**Problems found and fixed:**
+
+1. The first pattern for splitting LOINC long names into what is measured,
+   reported as, sample and method cut names in the wrong place: on the real
+   queue, "Base excess in Blood by calculation" came out with analyte "Base",
+   and "Cholesterol in HDL [Mass/volume] in Serum or Plasma" with the whole
+   tail as the sample. Rewritten, then checked by script over all 2,926
+   distinct names in the queue: no word lost in any of them.
+2. Reading the live store showed a reviewer name in Armenian script. The
+   calibration doc id used a Latin-only slug, which is empty for such a name,
+   so any two such reviewers would have shared one key and overwritten each
+   other. The viewer's opaque id is now the fallback. The store had no
+   calibration documents yet, so nothing needed migrating.
+3. A live update redrew the Undo button, so a click could land on a button
+   that had just been replaced. It now redraws only when its content changes.
+4. At phone width the save confirmation was out of sight after the page moved
+   to the next test, so it became a floating bar. Mid-word line breaks in the
+   step names and the comparison were also fixed.
+
+**Checked before accepting:** a local preview with six real queue rows and an
+in-memory stand-in for the database, at desktop width and 375 px, light and
+dark: guide, starting a step, answering by key, Undo, a finished step, changing
+an answer under "My answers", "Keep this answer" in step 2, the Finish page; no
+horizontal scroll, no console errors. After republishing: version 2 is live with
+the same capabilities and files, and the two labels already in the store are
+intact.
+
+**Not verified:** a save on the live page, or Isabel's own view of it. The
+artifact was still readable only by its owner at republish.
+
+**Rejected suggestions:** none this round.
+
+## 2026-11-09: AI graders on the 50 calibration tests, as a pilot (Aram)
+
+**Model:** Claude Fable 5.1 via Claude Code (three independent subagents).
+
+**Prompt / ask:** while waiting for Isabel's labels, have subagents "behave
+like a human and grade each mislabeling", to test the error categories early
+and get a rough breakdown of reasons. Done as a 50-test pilot, not all 673.
+
+**Setup:** three graders, each with its own shuffled copy of the 50
+calibration tests holding exactly what the labelling page shows (hospital
+name, sample, category, the query text, gold code and name, the catalog flag,
+retrieval's first guess, the two gold ranks, the reranked top 5) plus the
+category definitions from issue #1. No other files, no web, no commands.
+Scored with `lablink.annotations.agreement`, the same code that will score
+Isabel against Aram.
+
+**Outcome (from `results/ai_grading_pilot/pilot_report.txt`):** all 150
+grades validate; pairwise agreement 0.94 / 0.92 / 0.86, Cohen's kappa
+0.92 / 0.90 / 0.82; 43 of 50 unanimous, none with three different answers.
+Majority categories: axis 17, synonym 11, not_in_catalog 8, specimen 7,
+gold_doubtful 5, cryptic 2, unclear 0. All 8 flagged items got
+`not_in_catalog` from every grader. Agreement between copies of one model
+overstates what two people would reach, and these grades are not ground
+truth: they stay in `results/` (git-ignored), never in `annotations/` or the
+labelling store, and Isabel does not see them until she has finished.
+
+**Claims checked:** a grader called the missing LD code 2532-0 a "catalog
+filter bug". loinc.org lists 2532-0 as DISCOURAGED with Map-To 14804-9 and
+14805-6, so the filter is right; but the system's first guess for the LD
+items is exactly such a successor code and is scored as a miss. Worth
+following up as an evaluation question (see the pilot report). Not checked:
+the graders' reading of individual gold codes (anti-microsomal antibody,
+Metas#, hypersegmented neutrophils); those are for Isabel's `gold_doubtful`
+notes and a look at the gold file.
+
+**Rejected / kept apart:** the graders' suggestions to add categories
+(abbreviation, retrieval noise, query-construction artefact, Map-To
+successor) were not applied; they are recorded for the category discussion
+before Isabel starts, not acted on by AI.
+
+## 2026-11-09: AI graders on all 673 retrieval misses (Aram)
+
+**Model:** Claude Opus 5.5 at high effort, 42 independent subagents (three
+graders x 14 packs of up to 50 tests), orchestrated from Claude Code.
+
+**Prompt / ask:** "do all 673, but deploy agents on Opus 5.5 High", after
+the 50-test pilot above. Same setup as the pilot: each grader saw only what
+the labelling page shows plus the issue #1 definitions; no other files, no
+web, no commands; every pack shuffled differently per grader.
+
+**Outcome (from `results/ai_grading_all/report.txt`):** 2,019 grades, each
+grader covering every queue item exactly once (one grader skipped one test
+in its first pass and was asked to fill it in). Pairwise agreement
+0.905 / 0.908 / 0.938, Cohen's kappa 0.875 / 0.879 / 0.918; 591 of 673
+unanimous, 78 with a two-of-three majority, 4 with three different answers.
+Majority categories: axis 240 (36%), synonym 188 (28%), specimen 87 (13%),
+cryptic 69 (10%), gold_doubtful 50 (7%), not_in_catalog 35 (5%), unclear 0.
+Every flagged item got `not_in_catalog` from every grader (105 of 105).
+By where the correct code sits after reranking: axis misses are mostly
+already within reach (115 of 240 in the reranked top 5, 106 at rank 6-50,
+20 never retrieved), while synonym (116 of 188) and cryptic (47 of 69)
+misses are mostly never retrieved at all.
+
+**Limits, stated for the report:** agreement between copies of one model
+overstates what two people would reach; these grades are model output, not
+ground truth, and live in `results/` (git-ignored), never in `annotations/`
+or the labelling store; Isabel does not see them until she has finished.
+The 50 `gold_doubtful` majority calls and the graders' claims about MIMIC
+or LOINC conventions were not checked against the gold file or LOINC
+beyond the 2532-0 check in the pilot entry.
+
+**What the graders asked for, 119 NEW: notes grouped by theme:** crowding
+by near-duplicate codes (43), unexpanded abbreviations and truncations (22),
+look-alike tokens such as CD13 vs CD138 (19), underspecified labels (13),
+typos in the hospital label (8), normaliser or query-expansion harm (5).
+None of these was acted on; they are input to the category discussion with
+Isabel and to the retrieval work, not changes made by AI.
+
+**Rejected suggestions:** none; nothing in the codebase was changed.
+
+## 2026-11-09: Fixed dev / test split and recall by split (Aram)
+
+**Model:** Claude Fable 5.1 in Claude Code, in a side session started from
+the main session.
+
+**Prompt / ask:** add a fixed, roughly 30% held-out test split of the 1,373
+scorable items, stratified by fluid and category with a fixed seed, in the
+style of `calibration_sample`; report recall@1/5/20/50 per run for dev and
+test from the existing `results/candidates_<run>.parquet` files without
+changing `evaluate.py` (Isabel's); offline tests; a working rule in
+`CLAUDE.md`. Must not touch the candidate tables, `errors_retrieval.tsv` or
+`labeling_queue.json`.
+
+**What was produced:** `src/lablink/split.py` (`make_split`, `read_split`,
+`gold_by_part`, `stratum_table`), `lablink split` and
+`lablink ablation-by-split` in `cli.py`, `tools/evaluation/split.json`
+(961 dev / 412 test itemids, committed), `tests/test_split.py` (7 tests),
+`results/ablation_by_split.tsv` (git-ignored). The split restricts the gold
+Series on the caller's side; `evaluate.py` is unchanged.
+
+**Error quoted (test, not the command):**
+```text
+assert [nan, nan, nan] == approx([0.666....0 ± 1.0e-06])
+```
+**What the AI said it meant:** `_recall_metrics` only reports cutoffs the
+candidate table is deep enough for (the same reason `retrieval_v1`, k=20,
+has no recall@50 in `ablation.tsv`); the test's fake table was only 3
+deep, so recall@5 was rightly absent. The fix was to the test (pad one
+query to rank 5), not to the command.
+
+**Corrected:** the first draft wrote the absolute path of the data folder
+into the committed `split.json`; replaced by a plain description so the
+committed file carries no machine path.
+
+**Fix applied and how verified:** `pytest` 70 passed, 3 network tests
+deselected; `ruff check src tests` clean. The `all` rows of
+`ablation_by_split.tsv` equal `ablation.tsv` to every printed digit (same
+candidate tables, same metric). md5 sums of `candidates_*.parquet`,
+`errors_retrieval.tsv` and `labeling_queue.json` in the main checkout were
+unchanged after the run.
+
+**Rejected suggestions:** none. Caveat recorded in `CLAUDE.md` and the
+README: retrieval v2, rerank and the BM25 hybrid were developed while
+looking at every item, so their test rows are not a clean held-out
+estimate; only stages built after the split are.
+
 ## Template for new entries
 
 ```
@@ -479,3 +666,62 @@ k1 / b / c as CLI options (they would invite tuning on the evaluation items).
 **Fix applied and how verified:** ...
 **Rejected suggestions:** ...
 ```
+
+## 2026-11-11: Week 11+12 practical, logged here as the practical asks (Aram)
+
+**Part 1 (same task, two tools).** Prompt: 36-month Kaplan-Meier OS by sex
+plus log-rank on `data_clinical_patient.txt`, with the file's first lines,
+the drop rule and the exact output format. Claude Code and Codex both
+returned scripts that ran unchanged: Female 269/95 deaths/0.639, Male
+236/87/0.619, log-rank p 0.68, 61 of 566 rows dropped with per-column
+counts. Both scored 5/5. Verified by: a hand-written product-limit
+estimator with no lifelines import gave the same three numbers.
+
+**Part 2 (plan-first).** Asked for steps, file-specific risks and one check
+per step before any code. The plan surfaced a silent choice neither Part 1
+script mentioned: four patients (all male) have OS_MONTHS = 0. Dropping
+them moves only the male estimate, 0.619 to 0.622 (n 236 to 232); kept them,
+reported here.
+
+**Part 3 (packet).** Five AI outputs, each wrong once: an invented DOI, an
+invented lifelines method, a confidently hedged wrong median (27.2 months in
+the file, not 14), agent tests that only probe out-of-range values, and a
+summary claiming p < 0.05 against a table showing 0.68. Answers and the
+checks that caught each are in the course clone,
+`lectures/week12-advanced-prompt-engineering/practical/part3_answers.md`.
+
+## Verified: recall@1 of the reranked candidates (Part 4)
+- Model / tool: Claude Code (wrote `evaluate.precision_at_k` and the rerank CLI)
+- Prompt (key part): "precision@k over the items that have a gold LOINC code;
+  every stage emits the same candidate table"
+- What I checked, and how: recomputed recall@1 from
+  `results/candidates_rerank.parquet` and `results/confidence_rerank.tsv`
+  with plain pandas, importing nothing from the `lablink` package
+- Result: right (1,373 scorable items; 0.2775 both ways)
+- What I changed: nothing
+- Verified by: an independent calculation, not the AI's own tests
+
+## 2026-11-18: Week 13 practical (human-in-the-loop checkpoints), logged here as the practical asks (Aram)
+
+**Practical pipeline (course clone, not this repo).** Ask to Claude Code
+(Claude Opus 5.5): "let's do this week's practical", then "go". It wrote
+13 routed validator rules in `validate.py`, tested each on a row built to
+break it and on a clean row (`check_rules.py`), and dropped the
+ambiguous-date rule from routing: it flagged 11 rows, and the 4 wrong ones
+were already caught by the rule comparing the AI date with the raw date.
+22 of 60 rows were reviewed against the raw record and 14 were fixed; the
+routed rules flag 0 rows of `reviewed.tsv`. The review decisions were made
+by Claude Code, not by a person, so the log's `human:claude-code` actor is
+not a human gate until rows are re-checked by hand. Notes and the methods
+paragraph: `lectures/week13-human-in-the-loop/practical/pipeline/checkpoints.md`
+in the WSL course clone.
+
+**Part 4 (this repo).** `CHECKPOINTS.md` for the LLM adjudication step and
+`tools/checkpoints/route_dev.py`, which measures agreement routing on the
+961 dev items from existing results (no API calls). Verified by: the script
+recomputes recall@1 of the Sonnet adjudicator (0.5099) and of the reranker
+top 1 (0.2903) and asserts both match `results/metrics_adjudicate_dev.json`
+before it writes `results/checkpoint_routing_dev.tsv`. Dev items only; the
+test split was not touched.
+
+Checkpoint: LLM adjudication reviewed by Aram against the LOINC table's axes (component, property, system, scale, method) and the MIMIC `d_labitems` row; log in the `review_decisions` table defined in `src/lablink/db.py` (the review command that writes it is not built yet).
