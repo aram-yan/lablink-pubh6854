@@ -909,3 +909,49 @@ before it writes `results/checkpoint_routing_dev.tsv`. Dev items only; the
 test split was not touched.
 
 Checkpoint: LLM adjudication reviewed by Aram against the LOINC table's axes (component, property, system, scale, method) and the MIMIC `d_labitems` row; log in the `review_decisions` table defined in `src/lablink/db.py` (the review command that writes it is not built yet).
+
+## 2026-11-20: landing the split, hybrid and LLM branches on main (Aram)
+
+**Model:** Claude Fable 5.2 via Claude Code.
+
+**Prompt / ask:** "what's the best next step in this project?", then "Yes,
+land them". The first answer was that `main` held only the 30-line
+`adjudicate.py` stub while the dev/test split, the BM25 hybrid and the LLM
+stages sat on three separate unmerged branches, with `results/` and
+`CHECKPOINTS.md` on `main` already citing their numbers.
+
+**What was done:** `main` merged into each branch, then one pull request
+per branch, merged with a merge commit so the small commits stay in the
+history: #7 (split), #5 (hybrid), #8 (LLM stages). The branch name was
+dropped from the `CHECKPOINTS.md` heading and the `llm_rank.py` docstring.
+
+**Error quoted:**
+```text
+CONFLICT (content): Merge conflict in src/lablink/cli.py
+```
+with the markers at lines 1, 797 and 1478, that is, the whole file.
+
+**What the AI said it meant:** not a content clash. `cli.py`,
+`adjudicate.py` and `tests/test_llm_rank.py` had been saved with CRLF line
+endings on the Windows computer, so every line differed from the LF copy on
+`main`.
+
+**Fix applied and how verified:** the three files were converted to LF in
+their own commit before the merge (`git diff --ignore-cr-at-eol` is empty
+for it); `cli.py` then merged with no conflict. `AI_USAGE.md` conflicted in
+#5 and #8 because both sides had added entries at the same place; every
+entry was kept, in date order. Checks, all run by Claude Code: `pytest` 63
+passed on `main` before, then 70, 89 and 117 after each branch; `ruff check
+src tests` clean each time; `lablink --help` lists 14 commands; `lablink
+ablation` on the merged code, written to a scratch file, gives the five
+rows of `results/ablation.tsv` unchanged; the dev set in the committed
+`tools/evaluation/split.json` (961 items) equals the items of the three
+saved dev candidate tables, with no test item among them. No API call was
+made and the test split was not touched. The merged diffs have not been
+read by a person.
+
+**Rejected suggestions:** one integration branch with a single pull request
+(it would hide which change came from which branch); resolving `cli.py` by
+hand as a whole-file conflict instead of fixing the line endings first. Not
+done, left for a decision: a `.gitattributes` rule so CRLF does not come
+back from the Windows computer.
