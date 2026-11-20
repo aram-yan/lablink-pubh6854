@@ -87,11 +87,23 @@ virtual machine (Lima, Ubuntu 24.04, 6 CPUs, 10 GiB, no host folder mounted)
 that serves the Ollama port on `127.0.0.1:11434`. A Linux VM on a Mac has no
 GPU, so the speeds measured there are CPU speeds.
 
+Two memory limits showed up in that trial. Ollama's runner keeps finished
+prompts in a RAM cache (limit 8 GiB by default), which filled the 10 GiB VM
+within 25 items and got the runner killed; the service setting below turns
+the cache off. And `gemma4:12b` needs more than 10 GiB just to load, so it
+was run with the VM at 12 GiB (`limactl edit lablink-llm --memory=12` while
+the VM is stopped). The sample results and speeds are in
+`results/local_sample_comparison.tsv`.
+
 ```bash
 brew install lima
 limactl start --name=lablink-llm --tty=false --vm-type=vz --cpus=6 --memory=10 --disk=50 \
     --mount-none --containerd=none template:ubuntu-24.04
 limactl shell lablink-llm -- sh -c 'curl -fsSL https://ollama.com/install.sh | OLLAMA_VERSION=0.40.16 sh'
+limactl shell lablink-llm -- sh -c 'sudo mkdir -p /etc/systemd/system/ollama.service.d &&
+    printf "[Service]\nEnvironment=\"LLAMA_ARG_CACHE_RAM=0\"\n" |
+    sudo tee /etc/systemd/system/ollama.service.d/cache.conf >/dev/null &&
+    sudo systemctl daemon-reload && sudo systemctl restart ollama'
 limactl shell lablink-llm -- ollama pull qwen3:8b
 bash tools/local_llm/run_samples.sh qwen3:8b   # the 25-item dev sample -> results/metrics_adjudicate_local_*.json
 python tools/local_llm/compare_sample.py       # next to the API runs on the same items
