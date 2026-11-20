@@ -199,6 +199,68 @@ def retrieve(
     click.echo(f"wrote {out} and {metrics_path}")
 
 
+@main.command()
+@click.option(
+    "--candidates", "candidates_path", type=click.Path(exists=True, path_type=Path),
+    default=Path("results/candidates_retrieval.parquet"), show_default=True,
+    help="dense candidates to fuse with; only read",
+)
+@click.option(
+    "--data-dir", type=click.Path(path_type=Path), default=Path("data"), show_default=True
+)
+@click.option(
+    "--catalog", "catalog_path", type=click.Path(exists=True, path_type=Path),
+    default=Path("data/processed/loinc_catalog.parquet"), show_default=True,
+)
+@click.option(
+    "--out", type=click.Path(path_type=Path),
+    default=Path("results/candidates_hybrid.parquet"), show_default=True,
+)
+@click.option(
+    "--metrics", "metrics_path", type=click.Path(path_type=Path),
+    default=Path("results/metrics_hybrid.json"), show_default=True,
+)
+@click.option("-k", "top_k", type=int, default=50, show_default=True, help="candidates per item")
+def hybrid(
+    candidates_path: Path, data_dir: Path, catalog_path: Path, out: Path,
+    metrics_path: Path, top_k: int,
+) -> None:
+    """Rank the catalog with BM25 and fuse that with the dense candidates by RRF."""
+    from lablink import lexical
+
+    _, _, gold, queries = _load_items_and_queries(data_dir)
+    catalog = pd.read_parquet(catalog_path)
+    dense = pd.read_parquet(candidates_path)
+    if len(dense) and dense["query_idx"].max() >= len(queries):
+        raise click.ClickException(
+            f"{candidates_path} refers to a query_idx beyond the {len(queries)} queries"
+        )
+
+    start = time.perf_counter()
+    index = lexical.BM25Index(catalog)
+    fused = lexical.reciprocal_rank_fusion(dense, index.search(queries, k=top_k), k=top_k)
+    seconds = time.perf_counter() - start
+
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fused.to_parquet(out, index=False)
+    metrics = {
+        "stage": "hybrid",
+        "model": lexical.MODEL_NAME,
+        "input": str(candidates_path),
+        "k": top_k,
+        "n_catalog": int(len(catalog)),
+        "n_queries": int(len(queries)),
+        "n_scorable": int(gold.notna().sum()),
+        "seconds": round(seconds, 1),
+        **_recall_metrics(fused, gold),
+        "candidates": str(out),
+    }
+    metrics_path.parent.mkdir(parents=True, exist_ok=True)
+    metrics_path.write_text(json.dumps(metrics, indent=2) + "\n")
+    click.echo(json.dumps(metrics, indent=2))
+    click.echo(f"wrote {out} and {metrics_path}")
+
+
 @main.command("rerank")
 @click.option(
     "--candidates", "candidates_path", type=click.Path(exists=True, path_type=Path),
@@ -500,7 +562,7 @@ ABLATION_COLUMNS = [
     "run", "stage", "model", "k", "n_scorable", "recall@1", "recall@5", "recall@20", "recall@50",
     "seconds",
 ]
-_STAGE_ORDER = {"retrieval": 0, "rerank": 1, "adjudicate": 2}
+_STAGE_ORDER = {"retrieval": 0, "hybrid": 1, "rerank": 2, "adjudicate": 3}
 
 
 def _ablation_row(path: Path) -> dict:
