@@ -411,10 +411,31 @@ def _restrict_items(
     help="names the outputs: OUT_DIR/candidates_<run>.parquet and OUT_DIR/metrics_<run>.json",
 )
 @click.option("--top-n", type=int, default=None, help="candidates shown per item (default 20)")
-@click.option("--model", default=None, help="Anthropic model id (default: claude-sonnet-5-5)")
+@click.option(
+    "--model", default=None,
+    help="Anthropic model id (default: claude-sonnet-5-5); with --backend local, the "
+    "Ollama tag of a pulled model, e.g. qwen3:8b",
+)
 @click.option(
     "--effort", type=click.Choice(["low", "medium", "high", "xhigh", "max"]), default=None,
-    help="thinking effort (default: medium)",
+    help="thinking effort (default: medium); Anthropic backend only",
+)
+@click.option(
+    "--backend", type=click.Choice(["anthropic", "local"]), default="anthropic",
+    show_default=True,
+    help="anthropic: the API. local: an Ollama server on this machine (no key, no API cost)",
+)
+@click.option(
+    "--base-url", default=None,
+    help="Ollama server for --backend local (default: http://127.0.0.1:11434)",
+)
+@click.option(
+    "--think/--no-think", default=False,
+    help="--backend local: let the model think before it answers (default: off)",
+)
+@click.option(
+    "--json-schema/--no-json-schema", "json_schema", default=True,
+    help="--backend local: hold the reply to the answer's JSON schema (default: on)",
 )
 @click.option(
     "--sample", type=int, default=None,
@@ -429,19 +450,47 @@ def _restrict_items(
     "--part", default=None,
     help="key in the split file whose itemids to adjudicate, e.g. dev. Tune prompts on dev only",
 )
-@click.option("--workers", type=int, default=4, show_default=True, help="parallel API calls")
+@click.option(
+    "--workers", type=int, default=None,
+    help="parallel calls (default: 4 for the API, 1 for --backend local)",
+)
 def adjudicate_cmd(
     candidates_path: Path | None, data_dir: Path, catalog_path: Path, out_dir: Path,
     run_name: str, top_n: int | None, model: str | None, effort: str | None,
-    sample: int | None, seed: int, split_path: Path | None, part: str | None, workers: int,
+    backend: str, base_url: str | None, think: bool, json_schema: bool,
+    sample: int | None, seed: int, split_path: Path | None, part: str | None,
+    workers: int | None,
 ) -> None:
     """Let an LLM pick one of the top candidates per item, or abstain. Costs API money.
 
     The model only ever sees the candidate list; an answer outside it is
     recorded as ABSTAIN. Needs ANTHROPIC_API_KEY (in .env). Try `--sample 25` first.
+    With `--backend local` the same prompt goes to a model served by Ollama on
+    this machine instead: no key and no API cost, but name the model with --model.
     """
     from lablink import adjudicate as adj
     from lablink import evaluate
+
+    client = None
+    if backend == "local":
+        from lablink import local_llm
+
+        if not model:
+            raise click.UsageError("--backend local needs --model, e.g. --model qwen3:8b")
+        if effort:
+            raise click.UsageError("--effort is for the Anthropic backend; use --think")
+        client = local_llm.OllamaClient(
+            base_url or local_llm.DEFAULT_BASE_URL,
+            schema=adj.ANSWER_SCHEMA if json_schema else None, think=think,
+        )
+        try:
+            client.check(model)
+            ollama_version = client.version()
+        except (local_llm.LocalModelError, OSError) as exc:
+            raise click.ClickException(str(exc)) from exc
+        # not an Anthropic effort: it says how the local model was run, and it is
+        # part of the answer-cache key, so thinking and non-thinking runs stay apart
+        effort = ("think" if think else "no-think") + ("" if json_schema else "+free-text")
 
     candidates_path = _llm_input(candidates_path, out_dir)
     items, _, gold, queries = _load_items_and_queries(data_dir)
@@ -450,6 +499,7 @@ def adjudicate_cmd(
     model_name = model or adj.DEFAULT_MODEL
     top_n = top_n or adj.DEFAULT_TOP_N
     effort = effort or adj.DEFAULT_EFFORT
+    workers = workers or (1 if backend == "local" else 4)
     candidates, gold, sampled_itemids = _restrict_items(
         items, gold, candidates, split_path, part, sample, seed
     )
@@ -466,7 +516,8 @@ def adjudicate_cmd(
     try:
         adjudicated = adj.adjudicate(
             candidates, items, catalog, queries=queries, model_name=model_name, top_n=top_n,
-            effort=effort, workers=workers, progress=True, usage=usage, cache=cache,
+            effort=effort, client=client, workers=workers, progress=True, usage=usage,
+            cache=cache,
         )
     except RuntimeError as exc:
         raise click.ClickException(f"{exc}\nanswers so far are kept in {cache.path}") from exc
@@ -500,6 +551,21 @@ def adjudicate_cmd(
         "sampled_itemids": sampled_itemids,
         "candidates": str(out),
     }
+    if backend == "local":
+        metrics["backend"] = "local"
+        metrics["local"] = {
+            "base_url": client.base_url,
+            "ollama_version": ollama_version,
+            "think": think,
+            "json_schema": json_schema,
+            "num_ctx": client.num_ctx,
+            **client.timings.as_dict(),
+        }
+        if client.timings.max_prompt_tokens >= client.num_ctx - client.max_output_tokens:
+            click.echo(
+                f"WARNING: a prompt took {client.timings.max_prompt_tokens} tokens of the "
+                f"{client.num_ctx}-token window; Ollama may have cut it", err=True,
+            )
     metrics_path.write_text(json.dumps(metrics, indent=2) + "\n")
     click.echo(json.dumps({k: v for k, v in metrics.items() if k != "sampled_itemids"}, indent=2))
     click.echo(f"wrote {out} and {metrics_path}")
