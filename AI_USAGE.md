@@ -1039,3 +1039,59 @@ raising the 512-token cap or reading the code out of a cut-off answer (the
 rule stayed fixed for all four models; a `maxLength` on the rationale is the
 candidate fix, not applied). Not decided: which model, if any, gets a full
 dev run. The code and results have not been read by a person.
+
+## 2026-11-20: the same four local models on a 100-item dev sample (Aram)
+
+**Model:** Claude Fable 5.2 via Claude Code; local models as in the entry
+above, same VM, same prompt and settings.
+
+**Prompt / ask:** "run 100-item sample on all 4 models. seems like 25-item
+benchmark is not decisive yet".
+
+**What was kept:** `SAMPLE=100` for `tools/local_llm/run_samples.sh` (a new
+draw of 100 dev items with seed 6854, not the 25 plus 75), and a paired
+comparison in `compare_sample.py`: for every two models on the same items,
+how many items only one of them gets right, with an exact McNemar p-value.
+Three models ran with the VM at 10 GiB, `gemma4:12b` at 12 GiB; no
+out-of-memory kill and no service restart in either phase.
+
+**Result** (`results/local_sample_comparison.tsv`; API rows recomputed from
+the saved dev tables; no API call; test split not touched):
+
+| Model | Correct of 100 | No answer | Wrong answers | Precision answered | s / item | Hours for dev (961) |
+|---|---|---|---|---|---|---|
+| claude-sonnet-5-5 (API) | 49 | 21 | 30 | 0.62 | | |
+| gemma4:12b | 45 | 10 | 45 | 0.50 | 36.0 | 9.6 |
+| claude-haiku-5-5 (API) | 44 | 26 | 30 | 0.59 | | |
+| qwen3.5:9b | 36 | 19 | 45 | 0.44 | 23.9 | 6.4 |
+| qwen3:8b | 33 | 5 | 62 | 0.35 | 17.9 | 4.8 |
+| medgemma:4b | 27 | 6 | 67 | 0.29 | 10.1 | 2.7 |
+| reranker top 1 (no LLM) | 25 | 0 | 75 | 0.25 | | |
+
+Paired, from `results/local_sample_pairs.tsv` (items only the first model
+gets right : items only the second gets right, exact p, not adjusted for
+the 21 pairs looked at): `gemma4:12b` against Haiku 7 : 6, p 1.0; against
+Sonnet 5 : 9, p 0.42; against `qwen3.5:9b` 15 : 6, p 0.08; against
+`qwen3:8b` 17 : 5, p 0.017; against `medgemma:4b` 23 : 5, p 0.0009.
+`medgemma:4b` against the reranker 11 : 9, p 0.82. Sonnet against each of
+the two Qwen models and `medgemma:4b`, p 0.001 or below.
+
+**What the AI said it meant:** 100 items separate `gemma4:12b` from
+`qwen3:8b` and `medgemma:4b` but not from Haiku or Sonnet, and `medgemma:4b`
+adds nothing over the reranker's own first choice. On recall@1 the best
+local model is in the range of the API models; it differs in what it does
+when unsure: it answers 90 of 100 and is wrong on 45, where Sonnet and
+Haiku answer 79 and 74 and are wrong on 30 each. Nine codes outside the
+candidate list (`qwen3:8b` 4, `qwen3.5:9b` 3, `medgemma:4b` 2) became
+ABSTAIN.
+
+**How verified:** `pytest` 127 passed, `ruff check src tests tools` clean;
+each run's metrics show `answers_from_cache` 1 (two of the 100 items share
+one prompt), so 99 calls were timed per model; the comparison was rebuilt
+from the candidate tables, not typed.
+
+**Limits:** one draw of 100 items and one run per model; the earlier entry
+shows the same model changing 5 to 7 answers of 25 between runs. CPU speeds
+in a VM. The 25-item ranking put `qwen3:8b` level with Haiku; it is 11
+items behind here. Not decided: whether `gemma4:12b` gets the full dev run
+(about 9.6 hours with the VM at 12 GiB).
