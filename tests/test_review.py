@@ -173,8 +173,10 @@ def test_decided_items_are_not_shown_again_so_a_session_resumes(db_path):
 
 
 def test_session_stops_on_q_end_of_input_and_limit(db_path):
-    assert Console("q").run(db_path) == 0
-    assert Console().run(db_path) == 0  # input ended
+    stopped = Console("q")
+    assert stopped.run(db_path) == 0 and review.NO_KEYBOARD not in stopped.lines
+    ended = Console()  # no input at all, as under a plain `conda run`
+    assert ended.run(db_path) == 0 and review.NO_KEYBOARD in ended.lines
     assert Console("a").run(db_path) == 0  # stopped at the note prompt: not recorded
     assert _decisions(db_path) == []
 

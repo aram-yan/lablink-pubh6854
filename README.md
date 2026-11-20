@@ -92,7 +92,11 @@ The reviewer accepts the proposed code (`a`), picks another candidate by its
 number, or skips (`s`); a skipped item stays unmapped and is counted. Each
 decision is saved at once with reviewer, time and note, and decided items
 are not shown again, so `q` stops a session and the same command resumes
-it. `--threshold` has no default value: GitHub issue #3 chooses it. Items
+it. Run it after `conda activate lablink`, or through `conda run
+--no-capture-output -n lablink`: a plain `conda run` does not pass the
+keyboard on.
+
+`--threshold` has no default value: GitHub issue #3 chooses it. Items
 without a confidence, which is every item of an adjudication run, are
 always queued. The curated mapping is never loaded into the database or
 shown. What the step must check and record is in `CHECKPOINTS.md`.

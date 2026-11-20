@@ -36,6 +36,10 @@ AXES = ("COMPONENT", "PROPERTY", "TIME_ASPCT", "SYSTEM", "SCALE_TYP", "METHOD_TY
 NAME_COLUMN = "LONG_COMMON_NAME"
 NOT_IN_CATALOG = "(not in the local catalog)"
 KEYS = "a accept proposed | number: choose that candidate | m more | s skip (unmapped) | q quit"
+NO_KEYBOARD = (
+    "input ended, so the session stopped. `conda run` does not pass the keyboard on: run "
+    "`conda activate lablink` first, or use `conda run --no-capture-output -n lablink ...`"
+)
 
 
 @dataclass(frozen=True)
@@ -196,25 +200,20 @@ def format_item(
     return "\n".join(lines)
 
 
-def _read(ask: Callable[[str], str], prompt: str) -> str | None:
-    """One line from the reviewer; None when input ends or they press Ctrl-C."""
-    try:
-        return ask(prompt).strip()
-    except (EOFError, KeyboardInterrupt):
-        return None
-
-
 def ask_decision(
     item: tuple, entry: QueueItem, candidates: list[Candidate], *, top: int, position: str,
-    describe: Callable[[str], tuple[str, str]], ask: Callable[[str], str],
+    describe: Callable[[str], tuple[str, str]], read: Callable[[str], str | None],
     say: Callable[[str], None],
 ) -> tuple[str, str | None, str | None] | None:
-    """Show one item until the reviewer decides: (decision, code, note), or None to stop."""
+    """Show one item until the reviewer decides: (decision, code, note), or None to stop.
+
+    `read` returns one stripped line, or None when no more input will come.
+    """
     shown = top
     by_rank = {c.rank: c.loinc for c in candidates}
     say(format_item(item, entry, candidates, shown, describe, position))
     while True:
-        answer = _read(ask, f"{KEYS}\n> ")
+        answer = read(f"{KEYS}\n> ")
         if answer is None or answer.lower() == "q":
             return None
         answer = answer.lower()
@@ -237,7 +236,7 @@ def ask_decision(
         else:
             say(f"not understood: {answer!r}")
             continue
-        note = _read(ask, "note (Enter for none)> ")
+        note = read("note (Enter for none)> ")
         if note is None:
             return None  # stopped before confirming: nothing is recorded for this item
         return (*choice, note or None)
@@ -260,6 +259,18 @@ def review_session(
     """
     if not reviewer.strip():
         raise ValueError("a reviewer name is needed; it is stored with every decision")
+    input_ended = False
+
+    def read(prompt: str) -> str | None:
+        nonlocal input_ended
+        try:
+            return ask(prompt).strip()
+        except KeyboardInterrupt:
+            return None
+        except EOFError:
+            input_ended = True
+            return None
+
     con = db.init_db(db_path)
     try:
         run_id = resolve_run(con, run_id)
@@ -281,7 +292,7 @@ def review_session(
             ).fetchone() or (f"(itemid {entry.itemid} is not in lab_items)", None, None, None)
             outcome = ask_decision(
                 item, entry, candidates_for(con, run_id, entry.itemid), top=top,
-                position=f"{n}/{len(todo)}", describe=describe, ask=ask, say=say,
+                position=f"{n}/{len(todo)}", describe=describe, read=read, say=say,
             )
             if outcome is None:
                 break
@@ -291,6 +302,8 @@ def review_session(
                 loinc=code, reviewed_at=clock(), note=note,
             )
             recorded += 1
+        if input_ended:
+            say(NO_KEYBOARD)
         counts = summary(con, run_id, threshold)
         say(
             f"\n{recorded} decisions recorded. run {run_id}: {counts['n_items']} items, "
