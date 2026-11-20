@@ -1,16 +1,18 @@
-"""Offline tests for the review session.
+"""Offline tests for `lablink review` and `lablink load-predictions`.
 
 Scripted input and a temporary database: no network and no LOINC file.
 Every code, name and lab item below is made up.
 """
 from __future__ import annotations
 
+import json
 from datetime import datetime, timedelta
 
 import pandas as pd
 import pytest
+from click.testing import CliRunner
 
-from lablink import db, review
+from lablink import cli, db, review
 
 pytest.importorskip("duckdb")
 
@@ -249,3 +251,107 @@ def test_codes_missing_from_the_catalog_are_said_to_be_missing(db_path):
     console.run(db_path, catalog=_catalog()[~_catalog()["loinc"].eq("K31")], limit=1, top=1)
     assert f"K31        {review.NOT_IN_CATALOG}" in console.text
 
+
+# --- the two commands, end to end on files -------------------------------------------------
+
+
+@pytest.fixture
+def project(tmp_path):
+    """data/, results/ and a split file as the commands expect them, all made up."""
+    raw = tmp_path / "data" / "raw"
+    raw.mkdir(parents=True)
+    results = tmp_path / "results"
+    results.mkdir()
+    _items().to_csv(raw / "d_labitems.csv.gz", index=False)
+    _candidates().to_parquet(results / "candidates_rerank_made_up.parquet", index=False)
+    (results / "metrics_rerank_made_up.json").write_text(json.dumps({"stage": "rerank"}))
+    pd.DataFrame({
+        "query_idx": [0, 1, 2], "itemid": list(MARGINS), "top1": ["K01", "K11", "K21"],
+        "margin": list(MARGINS.values()), "gold": ["K01", "K12", "K21"],
+        "correct": [True, False, True],
+    }).to_csv(results / "confidence_rerank_made_up.tsv", sep="\t", index=False)
+    _adjudicated(["K03", "ABSTAIN", "K21", "K31"]).assign(outcome="chosen").to_parquet(
+        results / "candidates_adjudicate_made_up.parquet", index=False)
+    _catalog().to_parquet(tmp_path / "catalog.parquet", index=False)
+    (tmp_path / "split.json").write_text(json.dumps({"dev": [101, 102, 104], "test": [103]}))
+    return tmp_path
+
+
+def _invoke(project, *args, **kwargs):
+    return CliRunner().invoke(cli.main, [*args, "--db", str(project / "lablink.duckdb")], **kwargs)
+
+
+def _load(project, table, *args):
+    return _invoke(project, "load-predictions", str(project / "results" / table),
+                   "--data-dir", str(project / "data"), *args)
+
+
+def test_load_predictions_then_review_from_the_command_line(project):
+    result = _load(project, "candidates_rerank_made_up.parquet", "--confidence",
+                   str(project / "results" / "confidence_rerank_made_up.tsv"))
+    assert result.exit_code == 0, result.output
+    assert ("run rerank_made_up (stage rerank): 16 predictions for 4 items, "
+            "3 with a confidence") in result.output
+    result = _load(project, "candidates_adjudicate_made_up.parquet",
+                   "--input-run", "rerank_made_up")
+    assert result.exit_code == 0, result.output
+    assert "run adjudicate_made_up (stage adjudicate): 4 predictions" in result.output
+
+    review_args = ["review", "--catalog", str(project / "catalog.parquet")]
+    result = _invoke(project, *review_args, "--run", "rerank_made_up", "--reviewer", "ada",
+                     "--threshold", "0.2", input="a\n\n2\nsecond fits\n")
+    assert result.exit_code == 0, result.output
+    assert "2 items queued (threshold 0.2), showing 2" in result.output
+    assert "label:    Deltose" in result.output and "Made-up long name K12" in result.output
+    assert "2 decisions recorded" in result.output
+
+    result = _invoke(project, "review", "--run", "rerank_made_up", "--threshold", "0.2",
+                     "--summary")
+    assert json.loads(result.output) == {
+        "run": "rerank_made_up", "threshold": 0.2, "n_items": 4, "n_accept": 1,
+        "n_override": 1, "n_skip": 0, "n_queued": 0,
+    }
+    con = db.init_db(project / "lablink.duckdb")
+    rows = con.execute(
+        "SELECT itemid, run_id, reviewer, decision, loinc, note FROM review_decisions "
+        "ORDER BY reviewed_at"
+    ).fetchall()
+    stored = con.execute("SELECT label, query_text FROM lab_items WHERE itemid = 101").fetchone()
+    con.close()
+    assert rows == [(104, "rerank_made_up", "ada", "accept", "K31", None),
+                    (102, "rerank_made_up", "ada", "override", "K12", "second fits")]
+    assert stored == ("Alphazyme", "alphazyme | blood serum plasma | chemistry")
+    # the reloaded run is refused once it has decisions
+    result = _load(project, "candidates_rerank_made_up.parquet", "--replace")
+    assert result.exit_code != 0 and "has 2 review decisions" in result.output
+
+
+def test_load_predictions_can_keep_one_part_of_the_split(project):
+    result = _load(project, "candidates_rerank_made_up.parquet", "--top", "2", "--run", "dev_only",
+                   "--split", str(project / "split.json"), "--part", "dev")
+    assert result.exit_code == 0, result.output
+    assert "run dev_only (stage rerank): 6 predictions for 3 items" in result.output
+    con = db.init_db(project / "lablink.duckdb")
+    assert con.execute("SELECT itemid FROM lab_items ORDER BY itemid").fetchall() == [
+        (101,), (102,), (104,)]  # the test item never enters the database
+    con.close()
+    result = _load(project, "candidates_rerank_made_up.parquet", "--split",
+                   str(project / "split.json"))
+    assert result.exit_code != 0 and "--split and --part go together" in result.output
+
+
+def test_commands_explain_what_is_missing(project):
+    result = _invoke(project, "review", "--reviewer", "ada")
+    assert result.exit_code != 0 and "load a run first" in result.output
+    result = _load(project, "candidates_adjudicate_made_up.parquet", "--input-run", "nowhere")
+    assert result.exit_code != 0 and "input run 'nowhere' is not loaded" in result.output
+    assert _load(project, "candidates_rerank_made_up.parquet").exit_code == 0
+    result = _load(project, "candidates_rerank_made_up.parquet")
+    assert result.exit_code != 0 and "already loaded" in result.output
+    result = _invoke(project, "review")
+    assert result.exit_code != 0 and "--reviewer is needed" in result.output
+    result = _invoke(project, "review", "--reviewer", "ada", "--catalog", str(project / "none"))
+    assert result.exit_code != 0 and "catalog not found" in result.output
+    result = _invoke(project, "review", "--reviewer", "ada", "--run", "other",
+                     "--catalog", str(project / "catalog.parquet"))
+    assert result.exit_code != 0 and "run 'other' is not loaded" in result.output
