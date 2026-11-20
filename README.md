@@ -104,12 +104,16 @@ limactl shell lablink-llm -- sh -c 'sudo mkdir -p /etc/systemd/system/ollama.ser
     printf "[Service]\nEnvironment=\"LLAMA_ARG_CACHE_RAM=0\"\n" |
     sudo tee /etc/systemd/system/ollama.service.d/cache.conf >/dev/null &&
     sudo systemctl daemon-reload && sudo systemctl restart ollama'
-limactl shell lablink-llm -- ollama pull qwen3:8b
-bash tools/local_llm/run_samples.sh qwen3:8b   # the 25-item dev sample -> results/metrics_adjudicate_local_*.json
-                                               # (SAMPLE=100 in front for 100 dev items)
+limactl shell lablink-llm -- ollama pull qwen3.5:9b
+bash tools/local_llm/run_samples.sh qwen3.5:9b # the 25-item dev sample -> results/metrics_adjudicate_local_*.json
+                                               # (SAMPLE=100 in front for 100 dev items, SAMPLE=all for all 961)
 python tools/local_llm/compare_sample.py       # next to the API runs on the same items
                                                # -> results/local_sample_comparison.tsv, and every two
                                                # models item by item -> results/local_sample_pairs.tsv
+python tools/local_llm/consistency.py          # the same model asked twice (a sample against the full run):
+                                               # how many answers repeat -> results/local_consistency.tsv
+python tools/local_llm/probe_memorization.py qwen3.5:9b   # closed book, no candidates: does the model already
+                                               # know the gold mapping? -> results/local_memorization_probe.tsv
 limactl stop lablink-llm                       # `limactl delete lablink-llm` removes the VM and the weights
 ```
 
