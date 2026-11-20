@@ -656,6 +656,190 @@ README: retrieval v2, rerank and the BM25 hybrid were developed while
 looking at every item, so their test rows are not a clean held-out
 estimate; only stages built after the split are.
 
+## 2026-11-09: LLM adjudication stage, `lablink adjudicate` (Aram)
+**Prompt / ask:** Claude Code (Claude Fable 5.1, then 5.2) was asked to
+implement the `adjudicate()` stub: show the model about 20 candidates with
+long common names plus the item's label, fluid and category, keep the
+invariant that it can only return a listed code or ABSTAIN, add a CLI
+command that writes recall@1, abstention rate and precision on answered
+items, and test it offline with a fake client. Before the code was written
+Aram asked whether a local model could do this stage, or a stronger model
+during development.
+
+**What was kept:** `src/lablink/adjudicate.py` (prompt, strict JSON parsing,
+`enforce_candidate_set` on every answer, an `outcome` per item:
+chosen / abstain / out_of_set / unparsed / refusal / truncated / error),
+the `lablink adjudicate` command with `--sample`, `--run`, `--model`,
+`--effort`, and `--split` / `--part` so prompt work stays on dev items once
+the held-out split from the sibling branch is merged, and
+`tests/test_adjudicate.py` (fake client, no network; one real-API test
+marked `network`). The answer to the local-model question was kept as
+advice: stay on the Anthropic API because a full run is a few dollars and a
+CPU-only local model would take hours per prompt variant and is weaker on
+near-duplicate codes; tune the prompt on a small dev sample with the
+default model and compare models as separate ablation runs afterwards.
+
+**Error quoted:**
+```text
+AuthenticationError: Error code: 401 - {'type': 'error', 'error': {'type':
+'authentication_error', 'message': 'invalid x-api-key'}, ...}
+```
+**What the AI said it meant:** the key stored in the Windows user
+environment variable `ANTHROPIC_API_KEY` is not accepted by the API
+(revoked, mistyped or from another workspace). All 25 sample calls failed
+this way, no tokens were billed, and the first version of the code turned
+each failure into an abstention and still wrote a metrics file.
+
+**Fix applied and how verified:** request rejections (HTTP 400, 401, 403,
+404) now raise `AdjudicationError` and stop the run; only per-call failures
+(rate limit after retries, server error, dropped connection) become an
+`error` abstention. Checked by
+`test_adjudicate_stops_when_the_api_rejects_the_request_itself`. The two
+junk sample files were deleted from `results/`. `pytest` (81 passed) and
+`ruff check src tests` are clean. The 25-item sample has NOT been run
+successfully yet, so there is no adjudication number to report; it needs a
+valid key.
+
+**Rejected suggestions:** the `claude-api` skill's default of Claude
+Opus 5.5 (kept the stub's `claude-sonnet-5-5` as default, model is an
+option); its server-side refusal `fallbacks` beta (a refusal on a lab label
+is recorded as ABSTAIN instead, which keeps one plain `messages.create`
+call that a fake client can stand in for); prompt caching (the system
+prompt is below the minimum cacheable size); structured-output schemas
+(plain JSON with strict parsing, so a malformed answer is visible as
+`unparsed` instead of being repaired).
+
+## 2026-11-10: API key from a git-ignored `.env` file (Aram)
+
+**Tool:** Claude Code (Claude Fable 5.2).
+
+**What was asked:** where to put the Anthropic key. The assistant first
+suggested replacing the Windows user variable; Aram rejected that and asked
+for a git-ignored `.env` file instead.
+
+**What was kept:** `adjudicate.py` looks for `.env` in the working directory
+or a parent and reads `ANTHROPIC_API_KEY` from it; without one it falls back
+to the environment. The file wins over the environment, because the Windows
+variable on this machine holds the rejected key and would otherwise shadow
+it. A 401 now names where the key was read from. `.env.example` is the
+committed template; `.env` was already in `.gitignore`.
+
+**Rejected suggestions:** the Windows user variable (Aram's call); adding
+`python-dotenv` as a dependency for one variable (a 12-line parser instead).
+
+**Error met while testing:**
+
+```
+FAILED tests/test_adjudicate.py::test_adjudicate_stops_when_the_api_rejects_the_request_itself
+tests\test_adjudicate.py:192: AssertionError
+```
+
+Asked what it meant before fixing: the fail-fast test had been passing by
+timing. `ThreadPoolExecutor.map` queues every item up front, so after the
+first rejection the worker could send a second item before the queue was
+cancelled. Fixed with a `threading.Event` set on the first rejection and
+checked before every call.
+
+**How verified:** `pytest` three times in a row (83 passed, 4 deselected),
+`ruff check src tests` clean.
+
+**First real run (25 dev items, seed 6854, `claude-sonnet-5-5`, effort
+medium, top 20 of `candidates_rerank_hybrid.parquet`):** numbers from
+`results/metrics_adjudicate_sample25.json`: recall@1 0.44 against 0.24 for
+the reranker on the same 25 items, abstention rate 0.28, precision when
+answering 0.611 (11 of 18), gold shown in the top 20 for 0.80 of items;
+outcomes 18 chosen, 7 abstain, none out of set or unparsed; 32,532 input and
+5,987 output tokens. Read by hand: of the 5 items whose gold code was not
+shown, the model abstained on 3 and picked a wrong code on 2; two items the
+reranker had right at rank 1 were lost (one wrong pick, one abstention).
+Several wrong picks chose the method-less code where the gold code names a
+method, which is what the prompt asks for; that instruction is a candidate
+for tuning on dev items. 25 items is too few to quote as a result; the
+prompt was not changed after seeing them.
+
+**Dev run (all 961 dev items, same settings, prompt unchanged, Aram's
+go-ahead given first):** numbers from `results/metrics_adjudicate_dev.json`:
+recall@1 0.510 against 0.290 for the reranker on the same items, abstention
+rate 0.212 (204 items), precision when answering 0.647 (490 of 757), gold
+shown in the top 20 for 0.800 of items; no out-of-set, unparsed, refused,
+truncated or failed answers; 1,220,451 input and 208,091 output tokens in
+537.5 s. A scratch breakdown (not a results file, so not for the report):
+of the 192 items whose gold code was not shown the model abstained on 115
+and picked a wrong code on 77; it gained 242 items over the reranker and
+lost 31. The 412 test items were not run.
+
+## 2026-11-10: LLM ranking in shrinking rounds, `lablink llm-rank` (Aram, branch `claude/llm-cascade`)
+
+**Tool:** Claude Code (Claude Fable 5.2).
+
+**What was asked:** Aram proposed a cascade of reranking (rerank, then
+again on the top 100, then 90, and so on), with a much shorter prompt
+("here's the lab test name, here are the candidates, rank them"), on a
+separate branch.
+
+**Corrected before building:** the assistant pointed out that the
+cross-encoder scores each (item, candidate) pair on its own, so repeating it
+on a shorter list gives the same order. A cascade only matters with a scorer
+that reads the whole list. Aram chose the LLM in two rounds.
+
+**What was kept:** `src/lablink/llm_rank.py` and `lablink llm-rank --shows
+50,10`: round 1 ranks the top 50 and returns 10, round 2 ranks those 10. The
+prompt is Aram's short form with no system prompt; the model answers with
+list positions, so it can only reorder shown candidates. The assistant kept
+fluid and category in brackets after the label (Aram's sketch had the name
+only), because specimen decided many cases in the earlier dev run.
+
+**Bug found on the 25-item trial:** `invalid_numbers: 50` in the metrics.
+The model explained its ranking before giving it, and the parser read every
+number in the answer, so the order came from the explanation. Fixed by
+reading only the last line that holds a number and adding "no explanation"
+to the prompt; checked by `test_parse_ranking_...` and a rerun with
+`invalid_numbers: 0`. The two trial runs before the fix (recall@1 0.52 and
+0.48) are discarded.
+
+**Trial after the fix (25 dev items, seed 6854, `claude-sonnet-5-5`, effort
+medium):** from `results/metrics_llm_cascade_sample25.json`: recall@1 0.60,
+recall@5 0.76, against 0.24 and 0.56 for the reranker on the same items;
+49,087 input and 10,320 output tokens. Too few items to quote.
+
+**Dev run failed:** after 569 of 961 round-1 calls the API answered
+
+```
+BadRequestError: Error code: 400 - {'type': 'error', 'error': {'type':
+'invalid_request_error', 'message': 'Your credit balance is too low to
+access the Anthropic API. Please go to Plans & Billing to upgrade or
+purchase credits.'}}
+```
+
+The run stopped as designed, but the 569 answers already paid for were held
+in memory only and were lost. Fix: `AnswerCache` writes each answer to
+`results/llm_cache_<run>.jsonl` as it arrives, keyed by model, effort,
+system prompt and prompt, and a rerun asks only for what is missing. Checked
+by `test_a_stopped_run_resumes_from_saved_answers_without_asking_again`.
+`pytest` (91 passed, 4 deselected) and `ruff check src tests` clean. There
+is no dev number for the cascade yet.
+
+**Dev runs with `claude-haiku-5-5` (Aram's choice after credit was added;
+961 dev items, effort medium, test items not run):**
+`results/metrics_llm_cascade_haiku_dev.json`: recall@1 0.511, recall@5
+0.777, recall@20 0.835, against 0.290, 0.604 and 0.800 for the reranker on
+the same items; every call returned a usable ranking, no invalid numbers;
+1,791,220 input and 902,165 output tokens.
+`results/metrics_adjudicate_haiku_dev.json` (the single-shot adjudicator,
+same model): recall@1 0.469, abstention rate 0.202, precision when answering
+0.588. A scratch re-reading of the round-1 answers in
+`results/llm_rank_log_llm_cascade_haiku_dev.tsv` (not a results file):
+round 1 alone already had recall@1 0.510, so the second round changed one
+item in 961. The cascade idea itself is therefore not supported; the gain
+comes from one LLM ranking of the top 50. The comparison with the
+adjudicator is not clean: prompt, depth (50 against 20) and abstaining all
+differ.
+
+**Rejected suggestions:** using Claude Code subagents instead of API calls
+for the stage (not rerunnable from the repo, and a subagent with file tools
+could read the gold mapping); a local model on the Arc A370M as the main
+LLM stage (4 GB card, hours per run; kept as a possible ablation row).
+
 ## Template for new entries
 
 ```
@@ -725,3 +909,49 @@ before it writes `results/checkpoint_routing_dev.tsv`. Dev items only; the
 test split was not touched.
 
 Checkpoint: LLM adjudication reviewed by Aram against the LOINC table's axes (component, property, system, scale, method) and the MIMIC `d_labitems` row; log in the `review_decisions` table defined in `src/lablink/db.py` (the review command that writes it is not built yet).
+
+## 2026-11-20: landing the split, hybrid and LLM branches on main (Aram)
+
+**Model:** Claude Fable 5.2 via Claude Code.
+
+**Prompt / ask:** "what's the best next step in this project?", then "Yes,
+land them". The first answer was that `main` held only the 30-line
+`adjudicate.py` stub while the dev/test split, the BM25 hybrid and the LLM
+stages sat on three separate unmerged branches, with `results/` and
+`CHECKPOINTS.md` on `main` already citing their numbers.
+
+**What was done:** `main` merged into each branch, then one pull request
+per branch, merged with a merge commit so the small commits stay in the
+history: #7 (split), #5 (hybrid), #8 (LLM stages). The branch name was
+dropped from the `CHECKPOINTS.md` heading and the `llm_rank.py` docstring.
+
+**Error quoted:**
+```text
+CONFLICT (content): Merge conflict in src/lablink/cli.py
+```
+with the markers at lines 1, 797 and 1478, that is, the whole file.
+
+**What the AI said it meant:** not a content clash. `cli.py`,
+`adjudicate.py` and `tests/test_llm_rank.py` had been saved with CRLF line
+endings on the Windows computer, so every line differed from the LF copy on
+`main`.
+
+**Fix applied and how verified:** the three files were converted to LF in
+their own commit before the merge (`git diff --ignore-cr-at-eol` is empty
+for it); `cli.py` then merged with no conflict. `AI_USAGE.md` conflicted in
+#5 and #8 because both sides had added entries at the same place; every
+entry was kept, in date order. Checks, all run by Claude Code: `pytest` 63
+passed on `main` before, then 70, 89 and 117 after each branch; `ruff check
+src tests` clean each time; `lablink --help` lists 14 commands; `lablink
+ablation` on the merged code, written to a scratch file, gives the five
+rows of `results/ablation.tsv` unchanged; the dev set in the committed
+`tools/evaluation/split.json` (961 items) equals the items of the three
+saved dev candidate tables, with no test item among them. No API call was
+made and the test split was not touched. The merged diffs have not been
+read by a person.
+
+**Rejected suggestions:** one integration branch with a single pull request
+(it would hide which change came from which branch); resolving `cli.py` by
+hand as a whole-file conflict instead of fixing the line endings first. Not
+done, left for a decision: a `.gitattributes` rule so CRLF does not come
+back from the Windows computer.

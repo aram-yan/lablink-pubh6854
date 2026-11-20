@@ -52,7 +52,8 @@ without a code. Evaluate on the 1,373; report the others separately.
 - Style: `ruff check src tests` clean; modules small and single-purpose.
 - Never commit anything under `data/` or `results/` except `.gitkeep`
   and `README.md`. Never commit LOINC content or API keys. The Anthropic key
-  comes from the `ANTHROPIC_API_KEY` environment variable only.
+  is `ANTHROPIC_API_KEY`, read from a git-ignored `.env` file at the repo
+  root (template: `.env.example`) or, without one, from the environment.
 - AI assistance log: `AI_USAGE.md`, same standard as the labs: quote the
   exact error, ask what it means before asking for a fix, say how the fix
   was verified, record rejected suggestions. Append an entry whenever an AI
