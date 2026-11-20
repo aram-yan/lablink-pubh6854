@@ -4,7 +4,7 @@ Where a person checks an AI step in LabLink, and what code checks first.
 Started in the Week 13 practical (2026-11-18). Numbers come from files in
 `results/` named next to them.
 
-## LLM adjudication (`lablink adjudicate`, branch `claude/llm-cascade`)
+## LLM adjudication (`lablink adjudicate`)
 
 - **What the AI does:** for each lab item, an LLM (Claude Sonnet 5.5) reads
   the item's label, fluid and category plus the reranker's top 20 LOINC

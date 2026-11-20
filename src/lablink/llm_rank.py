@@ -1,6 +1,6 @@
 """LLM ranking of retrieved candidates, in one or more shrinking rounds.
 
-Owner: Aram. Experimental (branch claude/llm-cascade). A cross-encoder scores
+Owner: Aram. Experimental. A cross-encoder scores
 each (item, candidate) pair on its own, so running it again on fewer
 candidates cannot change the order. An LLM reads the whole list at once, so
 a cascade can matter: round 1 ranks the top 50 and keeps 10, round 2 ranks
