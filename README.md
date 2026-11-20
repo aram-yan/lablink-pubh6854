@@ -106,8 +106,10 @@ limactl shell lablink-llm -- sh -c 'sudo mkdir -p /etc/systemd/system/ollama.ser
     sudo systemctl daemon-reload && sudo systemctl restart ollama'
 limactl shell lablink-llm -- ollama pull qwen3:8b
 bash tools/local_llm/run_samples.sh qwen3:8b   # the 25-item dev sample -> results/metrics_adjudicate_local_*.json
+                                               # (SAMPLE=100 in front for 100 dev items)
 python tools/local_llm/compare_sample.py       # next to the API runs on the same items
-                                               # -> results/local_sample_comparison.tsv
+                                               # -> results/local_sample_comparison.tsv, and every two
+                                               # models item by item -> results/local_sample_pairs.tsv
 limactl stop lablink-llm                       # `limactl delete lablink-llm` removes the VM and the weights
 ```
 

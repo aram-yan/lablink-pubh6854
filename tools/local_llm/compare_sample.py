@@ -9,12 +9,14 @@ one table. No model is called and nothing is sent anywhere.
 
 Output: RESULTS_DIR/local_sample_comparison.tsv, one row per run. The
 reference rows are recomputed per item set, so a local run on other items
-gets its own reference rows.
+gets its own reference rows. RESULTS_DIR/local_sample_pairs.tsv compares
+every two models item by item on each item set.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import math
 from pathlib import Path
 
 import pandas as pd
@@ -104,6 +106,65 @@ def compare(results_dir: Path, data_dir: Path, split_path: Path) -> pd.DataFrame
     return table
 
 
+def _correct(table: pd.DataFrame, gold: pd.Series, items: frozenset) -> pd.Series:
+    """Per item: is the rank-1 code the gold code? An abstention is a miss."""
+    top1 = table[table["rank"].eq(1)].set_index("query_idx")["loinc"]
+    return pd.Series({q: bool(top1.get(q) == gold[q]) for q in sorted(items)}, dtype=bool)
+
+
+def _exact_p(a_only: int, b_only: int) -> float:
+    """Two-sided exact McNemar p-value: a binomial test on the discordant items."""
+    n, k = a_only + b_only, min(a_only, b_only)
+    if n == 0:
+        return 1.0
+    return min(1.0, 2 * sum(math.comb(n, i) for i in range(k + 1)) / 2**n)
+
+
+def pairs(results_dir: Path, data_dir: Path) -> pd.DataFrame:
+    """Every two models on the same items: where one is right and the other is not.
+
+    Counts alone can hide that two models are right on different items, so
+    the comparison is paired. `p_exact` is not adjusted for the number of
+    pairs looked at; read it as a guide to which gaps a sample this size can
+    see, not as a test result.
+    """
+    _, _, gold, _ = _load_items_and_queries(data_dir)
+    gold = gold.dropna()
+    by_items: dict[frozenset, dict[str, pd.Series]] = {}
+    for metrics_path in sorted(results_dir.glob("metrics_*.json")):
+        metrics = json.loads(metrics_path.read_text())
+        if metrics.get("backend") != "local":
+            continue
+        run = metrics_path.stem.removeprefix("metrics_")
+        table = pd.read_parquet(results_dir / f"candidates_{run}.parquet")
+        items = frozenset(q for q in table["query_idx"] if q in gold.index)
+        models = by_items.setdefault(items, {})
+        name = metrics["model"] if metrics["model"] not in models else f"{metrics['model']} ({run})"
+        models[name] = _correct(table, gold, items)
+
+    rows = []
+    for items, models in by_items.items():
+        for model, filename in API_RUNS.items():
+            models[model] = _correct(pd.read_parquet(results_dir / filename), gold, items)
+        models["reranker top 1"] = _correct(
+            pd.read_parquet(results_dir / RERANK_TABLE), gold, items
+        )
+        names = sorted(models, key=lambda m: -int(models[m].sum()))
+        for i, a in enumerate(names):
+            for b in names[i + 1:]:
+                right_a, right_b = models[a], models[b]
+                a_only = int((right_a & ~right_b).sum())
+                b_only = int((~right_a & right_b).sum())
+                rows.append({
+                    "n": len(items), "model_a": a, "model_b": b,
+                    "a_correct": int(right_a.sum()), "b_correct": int(right_b.sum()),
+                    "both": int((right_a & right_b).sum()), "a_only": a_only,
+                    "b_only": b_only, "neither": int((~right_a & ~right_b).sum()),
+                    "p_exact": round(_exact_p(a_only, b_only), 4),
+                })
+    return pd.DataFrame(rows)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--results-dir", type=Path, default=Path("results"))
@@ -116,6 +177,10 @@ def main() -> None:
     table.to_csv(out, sep="\t", index=False)
     print(table.to_string(index=False))
     print(f"wrote {out}")
+    paired = pairs(args.results_dir, args.data_dir)
+    pairs_out = out.with_name(out.stem.replace("comparison", "pairs") + out.suffix)
+    paired.to_csv(pairs_out, sep="\t", index=False)
+    print(f"wrote {pairs_out}")
 
 
 if __name__ == "__main__":
