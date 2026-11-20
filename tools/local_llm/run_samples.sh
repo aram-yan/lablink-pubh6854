@@ -19,9 +19,10 @@ fi
 for model in "${MODELS[@]}"; do
   slug=$(printf '%s' "$model" | tr ':./' '---')
   echo "== $model  $(date +%H:%M:%S)"
+  # one model failing (not pulled, out of memory) must not stop the others
   lablink adjudicate --backend local --base-url "$OLLAMA_URL" --model "$model" \
     --split tools/evaluation/split.json --part dev --sample 25 \
-    --run "adjudicate_local_${slug}_sample25"
+    --run "adjudicate_local_${slug}_sample25" || echo "== FAILED $model"
   curl -s -o /dev/null "$OLLAMA_URL/api/generate" \
     -d "{\"model\": \"$model\", \"keep_alive\": 0}" || true
 done

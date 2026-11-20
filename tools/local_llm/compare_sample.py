@@ -90,9 +90,13 @@ def compare(results_dir: Path, data_dir: Path, split_path: Path) -> pd.DataFrame
             "run": tag, "model": "reranker top 1 (the LLM's input)", "where": "local",
             "n": len(scored), "recall@1": hits / len(scored) if scored else float("nan"),
             "abstention_rate": 0.0, "precision_answered": hits / len(scored) if scored else None,
-            "chosen": len(scored),
+            "chosen": len(scored), "abstain": 0, "out_of_set": 0, "unparsed": 0,
+            "truncated": 0, "error": 0,
         })
-    return pd.DataFrame(rows, columns=COLUMNS)
+    table = pd.DataFrame(rows, columns=COLUMNS)
+    counts = ["n", "chosen", "abstain", "out_of_set", "unparsed", "truncated", "error"]
+    table[counts] = table[counts].astype("Int64")
+    return table
 
 
 def main() -> None:
