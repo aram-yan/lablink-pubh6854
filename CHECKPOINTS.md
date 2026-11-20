@@ -64,8 +64,9 @@ Started in the Week 13 practical (2026-11-18). Numbers come from files in
   adjudication run> --agree-with <the other runs>` then queues every item,
   those where the runs disagree first. The reviewer accepts the LLM's code,
   picks another candidate or skips; a skipped item stays unmapped and is
-  counted. Not built: the blind sample, and entering a code that is not
-  among the candidates.
+  counted. Like the LLM, the reviewer can only choose among the item's
+  candidates; a code from outside them cannot be entered (decided by Aram,
+  2026-11-20). Not built: the blind sample.
 - **Where it sits in the pipeline:** after `lablink adjudicate` (input: the
   reranked hybrid candidates), before the mapping is written to DuckDB and
   before any test-split number is reported. The rule above was chosen on

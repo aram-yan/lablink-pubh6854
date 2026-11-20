@@ -1025,8 +1025,9 @@ stay in the catalog and are read at review time); loading `gold` and
 `correct` from the confidence file (the curated mapping is not a review
 source); recomputing margins from the scores instead of reading the file
 issue #3 works from; a default threshold; replacing a run that already has
-decisions. Left open, for Aram to decide: whether a reviewer may enter a
-code that is not among the candidates (today: no), and the blind sample
+decisions. Asked instead of decided: whether a reviewer may enter a code
+that is not among the candidates. Aram's answer was candidates only, which
+is what had been built, so no code changed. Still open: the blind sample
 from `CHECKPOINTS.md` (not built).
 
 Checkpoint: the diff and the first real review session by Aram; the log is the `review_decisions` table (`results/lablink.duckdb`).
