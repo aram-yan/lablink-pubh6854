@@ -1313,3 +1313,84 @@ it, and the server log shows Ollama scheduling its own refresh of a model
 recommendation list. None of that was seen to carry prompts, and the
 traffic itself was not inspected. The README now says only that the prompts
 are answered on this computer, and that the VM keeps its internet access.
+
+## 2026-11-21: why a local model does not repeat its answers: a repeat probe (Aram)
+
+**Model:** Claude Fable 5.2 via Claude Code; `gemma4:12b` in the VM at
+12 GiB, Ollama 0.40.16, the request `lablink adjudicate` sends.
+
+**Prompt / ask:** to the AI's question "Test why the same request gets
+different answers between runs?": "Yes, test it".
+
+**What the AI had said before the test** (entry above, "Not established"):
+the runner reuses the stored state of the previous prompt's shared
+beginning, llama.cpp's documentation says such reuse can change results, so
+that is probably the cause, and turning the prompt cache off should make the
+order of requests stop mattering.
+
+**What was kept:** `tools/local_llm/repeat_probe.py` ->
+`results/local_repeat_probe.tsv` and `results/local_repeat_probe_items.tsv`.
+12 dev items of the 100-item sample (the 8 whose code changed between the
+sample and the full run of `gemma4:12b`, and the first 4 others), asked in
+three passes, each on a freshly loaded model: in order, in the same order
+again, in reverse order. All 12 prompts are among the request keys of the
+full dev run's answer file, so they are the requests the pipeline sent.
+
+**Result** (`results/local_repeat_probe.tsv`; of 12 items, replies that are
+the same word for word / codes that are the same):
+
+| Service setting | In order vs again | In order vs reversed |
+|---|---|---|
+| default (`cache-on`) | 12 / 12 | 5 / 10 |
+| `LLAMA_ARG_CACHE_PROMPT=0` (`cache-off`) | 12 / 12 | 5 / 10 |
+| the same plus `LLAMA_ARG_CTX_CHECKPOINTS=0` (`cache-off-no-checkpoints`) | 12 / 12 | 12 / 12 |
+
+Read from the VM's journal, not in a results file: under the first two
+settings the runner processed every prompt token on 16 of the 36 calls and
+on the other 20 started from a stored copy of the first 339 tokens, which
+all prompts share; under the third it created and restored no checkpoint
+and processed the whole prompt on 36 of 36 calls.
+
+**What the AI got wrong, and how it was caught:** the second setting was
+meant to be the control with reuse switched off. Its replies came out
+identical to the first setting's, all 36, which the AI first reported as
+"switching the prompt cache off changed nothing". The journal then showed
+that the setting had not changed what the runner did at all (the same 16
+and 20 calls), so that pass was a repetition of the first, not a control.
+The AI said so and ran the third setting, this time reading the journal
+before the result. The AI's first explanation was also imprecise: the state
+that is reused is not the previous prompt's but a context checkpoint, and
+the switch named for the prompt cache does not turn it off.
+
+**What the AI said it meant:**
+- With the same history the model repeats exactly: 12 of 12 under every
+  setting, and the first two settings agree on all 36 replies across a
+  restart of the service.
+- With the default setting a reply depends on which requests the runner
+  handled before, because that decides whether a prompt starts from a stored
+  beginning or from its first token. That is why a sample and a full run,
+  which ask the same item after different items, do not agree on every item.
+- With checkpoints off the reply depends on the request alone. The AI's
+  explanation of the link (the prompt is then cut into the same pieces
+  every time, and different cuts round differently) is an inference from
+  the journal, not something the probe measures.
+- The local rows already reported were made with the default, so each is
+  one draw. Their run-to-run spread is the one in
+  `results/local_consistency.tsv`.
+
+**Not done, not decided:** rerunning the dev runs with checkpoints off. The
+AI's estimate from the runner's timings is about 10 seconds more per call
+for `gemma4:12b` (339 more tokens at about 31 tokens per second), not
+measured over a run. The service settings in the VM were put back to
+`LLAMA_ARG_CACHE_RAM=0` only.
+
+**How verified:** `ruff check src tests tools` clean, `pytest` passes; the
+probe's summary function was checked on a made-up table before the first
+run; after the test `systemctl show ollama` listed only
+`LLAMA_ARG_CACHE_RAM=0`, the VM was stopped and set back to 10 GiB, and
+port 11434 no longer answered.
+
+**Limits:** one model, 12 items, 8 of them chosen because their answer had
+changed before, so 5 of 12 and 10 of 12 are not rates for dev. The other
+models were not probed. Whether the answers with checkpoints off are better
+or worse was not looked at; 12 items cannot show it.

@@ -98,6 +98,21 @@ was run with the VM at 12 GiB (`limactl edit lablink-llm --memory=12` while
 the VM is stopped). The sample results and speeds are in
 `results/local_sample_comparison.tsv`.
 
+A local run is not repeated exactly by another run: asked again in the full
+dev run, the items of the 100-item sample did not all get the same code,
+although the requests were identical and temperature is 0
+(`results/local_consistency.tsv`). `tools/local_llm/repeat_probe.py` traced
+this to the runner, which stores the processed beginning of earlier prompts
+(llama.cpp context checkpoints) and starts later prompts from it. The same
+items in the same order on a freshly loaded model gave the same replies word
+for word; in reverse order they did not; with
+`LLAMA_ARG_CTX_CHECKPOINTS=0` next to `LLAMA_ARG_CACHE_RAM=0` in the service
+settings every call processed its whole prompt and the order stopped
+mattering (`results/local_repeat_probe.tsv`). `LLAMA_ARG_CACHE_PROMPT=0` on
+its own changed nothing. The runs reported here were made with the default,
+so each is one draw: in the probe the answers repeated exactly only when a
+freshly loaded model got the same items in the same order.
+
 A run of every dev item takes hours per model on this hardware, long enough
 to meet Ubuntu's daily unattended upgrade, which restarts the Ollama service
 when it replaces a library the service uses. That happened near the end of
@@ -123,6 +138,9 @@ python tools/local_llm/consistency.py          # the same model asked twice (a s
                                                # how many answers repeat -> results/local_consistency.tsv
 python tools/local_llm/probe_memorization.py qwen3.5:9b   # closed book, no candidates: does the model already
                                                # know the gold mapping? -> results/local_memorization_probe.tsv
+python tools/local_llm/repeat_probe.py gemma4:12b --condition default   # 12 dev items in order, again, and
+                                               # reversed: does the reply depend on what was asked before?
+                                               # -> results/local_repeat_probe.tsv
 limactl stop lablink-llm                       # `limactl delete lablink-llm` removes the VM and the weights
 ```
 
