@@ -97,6 +97,12 @@ was run with the VM at 12 GiB (`limactl edit lablink-llm --memory=12` while
 the VM is stopped). The sample results and speeds are in
 `results/local_sample_comparison.tsv`.
 
+A run of every dev item takes hours per model on this hardware, long enough
+to meet Ubuntu's daily unattended upgrade, which restarts the Ollama service
+when it replaces a library the service uses. That happened near the end of
+the full dev run of 2026-11-21 and the calls still to come failed. Failed
+calls are not saved, so the same command run again asks only for those.
+
 ```bash
 brew install lima
 limactl start --name=lablink-llm --tty=false --vm-type=vz --cpus=6 --memory=10 --disk=50 \
