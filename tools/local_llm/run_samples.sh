@@ -4,6 +4,7 @@
 #   conda run --no-capture-output -n lablink bash tools/local_llm/run_samples.sh [MODEL ...]
 #   SAMPLE=100 conda run --no-capture-output -n lablink bash tools/local_llm/run_samples.sh
 #   SAMPLE=all conda run --no-capture-output -n lablink bash tools/local_llm/run_samples.sh
+#   SAMPLE=all RUN_SUFFIX=_nocheckpoints conda run ... bash tools/local_llm/run_samples.sh gemma4:12b
 #
 # Needs an Ollama server on $OLLAMA_URL with each model already pulled. With
 # the default SAMPLE=25 the items are the same 25 dev items as
@@ -14,6 +15,11 @@
 # file, so a full run asks the sample's items again instead of reusing their
 # answers, and a stopped run picks up where it was when started again. Each
 # model is unloaded after its run so the next one has the memory to itself.
+# RUN_SUFFIX is added to the run name, for a run under another server setting
+# (the script cannot see the server's settings): the run then has its own
+# answer file and asks every item again. _nocheckpoints is the name used for
+# LLAMA_ARG_CACHE_PROMPT=0 and LLAMA_ARG_CTX_CHECKPOINTS=0 in ollama.service,
+# where a reply no longer depends on the requests before it (repeat_probe.py).
 #
 # Memory: Ollama's runner (llama-server) keeps finished prompts in a RAM cache
 # of up to 8 GiB by default, about 230 MiB per adjudication prompt, which
@@ -23,6 +29,7 @@ set -euo pipefail
 
 OLLAMA_URL="${OLLAMA_URL:-http://127.0.0.1:11434}"
 SAMPLE="${SAMPLE:-25}"
+RUN_SUFFIX="${RUN_SUFFIX:-}"
 MODELS=("$@")
 if [ "${#MODELS[@]}" -eq 0 ]; then
   # the two kept after the 100-item sample of 2026-11-20 (medgemma:4b and qwen3:8b dropped)
@@ -32,10 +39,10 @@ fi
 for model in "${MODELS[@]}"; do
   slug=$(printf '%s' "$model" | tr ':./' '---')
   if [ "$SAMPLE" = all ]; then
-    run="adjudicate_local_${slug}_dev"
+    run="adjudicate_local_${slug}_dev${RUN_SUFFIX}"
     set --
   else
-    run="adjudicate_local_${slug}_sample${SAMPLE}"
+    run="adjudicate_local_${slug}_sample${SAMPLE}${RUN_SUFFIX}"
     set -- --sample "$SAMPLE"
   fi
   # a server that is restarting (it does after running out of memory) gets a minute
