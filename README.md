@@ -78,16 +78,17 @@ see `docs/milestones.md`.
 
 `lablink adjudicate --backend local --model <ollama tag>` sends the same
 prompt to a model served by [Ollama](https://ollama.com) on this computer
-instead of the API: no key, no API cost, and nothing leaves the machine. The
-candidate-set rule is unchanged. What differs from the API runs: temperature
-0, thinking off unless `--think`, and the reply held to the answer's JSON
-schema unless `--no-json-schema`.
+instead of the API: no key, no API cost, and the prompts are answered on this
+computer. The candidate-set rule is unchanged. What differs from the API
+runs: temperature 0, thinking off unless `--think`, and the reply held to the
+answer's JSON schema unless `--no-json-schema`.
 
 The runtime and the model weights stay out of the conda environment and out
 of the repository. For the trial of 2026-11-20 they lived only inside a Linux
 virtual machine (Lima, Ubuntu 24.04, 6 CPUs, 10 GiB, no host folder mounted)
 that serves the Ollama port on `127.0.0.1:11434`. A Linux VM on a Mac has no
-GPU, so the speeds measured there are CPU speeds.
+GPU, so the speeds measured there are CPU speeds. The VM keeps its internet
+access (model downloads, Ubuntu updates); what it sends was not inspected.
 
 Two memory limits showed up in that trial. Ollama's runner keeps finished
 prompts in a RAM cache (limit 8 GiB by default), which filled the 10 GiB VM

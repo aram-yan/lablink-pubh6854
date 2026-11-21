@@ -1188,3 +1188,128 @@ list, and LOINC names with their codes are public knowledge it is allowed
 to have. The API models were not probed (no API call was made). The full
 dev run and the 100-item comparison are not in this entry; they follow
 when the run ends.
+
+## 2026-11-21: the full dev run on two local models, how well it repeats the 100-item sample, and two more models (Aram)
+
+**Model:** Claude Fable 5.2 via Claude Code; `gemma4:12b`, `qwen3.5:9b`,
+`huihui_ai/gemma-4-abliterated:12b` and `ministral-3:14b` in the same VM at
+12 GiB, same prompt and settings as the entries above. No API call was made;
+the API rows below are the saved dev runs.
+
+**Prompt / ask:** items 2, 4, 5 and 6 of the entry above. To the AI's
+question whether to queue 100-item samples of two more models after the full
+run: "Yes, both", then "pause download for now. you'll do it after dev run
+finishes". During the run: "how can I monitor status visualy?" and "do you
+have preliminary results?".
+
+**What was run:** `SAMPLE=all bash tools/local_llm/run_samples.sh` (961 dev
+items per model, 19:12 on Nov 20 to 06:49 on Nov 21), then
+`SAMPLE=100 bash tools/local_llm/run_samples.sh
+huihui_ai/gemma-4-abliterated:12b ministral-3:14b` (the same 100 dev items
+as the earlier sample), then `compare_sample.py`, `consistency.py` and
+`leak_audit.py` again. Only a README note was added to the repo; no code
+changed.
+
+**Result, all 961 dev items** (`results/local_sample_comparison.tsv`):
+
+| Model | Right at rank 1 | Recall@1 | No answer | Right when it answers |
+|---|---|---|---|---|
+| reranker top 1 (the LLM's input) | 279 | 0.290 | 0 | 0.290 |
+| qwen3.5:9b | 368 | 0.383 | 0.183 | 0.469 |
+| gemma4:12b | 446 | 0.464 | 0.078 | 0.503 |
+| claude-haiku-5-5 | 451 | 0.469 | 0.202 | 0.588 |
+| claude-sonnet-5-5 | 490 | 0.510 | 0.212 | 0.647 |
+
+Paired on the same items (`results/local_sample_pairs.tsv`; items only one
+of the two gets right, exact p not adjusted for the number of pairs):
+`gemma4:12b` 68 against Haiku 73 (p 0.74), against Sonnet 53 to 97
+(p 0.0004), against `qwen3.5:9b` 127 to 49.
+
+**Result, the sample items asked again in the full run**
+(`results/local_consistency.tsv`; each run has its own answer file, so the
+full run asked them again):
+
+| Model | Sample | Same code | Same reply text | Right, sample / full run | Full run's recall@1 on the other items |
+|---|---|---|---|---|---|
+| gemma4:12b | 100 | 92 | 31 | 45 / 48 | 0.4623 (861 items) |
+| gemma4:12b | 25 | 24 | 9 | 11 / 11 | 0.4647 (936) |
+| qwen3.5:9b | 100 | 95 | 31 | 36 / 35 | 0.3868 (861) |
+| qwen3.5:9b | 25 | 21 | 4 | 8 / 11 | 0.3814 (936) |
+
+The requests were the same down to the last character: every distinct
+prompt of a sample is among the answer-cache keys of the full run (99 for
+the 100-item samples, in which two items share one prompt).
+
+**Result, two more models on the same 100 items**
+(`results/local_sample_comparison.tsv`):
+
+| Model | Right of 100 | No answer | Right when it answers | Seconds per item |
+|---|---|---|---|---|
+| gemma4:12b (the earlier sample) | 45 | 0.10 | 0.500 | 36.0 |
+| huihui_ai/gemma-4-abliterated:12b | 44 | 0.01 | 0.444 | 27.6 |
+| ministral-3:14b | 38 | 0.12 | 0.432 | 30.4 |
+| qwen3.5:9b (the earlier sample) | 36 | 0.19 | 0.444 | 23.9 |
+
+Paired: `gemma4:12b` 8 against the abliterated one 7 (p 1.0), 13 against
+`ministral-3:14b` 6 (p 0.17); `ministral-3:14b` 8 against `qwen3.5:9b` 6.
+`ministral-3:14b` (9.1 GB of weights) loaded with the VM at 12 GiB.
+
+**What the AI said it meant:**
+- `gemma4:12b` equals Haiku 5.5 in recall@1 on dev and is below Sonnet 5.5.
+  It gets there by answering almost every item: when it answers it is right
+  about half the time, the API models clearly more often. For a pipeline
+  that sends low-confidence items to a reviewer that difference matters
+  more than recall@1 shows.
+- The same request to the same model gives another code for 5 to 8 of 100
+  items in another run, and the number right moves by up to 3. A gap of a
+  few items between two models on 100 items is inside that. The full runs'
+  recall on the items outside the sample is close to the sample's, so
+  choosing the two models on the sample did not flatter them.
+- The abliterated model has the original's recall but abstained once where
+  the original abstained ten times, and it is right less often when it
+  answers. By a one-off count (not in a results file) the two agree on the
+  code for 68 of the 100 items, far fewer than the original agrees with
+  itself (92). The AI's reading: removing the refusal behaviour also removed
+  most of the willingness to say "none of these", which this stage needs.
+  No full run suggested.
+- `ministral-3:14b` is heavier and not better than `gemma4:12b` here.
+
+**Not established:** why a request is answered differently at temperature 0
+and seed 0. The runner's log shows it reusing the stored state of the
+previous prompt's shared beginning on every call, and the llama.cpp server
+documentation says that reuse can make results non-deterministic. That fits
+and was not tested (the same items in another order would test it).
+
+**Problem met:** `"error": 39` in the `qwen3.5:9b` metrics. The error texts
+in the candidates table were 2 dropped and 37 refused connections, all on
+the last 39 items. The VM's journal showed the cause: Ubuntu's unattended
+upgrade started at 06:44, replaced libc6 among other packages, and its
+restart helper restarted `ollama.service` at 06:49:56. Once the upgrade job
+had ended, the same command was run again for that model: 922 answers came
+from the file, 39 were asked, no error is left. Consequences: those 39
+answers and both extra sample runs were made after the library upgrade and
+the restart, and the speed of the `qwen3.5:9b` dev run in the comparison
+table is that of the 39 calls (21.3 s); the whole run's 17.3 s per call is
+in `results/local_full_dev.log`.
+
+**Preliminary numbers:** asked during the run, the AI scored the partial
+answer file of `gemma4:12b` with a one-off script at 230 and 424 items
+(0.526 and 0.507) and said both times that these were the first items in
+itemid order, Blood Gas and Chemistry only, and not for the report. The
+final 0.464 is lower because Hematology came last.
+
+**How verified:** the tables were rebuilt by the committed tools from the
+saved runs; the final metrics of all four runs show no error outcome;
+`results/leak_audit.json` now covers 18 runs, none on test and none with an
+item outside its part; afterwards the VM was stopped, set back to 10 GiB,
+and port 11434 no longer answered.
+
+**Limits:** the two extra models have one run of 100 items each, so their
+scores carry the run-to-run noise measured above. "Nothing leaves the
+machine" was checked for Ollama's listening address and for one moment
+during inference, not as a property of the VM: the VM has internet access,
+Ubuntu's updater used it during the run, the models were downloaded through
+it, and the server log shows Ollama scheduling its own refresh of a model
+recommendation list. None of that was seen to carry prompts, and the
+traffic itself was not inspected. The README now says only that the prompts
+are answered on this computer, and that the VM keeps its internet access.
