@@ -1095,3 +1095,96 @@ shows the same model changing 5 to 7 answers of 25 between runs. CPU speeds
 in a VM. The 25-item ranking put `qwen3:8b` level with Haiku; it is 11
 items behind here. Not decided: whether `gemma4:12b` gets the full dev run
 (about 9.6 hours with the VM at 12 GiB).
+
+## 2026-11-20: leakage audit, a memorisation probe, and the full dev run on two local models (Aram)
+
+**Model:** Claude Fable 5.2 via Claude Code; `gemma4:12b` and `qwen3.5:9b`
+in the same VM (12 GiB for this run), same prompt and settings as the two
+entries above.
+
+**Prompt / ask:** "1. make sure there's no any data leakage 2. run full dev
+on just gemma4:12b and qwen3.5:9b. 3. you may remove the other two for now.
+4. after completion compare the 100-sample run's exact results with the same
+items in the full run. this may help us understand the consistency of the
+results 5. are there any other models, that may be slightly heavier that
+those two, that we can look at? 6. are there any other uncensored models,
+that are comparable to those two that we can try?"
+
+**What was kept:**
+- `tools/evaluation/leak_audit.py` -> `results/leak_audit.json`: split,
+  saved runs, the rebuilt dev prompts, and dev-test twins.
+- `tools/local_llm/probe_memorization.py` ->
+  `results/local_memorization_probe.tsv`: 50 dev items, no candidate list,
+  asked once by itemid alone and once by label, fluid and category.
+- `tools/local_llm/consistency.py` -> `results/local_consistency.tsv`: two
+  runs of the same model with the same settings, compared on shared items.
+- `SAMPLE=all` in `tools/local_llm/run_samples.sh` (every dev item, run
+  `adjudicate_local_<model>_dev`), defaults cut to the two kept models. The
+  weights of `medgemma:4b` and `qwen3:8b` were deleted from the VM; their
+  sample results stay in `results/`.
+
+**Result of the audit** (`results/leak_audit.json`): dev 961, test 412,
+overlap 0, together exactly the scorable items. 14 saved adjudication runs
+name a split part; none is on test and none has an item outside its part.
+The 961 rebuilt dev prompts hold no itemid among the item's fields and the
+gold code nowhere outside the candidate list (it is among the 20 candidates
+for 769 items); the system prompt names no code. Read in the code, not
+measured: normalise, catalog, retrieval, BM25 and rerank do not read the
+gold file. Checked by hand in the VM during inference: Ollama listens on
+`127.0.0.1` only and held no connection to another address; the host port
+is bound to `127.0.0.1`; no host folder is mounted.
+
+Not clean: 26 of the 412 test items have a dev item with identical label,
+fluid and category (20 of them with the same gold code); by normalised
+query 44 (22). Inside dev, 25 groups of items have identical fields and 4
+of those groups carry more than one gold code.
+
+**Result of the probe** (`results/local_memorization_probe.tsv`):
+
+| Model | Asked by | Right of 50 | Answers that are a code in the catalog | Distinct answers |
+|---|---|---|---|---|
+| qwen3.5:9b | itemid only | 0 | 28 | 16 |
+| qwen3.5:9b | label, fluid, category | 1 | 12 | 34 |
+| gemma4:12b | itemid only | 0 | 2 | 5 |
+| gemma4:12b | label, fluid, category | 0 | 1 | 38 |
+
+The one right answer is "WBC Count" -> 6690-2. By itemid `gemma4:12b`
+answered 2334-7 for 33 of the 50 items.
+
+**What the AI said it meant:** nothing from the test part or from the gold
+file reaches the dev prompts, and neither model can produce the codes from
+memory: the items they get right with candidates (45 and 36 of 100 in the
+entry above) come from choosing among the retrieved candidates. The twins
+do not touch the dev runs, but whatever is tuned on those dev items also
+fits their test twins; the AI suggested reporting the test result with and
+without them, since the split is not to be redrawn. Not decided, and it is
+an evaluation question for Isabel as well. Models chosen on the 100 sample
+items are then scored on a dev set that contains those items, so
+`consistency.py` also reports the full run's recall on the other items.
+
+**Suggested, nothing downloaded, not decided:** heavier models that fit the
+VM on this Mac (about 9 GB of weights): `ministral-3:14b`, `phi4:14b`,
+`qwen3:14b`, `bonsai-2:27b`. Uncensored counterparts of the two kept
+models: `huihui_ai/gemma-4-abliterated:12b`,
+`huihui_ai/qwen3.5-abliterated:9b` (community uploads). The AI's view on
+the second: no gain expected, because a phrase scan of the 500 saved local
+answers (one-off script, not in the repo) found no refusal; the answers
+without a code are ABSTAIN, a code outside the list, or a cut-off reply.
+
+**Mistake caught:** the full run was first queued behind the probe with a
+wait loop on `pgrep -f probe_memorization.py`. That pattern matches the
+waiting shell's own command line, so the loop would never have ended.
+Noticed when the probe finished and the run's log file did not exist; both
+waiters were stopped and the run was started directly at 19:12.
+
+**How verified:** `pytest` 127 passed, `ruff check src tests tools` clean;
+the committed audit reproduces the counts first obtained with one-off
+scripts; `consistency.py` was run on the existing 25- and 100-item runs
+(2 shared items per model, identical requests in both runs).
+
+**Limits:** the probe is 50 items and tests recall, not recognition: a
+model that cannot name a code may still recognise a memorised one in a
+list, and LOINC names with their codes are public knowledge it is allowed
+to have. The API models were not probed (no API call was made). The full
+dev run and the 100-item comparison are not in this entry; they follow
+when the run ends.
