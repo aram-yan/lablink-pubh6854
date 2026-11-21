@@ -54,6 +54,8 @@ lablink ablation                    # every results/metrics_*.json as one recall
 lablink split                       # fixed dev/test split of the scorable items -> tools/evaluation/split.json (committed)
 lablink ablation-by-split           # recall@k on dev and test for every results/candidates_*.parquet
                                     # -> results/ablation_by_split.tsv
+python tools/evaluation/leak_audit.py   # split disjoint, saved runs inside their part, no gold or itemid in
+                                    # the dev prompts, test items with a dev twin -> results/leak_audit.json
 ```
 
 `tools/evaluation/split.json` holds itemids only: 30% of the scorable items
