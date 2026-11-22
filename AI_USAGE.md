@@ -1556,3 +1556,59 @@ port 11434 no longer answered.
 cannot be told apart from the spread between two runs. The timing is rough:
 the Mac was on battery for the first part of this run and the comparison
 scripts ran on it twice while the model was working.
+
+## 2026-11-22: landing the review command and the local-model backend, the milestones, and issue 3 rewritten (Aram)
+
+**Model:** Claude Fable 5.2 via Claude Code.
+
+**Prompt / ask:** "Yes, open PR"; "Yes, merge both"; "update, and also send
+the file to her via Messages"; to the AI's question which margin file
+Isabel should get: "we should not confuse her. we should give her presise
+instructions on what to do"; then "Yes, post and send".
+
+**What was kept:**
+- Pull request 10 opened for the local-model branch. Pull request 9 (review
+  command, DuckDB write path) merged first, then `main` merged into the
+  local-model branch and pull request 10 merged. The one conflict was in
+  this file, where both branches had appended entries; both sets were kept,
+  the one already on `main` first.
+- `docs/milestones.md` brought from the status of Nov 2 to Nov 22 (pull
+  request 11).
+- Issue 3 rewritten, title and text: one question (can the reranker's
+  margin let some items skip review), one input file
+  (`results/confidence_rerank_hybrid.tsv`, the stage the LLM and the review
+  read), dev items only with the exact lines that keep them, the quantities
+  per threshold, the output files and what done means. "No threshold is good
+  enough" is named as a valid result. The paragraph that depended on issue 1
+  was dropped. The margin file went to Isabel directly, in Messages, not
+  through the repo.
+
+**What the AI got wrong, and how it was caught:**
+- It named issue 3 as the next step and offered to send its input file
+  before checking the issue against `CHECKPOINTS.md` or the data. Writing
+  the instructions made it check. `CHECKPOINTS.md` (Nov 18 to 20) already
+  lets no code into the mapping unread, and the rule the old issue text
+  suggested, auto-accepted precision of at least 0.95, is met by no margin
+  threshold on the dev items (a one-off check outside the repo; the
+  notebook of issue 3 is what produces numbers that can be reported). The
+  AI told Aram before anything was sent and proposed the rewrite.
+- The margin files hold all 1,622 items, the 412 test items with their
+  curated codes among them, and issue 3 was written before the split
+  existed. The AI noticed this only when it opened the file to send it; the
+  new text restricts the task to the dev items.
+- The first commit of the milestones update said the review session covers
+  "the items below the threshold"; a second commit changed it to follow the
+  order `CHECKPOINTS.md` sets.
+
+**How verified:** pull request 9's branch in a separate working copy before
+merging: `ruff check src tests` clean, 137 tests passed. After both merges:
+`ruff check src tests tools` clean, 147 tests passed, and `main` holds the
+same files as the tested branch. The starting lines of code in the new
+issue text were run on the real file: 961 rows.
+
+**Not verified:** that the two messages to Isabel were delivered. Messages
+accepted them without an error; macOS does not let the AI read the message
+database, so Aram checks the thread.
+
+**Not done:** the LLM rows of the ablation table and the run on the test
+part.
