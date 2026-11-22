@@ -1031,3 +1031,528 @@ is what had been built, so no code changed. Still open: the blind sample
 from `CHECKPOINTS.md` (not built).
 
 Checkpoint: the diff and the first real review session by Aram; the log is the `review_decisions` table (`results/lablink.duckdb`).
+
+## 2026-11-20: local open-weights models for adjudication, 25-item dev sample (Aram)
+
+**Model:** Claude Fable 5.2 via Claude Code. Models under test, served by
+Ollama 0.40.16: `medgemma:4b`, `qwen3:8b`, `qwen3.5:9b`, `gemma4:12b`.
+
+**Prompt / ask:** "what if we embed a local llm model in this machine instead
+of using api calls?" The answer was: not as a replacement (the Sonnet dev
+run cost a few dollars and a model that fits 16 GB should score lower), but
+worth one ablation row, tried first on the 25-item dev sample. Then "Yes,
+try it". Asked which runtime and which models, Aram answered: "make sure to
+create a virtual machine and place the local LLM there only" and "download
+and try each of them separately. then we'll decide later based on the
+banchmarks".
+
+**What was kept:** `src/lablink/local_llm.py` (`OllamaClient`, standard
+library only, same `.messages.create` surface as the Anthropic client),
+`lablink adjudicate --backend local`, `tools/local_llm/run_samples.sh` and
+`compare_sample.py`, and the README section. Same prompt, parsing and
+candidate-set rule as the API stage; the local runs differ in three stated
+ways: temperature 0, thinking off, and the reply held to the answer's JSON
+schema. The runtime and the weights live only in a Lima VM (`lablink-llm`,
+Ubuntu 24.04, 6 CPUs, 10 GiB, no host folder mounted); the Mac itself got
+Lima 2.3.0 from Homebrew and nothing else.
+
+**Error quoted** (the first run, after one model):
+```text
+Out of memory: Killed process 2198 (llama-server) total-vm:10777288kB, anon-rss:9777648kB
+```
+
+**What the AI said it meant:** not the model's size (3.3 GB). The Ollama log
+said "prompt cache is enabled, size limit: 8192 MiB": the runner keeps every
+finished prompt in RAM, about 234 MiB each here, 5,148 MiB after 21 prompts.
+The service restart that followed made the next three models fail their
+start-up check.
+
+**Fix applied and how verified:** `LLAMA_ARG_CACHE_RAM=0` as a systemd
+drop-in for `ollama.service` in the VM; the log then said "prompt cache is
+disabled" and the second run had no out-of-memory kill. The default context
+window went from 8192 to 4096 tokens (prompts were at most 1,225). The
+failed run's files were moved out of `results/` and all four models were run
+again from scratch. `gemma4:12b` was then killed the same way while loading
+(9.3 GiB resident in the 10 GiB VM, which has 9.7 GiB usable); it ran with
+the VM at 12 GiB, about 9.5 GiB resident. `pytest` 127 passed, `ruff check
+src tests tools` clean.
+
+**Result** (`results/local_sample_comparison.tsv`, written by
+`compare_sample.py`; the 25 itemids equal those of
+`results/metrics_adjudicate_sample25.json`; the API rows are recomputed from
+the saved dev tables, no API call was made, the test split was not touched):
+
+| Model | Correct of 25 | recall@1 | No answer | Precision answered | s / item | Hours for dev (961) |
+|---|---|---|---|---|---|---|
+| claude-sonnet-5-5 (API) | 13 | 0.52 | 6 | 0.68 | | |
+| gemma4:12b | 11 | 0.44 | 2 | 0.48 | 40.3 | 10.8 |
+| claude-haiku-5-5 (API) | 9 | 0.36 | 9 | 0.56 | | |
+| qwen3:8b | 9 | 0.36 | 0 | 0.36 | 22.2 | 5.9 |
+| qwen3.5:9b | 8 | 0.32 | 7 | 0.44 | 28.9 | 7.7 |
+| reranker top 1 (no LLM) | 6 | 0.24 | 0 | 0.24 | | |
+| medgemma:4b | 2 | 0.08 | 1 | 0.08 | 13.3 | 3.6 |
+
+"No answer" is abstain + out of set + cut off. `qwen3.5:9b` returned one
+code that was not a candidate; it became ABSTAIN, as the invariant requires.
+Two answers (one `medgemma:4b`, one `qwen3.5:9b`) gave a code and then
+repeated themselves in the rationale up to the 512-token cap; they count as
+no answer.
+
+**What this does not show:** 25 items is a small sample and the runs are not
+exactly repeatable. `medgemma:4b` gave the same code on 18 of the 25 items
+in the failed first run and the second run (5 correct, then 2), at
+temperature 0. Sonnet gave the same code on 20 of these 25 items in its two
+saved runs (11 correct in the 25-item trial, 13 in the dev run). A gap of
+two or three items between models is inside that noise. The speeds are CPU
+speeds in a VM (no GPU there), measured while the Mac was in normal use.
+
+**Corrected / rejected suggestions:** Claude Code first proposed installing
+Ollama on the Mac with Homebrew; Aram asked for a virtual machine instead.
+Dropped along the way: conda-forge's Ollama (0.9.6, far behind 0.40.16);
+Ollama's OpenAI-compatible endpoint (its docs do not show the JSON-schema
+request or the token-count fields; the native `/api/chat` documents both);
+raising the 512-token cap or reading the code out of a cut-off answer (the
+rule stayed fixed for all four models; a `maxLength` on the rationale is the
+candidate fix, not applied). Not decided: which model, if any, gets a full
+dev run. The code and results have not been read by a person.
+
+## 2026-11-20: the same four local models on a 100-item dev sample (Aram)
+
+**Model:** Claude Fable 5.2 via Claude Code; local models as in the entry
+above, same VM, same prompt and settings.
+
+**Prompt / ask:** "run 100-item sample on all 4 models. seems like 25-item
+benchmark is not decisive yet".
+
+**What was kept:** `SAMPLE=100` for `tools/local_llm/run_samples.sh` (a new
+draw of 100 dev items with seed 6854, not the 25 plus 75), and a paired
+comparison in `compare_sample.py`: for every two models on the same items,
+how many items only one of them gets right, with an exact McNemar p-value.
+Three models ran with the VM at 10 GiB, `gemma4:12b` at 12 GiB; no
+out-of-memory kill and no service restart in either phase.
+
+**Result** (`results/local_sample_comparison.tsv`; API rows recomputed from
+the saved dev tables; no API call; test split not touched):
+
+| Model | Correct of 100 | No answer | Wrong answers | Precision answered | s / item | Hours for dev (961) |
+|---|---|---|---|---|---|---|
+| claude-sonnet-5-5 (API) | 49 | 21 | 30 | 0.62 | | |
+| gemma4:12b | 45 | 10 | 45 | 0.50 | 36.0 | 9.6 |
+| claude-haiku-5-5 (API) | 44 | 26 | 30 | 0.59 | | |
+| qwen3.5:9b | 36 | 19 | 45 | 0.44 | 23.9 | 6.4 |
+| qwen3:8b | 33 | 5 | 62 | 0.35 | 17.9 | 4.8 |
+| medgemma:4b | 27 | 6 | 67 | 0.29 | 10.1 | 2.7 |
+| reranker top 1 (no LLM) | 25 | 0 | 75 | 0.25 | | |
+
+Paired, from `results/local_sample_pairs.tsv` (items only the first model
+gets right : items only the second gets right, exact p, not adjusted for
+the 21 pairs looked at): `gemma4:12b` against Haiku 7 : 6, p 1.0; against
+Sonnet 5 : 9, p 0.42; against `qwen3.5:9b` 15 : 6, p 0.08; against
+`qwen3:8b` 17 : 5, p 0.017; against `medgemma:4b` 23 : 5, p 0.0009.
+`medgemma:4b` against the reranker 11 : 9, p 0.82. Sonnet against each of
+the two Qwen models and `medgemma:4b`, p 0.001 or below.
+
+**What the AI said it meant:** 100 items separate `gemma4:12b` from
+`qwen3:8b` and `medgemma:4b` but not from Haiku or Sonnet, and `medgemma:4b`
+adds nothing over the reranker's own first choice. On recall@1 the best
+local model is in the range of the API models; it differs in what it does
+when unsure: it answers 90 of 100 and is wrong on 45, where Sonnet and
+Haiku answer 79 and 74 and are wrong on 30 each. Nine codes outside the
+candidate list (`qwen3:8b` 4, `qwen3.5:9b` 3, `medgemma:4b` 2) became
+ABSTAIN.
+
+**How verified:** `pytest` 127 passed, `ruff check src tests tools` clean;
+each run's metrics show `answers_from_cache` 1 (two of the 100 items share
+one prompt), so 99 calls were timed per model; the comparison was rebuilt
+from the candidate tables, not typed.
+
+**Limits:** one draw of 100 items and one run per model; the earlier entry
+shows the same model changing 5 to 7 answers of 25 between runs. CPU speeds
+in a VM. The 25-item ranking put `qwen3:8b` level with Haiku; it is 11
+items behind here. Not decided: whether `gemma4:12b` gets the full dev run
+(about 9.6 hours with the VM at 12 GiB).
+
+## 2026-11-20: leakage audit, a memorisation probe, and the full dev run on two local models (Aram)
+
+**Model:** Claude Fable 5.2 via Claude Code; `gemma4:12b` and `qwen3.5:9b`
+in the same VM (12 GiB for this run), same prompt and settings as the two
+entries above.
+
+**Prompt / ask:** "1. make sure there's no any data leakage 2. run full dev
+on just gemma4:12b and qwen3.5:9b. 3. you may remove the other two for now.
+4. after completion compare the 100-sample run's exact results with the same
+items in the full run. this may help us understand the consistency of the
+results 5. are there any other models, that may be slightly heavier that
+those two, that we can look at? 6. are there any other uncensored models,
+that are comparable to those two that we can try?"
+
+**What was kept:**
+- `tools/evaluation/leak_audit.py` -> `results/leak_audit.json`: split,
+  saved runs, the rebuilt dev prompts, and dev-test twins.
+- `tools/local_llm/probe_memorization.py` ->
+  `results/local_memorization_probe.tsv`: 50 dev items, no candidate list,
+  asked once by itemid alone and once by label, fluid and category.
+- `tools/local_llm/consistency.py` -> `results/local_consistency.tsv`: two
+  runs of the same model with the same settings, compared on shared items.
+- `SAMPLE=all` in `tools/local_llm/run_samples.sh` (every dev item, run
+  `adjudicate_local_<model>_dev`), defaults cut to the two kept models. The
+  weights of `medgemma:4b` and `qwen3:8b` were deleted from the VM; their
+  sample results stay in `results/`.
+
+**Result of the audit** (`results/leak_audit.json`): dev 961, test 412,
+overlap 0, together exactly the scorable items. 14 saved adjudication runs
+name a split part; none is on test and none has an item outside its part.
+The 961 rebuilt dev prompts hold no itemid among the item's fields and the
+gold code nowhere outside the candidate list (it is among the 20 candidates
+for 769 items); the system prompt names no code. Read in the code, not
+measured: normalise, catalog, retrieval, BM25 and rerank do not read the
+gold file. Checked by hand in the VM during inference: Ollama listens on
+`127.0.0.1` only and held no connection to another address; the host port
+is bound to `127.0.0.1`; no host folder is mounted.
+
+Not clean: 26 of the 412 test items have a dev item with identical label,
+fluid and category (20 of them with the same gold code); by normalised
+query 44 (22). Inside dev, 25 groups of items have identical fields and 4
+of those groups carry more than one gold code.
+
+**Result of the probe** (`results/local_memorization_probe.tsv`):
+
+| Model | Asked by | Right of 50 | Answers that are a code in the catalog | Distinct answers |
+|---|---|---|---|---|
+| qwen3.5:9b | itemid only | 0 | 28 | 16 |
+| qwen3.5:9b | label, fluid, category | 1 | 12 | 34 |
+| gemma4:12b | itemid only | 0 | 2 | 5 |
+| gemma4:12b | label, fluid, category | 0 | 1 | 38 |
+
+The one right answer is "WBC Count" -> 6690-2. By itemid `gemma4:12b`
+answered 2334-7 for 33 of the 50 items.
+
+**What the AI said it meant:** nothing from the test part or from the gold
+file reaches the dev prompts, and neither model can produce the codes from
+memory: the items they get right with candidates (45 and 36 of 100 in the
+entry above) come from choosing among the retrieved candidates. The twins
+do not touch the dev runs, but whatever is tuned on those dev items also
+fits their test twins; the AI suggested reporting the test result with and
+without them, since the split is not to be redrawn. Not decided, and it is
+an evaluation question for Isabel as well. Models chosen on the 100 sample
+items are then scored on a dev set that contains those items, so
+`consistency.py` also reports the full run's recall on the other items.
+
+**Suggested, nothing downloaded, not decided:** heavier models that fit the
+VM on this Mac (about 9 GB of weights): `ministral-3:14b`, `phi4:14b`,
+`qwen3:14b`, `bonsai-2:27b`. Uncensored counterparts of the two kept
+models: `huihui_ai/gemma-4-abliterated:12b`,
+`huihui_ai/qwen3.5-abliterated:9b` (community uploads). The AI's view on
+the second: no gain expected, because a phrase scan of the 500 saved local
+answers (one-off script, not in the repo) found no refusal; the answers
+without a code are ABSTAIN, a code outside the list, or a cut-off reply.
+
+**Mistake caught:** the full run was first queued behind the probe with a
+wait loop on `pgrep -f probe_memorization.py`. That pattern matches the
+waiting shell's own command line, so the loop would never have ended.
+Noticed when the probe finished and the run's log file did not exist; both
+waiters were stopped and the run was started directly at 19:12.
+
+**How verified:** `pytest` 127 passed, `ruff check src tests tools` clean;
+the committed audit reproduces the counts first obtained with one-off
+scripts; `consistency.py` was run on the existing 25- and 100-item runs
+(2 shared items per model, identical requests in both runs).
+
+**Limits:** the probe is 50 items and tests recall, not recognition: a
+model that cannot name a code may still recognise a memorised one in a
+list, and LOINC names with their codes are public knowledge it is allowed
+to have. The API models were not probed (no API call was made). The full
+dev run and the 100-item comparison are not in this entry; they follow
+when the run ends.
+
+## 2026-11-21: the full dev run on two local models, how well it repeats the 100-item sample, and two more models (Aram)
+
+**Model:** Claude Fable 5.2 via Claude Code; `gemma4:12b`, `qwen3.5:9b`,
+`huihui_ai/gemma-4-abliterated:12b` and `ministral-3:14b` in the same VM at
+12 GiB, same prompt and settings as the entries above. No API call was made;
+the API rows below are the saved dev runs.
+
+**Prompt / ask:** items 2, 4, 5 and 6 of the entry above. To the AI's
+question whether to queue 100-item samples of two more models after the full
+run: "Yes, both", then "pause download for now. you'll do it after dev run
+finishes". During the run: "how can I monitor status visualy?" and "do you
+have preliminary results?".
+
+**What was run:** `SAMPLE=all bash tools/local_llm/run_samples.sh` (961 dev
+items per model, 19:12 on Nov 20 to 06:49 on Nov 21), then
+`SAMPLE=100 bash tools/local_llm/run_samples.sh
+huihui_ai/gemma-4-abliterated:12b ministral-3:14b` (the same 100 dev items
+as the earlier sample), then `compare_sample.py`, `consistency.py` and
+`leak_audit.py` again. Only a README note was added to the repo; no code
+changed.
+
+**Result, all 961 dev items** (`results/local_sample_comparison.tsv`):
+
+| Model | Right at rank 1 | Recall@1 | No answer | Right when it answers |
+|---|---|---|---|---|
+| reranker top 1 (the LLM's input) | 279 | 0.290 | 0 | 0.290 |
+| qwen3.5:9b | 368 | 0.383 | 0.183 | 0.469 |
+| gemma4:12b | 446 | 0.464 | 0.078 | 0.503 |
+| claude-haiku-5-5 | 451 | 0.469 | 0.202 | 0.588 |
+| claude-sonnet-5-5 | 490 | 0.510 | 0.212 | 0.647 |
+
+Paired on the same items (`results/local_sample_pairs.tsv`; items only one
+of the two gets right, exact p not adjusted for the number of pairs):
+`gemma4:12b` 68 against Haiku 73 (p 0.74), against Sonnet 53 to 97
+(p 0.0004), against `qwen3.5:9b` 127 to 49.
+
+**Result, the sample items asked again in the full run**
+(`results/local_consistency.tsv`; each run has its own answer file, so the
+full run asked them again):
+
+| Model | Sample | Same code | Same reply text | Right, sample / full run | Full run's recall@1 on the other items |
+|---|---|---|---|---|---|
+| gemma4:12b | 100 | 92 | 31 | 45 / 48 | 0.4623 (861 items) |
+| gemma4:12b | 25 | 24 | 9 | 11 / 11 | 0.4647 (936) |
+| qwen3.5:9b | 100 | 95 | 31 | 36 / 35 | 0.3868 (861) |
+| qwen3.5:9b | 25 | 21 | 4 | 8 / 11 | 0.3814 (936) |
+
+The requests were the same down to the last character: every distinct
+prompt of a sample is among the answer-cache keys of the full run (99 for
+the 100-item samples, in which two items share one prompt).
+
+**Result, two more models on the same 100 items**
+(`results/local_sample_comparison.tsv`):
+
+| Model | Right of 100 | No answer | Right when it answers | Seconds per item |
+|---|---|---|---|---|
+| gemma4:12b (the earlier sample) | 45 | 0.10 | 0.500 | 36.0 |
+| huihui_ai/gemma-4-abliterated:12b | 44 | 0.01 | 0.444 | 27.6 |
+| ministral-3:14b | 38 | 0.12 | 0.432 | 30.4 |
+| qwen3.5:9b (the earlier sample) | 36 | 0.19 | 0.444 | 23.9 |
+
+Paired: `gemma4:12b` 8 against the abliterated one 7 (p 1.0), 13 against
+`ministral-3:14b` 6 (p 0.17); `ministral-3:14b` 8 against `qwen3.5:9b` 6.
+`ministral-3:14b` (9.1 GB of weights) loaded with the VM at 12 GiB.
+
+**What the AI said it meant:**
+- `gemma4:12b` equals Haiku 5.5 in recall@1 on dev and is below Sonnet 5.5.
+  It gets there by answering almost every item: when it answers it is right
+  about half the time, the API models clearly more often. For a pipeline
+  that sends low-confidence items to a reviewer that difference matters
+  more than recall@1 shows.
+- The same request to the same model gives another code for 5 to 8 of 100
+  items in another run, and the number right moves by up to 3. A gap of a
+  few items between two models on 100 items is inside that. The full runs'
+  recall on the items outside the sample is close to the sample's, so
+  choosing the two models on the sample did not flatter them.
+- The abliterated model has the original's recall but abstained once where
+  the original abstained ten times, and it is right less often when it
+  answers. By a one-off count (not in a results file) the two agree on the
+  code for 68 of the 100 items, far fewer than the original agrees with
+  itself (92). The AI's reading: removing the refusal behaviour also removed
+  most of the willingness to say "none of these", which this stage needs.
+  No full run suggested.
+- `ministral-3:14b` is heavier and not better than `gemma4:12b` here.
+
+**Not established:** why a request is answered differently at temperature 0
+and seed 0. The runner's log shows it reusing the stored state of the
+previous prompt's shared beginning on every call, and the llama.cpp server
+documentation says that reuse can make results non-deterministic. That fits
+and was not tested (the same items in another order would test it).
+
+**Problem met:** `"error": 39` in the `qwen3.5:9b` metrics. The error texts
+in the candidates table were 2 dropped and 37 refused connections, all on
+the last 39 items. The VM's journal showed the cause: Ubuntu's unattended
+upgrade started at 06:44, replaced libc6 among other packages, and its
+restart helper restarted `ollama.service` at 06:49:56. Once the upgrade job
+had ended, the same command was run again for that model: 922 answers came
+from the file, 39 were asked, no error is left. Consequences: those 39
+answers and both extra sample runs were made after the library upgrade and
+the restart, and the speed of the `qwen3.5:9b` dev run in the comparison
+table is that of the 39 calls (21.3 s); the whole run's 17.3 s per call is
+in `results/local_full_dev.log`.
+
+**Preliminary numbers:** asked during the run, the AI scored the partial
+answer file of `gemma4:12b` with a one-off script at 230 and 424 items
+(0.526 and 0.507) and said both times that these were the first items in
+itemid order, Blood Gas and Chemistry only, and not for the report. The
+final 0.464 is lower because Hematology came last.
+
+**How verified:** the tables were rebuilt by the committed tools from the
+saved runs; the final metrics of all four runs show no error outcome;
+`results/leak_audit.json` now covers 18 runs, none on test and none with an
+item outside its part; afterwards the VM was stopped, set back to 10 GiB,
+and port 11434 no longer answered.
+
+**Limits:** the two extra models have one run of 100 items each, so their
+scores carry the run-to-run noise measured above. "Nothing leaves the
+machine" was checked for Ollama's listening address and for one moment
+during inference, not as a property of the VM: the VM has internet access,
+Ubuntu's updater used it during the run, the models were downloaded through
+it, and the server log shows Ollama scheduling its own refresh of a model
+recommendation list. None of that was seen to carry prompts, and the
+traffic itself was not inspected. The README now says only that the prompts
+are answered on this computer, and that the VM keeps its internet access.
+
+## 2026-11-21: why a local model does not repeat its answers: a repeat probe (Aram)
+
+**Model:** Claude Fable 5.2 via Claude Code; `gemma4:12b` in the VM at
+12 GiB, Ollama 0.40.16, the request `lablink adjudicate` sends.
+
+**Prompt / ask:** to the AI's question "Test why the same request gets
+different answers between runs?": "Yes, test it".
+
+**What the AI had said before the test** (entry above, "Not established"):
+the runner reuses the stored state of the previous prompt's shared
+beginning, llama.cpp's documentation says such reuse can change results, so
+that is probably the cause, and turning the prompt cache off should make the
+order of requests stop mattering.
+
+**What was kept:** `tools/local_llm/repeat_probe.py` ->
+`results/local_repeat_probe.tsv` and `results/local_repeat_probe_items.tsv`.
+12 dev items of the 100-item sample (the 8 whose code changed between the
+sample and the full run of `gemma4:12b`, and the first 4 others), asked in
+three passes, each on a freshly loaded model: in order, in the same order
+again, in reverse order. All 12 prompts are among the request keys of the
+full dev run's answer file, so they are the requests the pipeline sent.
+
+**Result** (`results/local_repeat_probe.tsv`; of 12 items, replies that are
+the same word for word / codes that are the same):
+
+| Service setting | In order vs again | In order vs reversed |
+|---|---|---|
+| default (`cache-on`) | 12 / 12 | 5 / 10 |
+| `LLAMA_ARG_CACHE_PROMPT=0` (`cache-off`) | 12 / 12 | 5 / 10 |
+| the same plus `LLAMA_ARG_CTX_CHECKPOINTS=0` (`cache-off-no-checkpoints`) | 12 / 12 | 12 / 12 |
+
+Read from the VM's journal, not in a results file: under the first two
+settings the runner processed every prompt token on 16 of the 36 calls and
+on the other 20 started from a stored copy of the first 339 tokens, which
+all prompts share; under the third it created and restored no checkpoint
+and processed the whole prompt on 36 of 36 calls.
+
+**What the AI got wrong, and how it was caught:** the second setting was
+meant to be the control with reuse switched off. Its replies came out
+identical to the first setting's, all 36, which the AI first reported as
+"switching the prompt cache off changed nothing". The journal then showed
+that the setting had not changed what the runner did at all (the same 16
+and 20 calls), so that pass was a repetition of the first, not a control.
+The AI said so and ran the third setting, this time reading the journal
+before the result. The AI's first explanation was also imprecise: the state
+that is reused is not the previous prompt's but a context checkpoint, and
+the switch named for the prompt cache does not turn it off.
+
+**What the AI said it meant:**
+- With the same history the model repeats exactly: 12 of 12 under every
+  setting, and the first two settings agree on all 36 replies across a
+  restart of the service.
+- With the default setting a reply depends on which requests the runner
+  handled before, because that decides whether a prompt starts from a stored
+  beginning or from its first token. That is why a sample and a full run,
+  which ask the same item after different items, do not agree on every item.
+- With checkpoints off the reply depends on the request alone. The AI's
+  explanation of the link (the prompt is then cut into the same pieces
+  every time, and different cuts round differently) is an inference from
+  the journal, not something the probe measures.
+- The local rows already reported were made with the default, so each is
+  one draw. Their run-to-run spread is the one in
+  `results/local_consistency.tsv`.
+
+**Not done, not decided:** rerunning the dev runs with checkpoints off. The
+AI's estimate from the runner's timings is about 10 seconds more per call
+for `gemma4:12b` (339 more tokens at about 31 tokens per second), not
+measured over a run. The service settings in the VM were put back to
+`LLAMA_ARG_CACHE_RAM=0` only.
+
+**How verified:** `ruff check src tests tools` clean, `pytest` passes; the
+probe's summary function was checked on a made-up table before the first
+run; after the test `systemctl show ollama` listed only
+`LLAMA_ARG_CACHE_RAM=0`, the VM was stopped and set back to 10 GiB, and
+port 11434 no longer answered.
+
+**Limits:** one model, 12 items, 8 of them chosen because their answer had
+changed before, so 5 of 12 and 10 of 12 are not rates for dev. The other
+models were not probed. Whether the answers with checkpoints off are better
+or worse was not looked at; 12 items cannot show it.
+
+## 2026-11-21: the full dev run of `gemma4:12b` again, with checkpoints off (Aram)
+
+**Model:** Claude Fable 5.2 via Claude Code; `gemma4:12b` in the VM at
+12 GiB, Ollama 0.40.16, service settings `LLAMA_ARG_CACHE_RAM=0`,
+`LLAMA_ARG_CACHE_PROMPT=0` and `LLAMA_ARG_CTX_CHECKPOINTS=0`.
+
+**Prompt / ask:** to the AI's question "Rerun gemma4:12b on all dev items
+with checkpoints off, about 10 hours?": "yes, just gemma4:12b". During the
+run: "preliminary comparison?" and "now?".
+
+**What was kept:** `RUN_SUFFIX` in `tools/local_llm/run_samples.sh`, so a
+run under another service setting gets its own name and answer file (the
+script cannot see the server's settings; the name is their only trace in
+`results/`). Run `adjudicate_local_gemma4-12b_dev_nocheckpoints`: all 961
+dev items, 937 calls, none failed, 12:58 to 21:26. `consistency.py`,
+`compare_sample.py` and `leak_audit.py` were run again unchanged; they pick
+a new run up by themselves.
+
+**Result** (`results/local_sample_comparison.tsv`, 961 dev items):
+
+| | Default settings | Checkpoints off |
+|---|---|---|
+| Right (recall@1) | 446 (0.464) | 441 (0.459) |
+| No answer | 0.078 | 0.077 |
+| Precision when answering | 0.503 | 0.497 |
+| Seconds per call | 28.0 | 32.5 |
+
+- The two full runs (`results/local_consistency.tsv`): the same code on 899
+  of 961 items, the same reply word for word on 297; right in both 432,
+  only with the default 14, only with checkpoints off 9, exact two-sided
+  p 0.40 (`results/local_sample_pairs.tsv`).
+- Against the samples, which were made with the default: the same code on
+  92 of the 100 items and on 24 of the 25. The default full run has the
+  same two counts against the same samples.
+- Against the API runs on the same items (`results/local_sample_pairs.tsv`;
+  right alone, API model first): Sonnet 5.5 101 to 52 (p 0.0001), Haiku 5.5
+  76 to 66 (p 0.45). With the default run they were 97 to 53 (p 0.0004)
+  and 73 to 68 (p 0.74).
+
+Read from the VM's journal, not in a results file: 937 of 937 calls
+processed their whole prompt, no checkpoint was created or restored, the
+model was loaded once and the service did not restart during the run.
+
+**What the AI got wrong:** its estimate of the cost, about 10 seconds more
+per call and about 10 hours for the run. Measured: 4.5 seconds more per
+call (32.5 against 28.0) and 8 hours 28 minutes. The two answers to
+"preliminary comparison?" (after 161 and after 623 items: 85 and 85 right,
+then 303 and 304) came from a one-off script outside the repo that read the
+unfinished answer file; the AI said so both times. The figures above are
+from the finished run and the repo's scripts.
+
+**What the AI said it meant:**
+- Turning checkpoints off made the model neither better nor worse as far as
+  961 items show: 5 items apart, 14 to 9 on the items where the runs
+  disagree about being right.
+- The two full runs disagree on the code for 62 of 961 items. That is the
+  same order as two runs with the default (8 of 100 between the sample and
+  the full run), so a few items more or fewer right between two
+  configurations of this model is inside what a second run changes.
+- What was read off the default run still holds with this one: level with
+  Haiku 5.5 on recall@1, behind Sonnet 5.5.
+- The reason to prefer this run is not its score. In the probe, replies
+  with these settings depended on the request alone, so this is the run
+  that can be made again.
+
+**Not established:** that a second run with checkpoints off returns the
+same 961 replies. The evidence is the probe's 12 items. The 100-item
+sample with checkpoints off, compared with this run, would test it on 100
+items after a different request history; not run.
+
+**Not decided:** which of the two full runs is the `gemma4:12b` row in the
+report.
+
+**How verified:** the metrics file lists no `error` outcome (chosen 887,
+abstain 68, out_of_set 5, truncated 1) and the answer file has 937 lines,
+the number of distinct prompts; `results/leak_audit.json` is `ok` with 19
+runs checked, none on test items; `ruff check src tests tools` clean,
+`pytest` passes. After the run `systemctl show ollama` listed only
+`LLAMA_ARG_CACHE_RAM=0`, the VM was stopped and set back to 10 GiB, and
+port 11434 no longer answered.
+
+**Limits:** one model and one run per setting, so the effect of the setting
+cannot be told apart from the spread between two runs. The timing is rough:
+the Mac was on battery for the first part of this run and the comparison
+scripts ran on it twice while the model was working.
