@@ -105,13 +105,24 @@ although the requests were identical and temperature is 0
 this to the runner, which stores the processed beginning of earlier prompts
 (llama.cpp context checkpoints) and starts later prompts from it. The same
 items in the same order on a freshly loaded model gave the same replies word
-for word; in reverse order they did not; with
-`LLAMA_ARG_CTX_CHECKPOINTS=0` next to `LLAMA_ARG_CACHE_RAM=0` in the service
-settings every call processed its whole prompt and the order stopped
-mattering (`results/local_repeat_probe.tsv`). `LLAMA_ARG_CACHE_PROMPT=0` on
-its own changed nothing. The runs reported here were made with the default,
-so each is one draw: in the probe the answers repeated exactly only when a
-freshly loaded model got the same items in the same order.
+for word; in reverse order they did not; with `LLAMA_ARG_CACHE_PROMPT=0` and
+`LLAMA_ARG_CTX_CHECKPOINTS=0` added to the service settings every call
+processed its whole prompt and the order stopped mattering
+(`results/local_repeat_probe.tsv`). `LLAMA_ARG_CACHE_PROMPT=0` on its own
+changed nothing; `LLAMA_ARG_CTX_CHECKPOINTS=0` on its own was not tried.
+
+A run made with the default settings is therefore one draw. The full dev run
+of `gemma4:12b` was made a second time with the two settings added (run
+`adjudicate_local_gemma4-12b_dev_nocheckpoints`, 2026-11-21). The two full
+runs give the same code on 899 of the 961 items and are right on 446
+(default) and 441 of them (`results/local_consistency.tsv`), a difference
+the paired test in `results/local_sample_pairs.tsv` does not tell from
+chance. The settings changed which items get another answer, not how many
+are right, at 32.5 instead of 28.0 seconds per call
+(`results/local_sample_comparison.tsv`). There is one run per setting, so
+the effect of the settings cannot be told apart from the spread between two
+runs, and whether a second run with them returns the same 961 replies was
+not tested beyond the probe's 12 items.
 
 A run of every dev item takes hours per model on this hardware, long enough
 to meet Ubuntu's daily unattended upgrade, which restarts the Ollama service
@@ -141,6 +152,9 @@ python tools/local_llm/probe_memorization.py qwen3.5:9b   # closed book, no cand
 python tools/local_llm/repeat_probe.py gemma4:12b --condition default   # 12 dev items in order, again, and
                                                # reversed: does the reply depend on what was asked before?
                                                # -> results/local_repeat_probe.tsv
+SAMPLE=all RUN_SUFFIX=_nocheckpoints bash tools/local_llm/run_samples.sh gemma4:12b   # every dev item again,
+                                               # after adding LLAMA_ARG_CACHE_PROMPT=0 and
+                                               # LLAMA_ARG_CTX_CHECKPOINTS=0 to the service settings above
 limactl stop lablink-llm                       # `limactl delete lablink-llm` removes the VM and the weights
 ```
 

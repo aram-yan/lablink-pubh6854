@@ -1394,3 +1394,89 @@ port 11434 no longer answered.
 changed before, so 5 of 12 and 10 of 12 are not rates for dev. The other
 models were not probed. Whether the answers with checkpoints off are better
 or worse was not looked at; 12 items cannot show it.
+
+## 2026-11-21: the full dev run of `gemma4:12b` again, with checkpoints off (Aram)
+
+**Model:** Claude Fable 5.2 via Claude Code; `gemma4:12b` in the VM at
+12 GiB, Ollama 0.40.16, service settings `LLAMA_ARG_CACHE_RAM=0`,
+`LLAMA_ARG_CACHE_PROMPT=0` and `LLAMA_ARG_CTX_CHECKPOINTS=0`.
+
+**Prompt / ask:** to the AI's question "Rerun gemma4:12b on all dev items
+with checkpoints off, about 10 hours?": "yes, just gemma4:12b". During the
+run: "preliminary comparison?" and "now?".
+
+**What was kept:** `RUN_SUFFIX` in `tools/local_llm/run_samples.sh`, so a
+run under another service setting gets its own name and answer file (the
+script cannot see the server's settings; the name is their only trace in
+`results/`). Run `adjudicate_local_gemma4-12b_dev_nocheckpoints`: all 961
+dev items, 937 calls, none failed, 12:58 to 21:26. `consistency.py`,
+`compare_sample.py` and `leak_audit.py` were run again unchanged; they pick
+a new run up by themselves.
+
+**Result** (`results/local_sample_comparison.tsv`, 961 dev items):
+
+| | Default settings | Checkpoints off |
+|---|---|---|
+| Right (recall@1) | 446 (0.464) | 441 (0.459) |
+| No answer | 0.078 | 0.077 |
+| Precision when answering | 0.503 | 0.497 |
+| Seconds per call | 28.0 | 32.5 |
+
+- The two full runs (`results/local_consistency.tsv`): the same code on 899
+  of 961 items, the same reply word for word on 297; right in both 432,
+  only with the default 14, only with checkpoints off 9, exact two-sided
+  p 0.40 (`results/local_sample_pairs.tsv`).
+- Against the samples, which were made with the default: the same code on
+  92 of the 100 items and on 24 of the 25. The default full run has the
+  same two counts against the same samples.
+- Against the API runs on the same items (`results/local_sample_pairs.tsv`;
+  right alone, API model first): Sonnet 5.5 101 to 52 (p 0.0001), Haiku 5.5
+  76 to 66 (p 0.45). With the default run they were 97 to 53 (p 0.0004)
+  and 73 to 68 (p 0.74).
+
+Read from the VM's journal, not in a results file: 937 of 937 calls
+processed their whole prompt, no checkpoint was created or restored, the
+model was loaded once and the service did not restart during the run.
+
+**What the AI got wrong:** its estimate of the cost, about 10 seconds more
+per call and about 10 hours for the run. Measured: 4.5 seconds more per
+call (32.5 against 28.0) and 8 hours 28 minutes. The two answers to
+"preliminary comparison?" (after 161 and after 623 items: 85 and 85 right,
+then 303 and 304) came from a one-off script outside the repo that read the
+unfinished answer file; the AI said so both times. The figures above are
+from the finished run and the repo's scripts.
+
+**What the AI said it meant:**
+- Turning checkpoints off made the model neither better nor worse as far as
+  961 items show: 5 items apart, 14 to 9 on the items where the runs
+  disagree about being right.
+- The two full runs disagree on the code for 62 of 961 items. That is the
+  same order as two runs with the default (8 of 100 between the sample and
+  the full run), so a few items more or fewer right between two
+  configurations of this model is inside what a second run changes.
+- What was read off the default run still holds with this one: level with
+  Haiku 5.5 on recall@1, behind Sonnet 5.5.
+- The reason to prefer this run is not its score. In the probe, replies
+  with these settings depended on the request alone, so this is the run
+  that can be made again.
+
+**Not established:** that a second run with checkpoints off returns the
+same 961 replies. The evidence is the probe's 12 items. The 100-item
+sample with checkpoints off, compared with this run, would test it on 100
+items after a different request history; not run.
+
+**Not decided:** which of the two full runs is the `gemma4:12b` row in the
+report.
+
+**How verified:** the metrics file lists no `error` outcome (chosen 887,
+abstain 68, out_of_set 5, truncated 1) and the answer file has 937 lines,
+the number of distinct prompts; `results/leak_audit.json` is `ok` with 19
+runs checked, none on test items; `ruff check src tests tools` clean,
+`pytest` passes. After the run `systemctl show ollama` listed only
+`LLAMA_ARG_CACHE_RAM=0`, the VM was stopped and set back to 10 GiB, and
+port 11434 no longer answered.
+
+**Limits:** one model and one run per setting, so the effect of the setting
+cannot be told apart from the spread between two runs. The timing is rough:
+the Mac was on battery for the first part of this run and the comparison
+scripts ran on it twice while the model was working.
