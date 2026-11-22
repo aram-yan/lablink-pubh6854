@@ -41,8 +41,9 @@ and Dec 9 (8 min + 2 min Q&A), final report and code Dec 14.
 7. ~~Aram: review CLI and DuckDB write path~~ built Nov 20, on `main` Nov 22
    (`lablink load-predictions`, `lablink review`). `--threshold` is an option
    without a default; after Isabel's #3 the chosen value becomes that default.
-8. Aram, after #3: a review session on the items below the threshold, as the
-   human-in-the-loop part of the results.
+8. Aram: a review session on dev items with `lablink review`, in the order
+   `CHECKPOINTS.md` sets, as the human-in-the-loop part of the results. #3
+   decides whether a margin threshold can shorten that queue.
 9. Aram: freeze prompts, rules and the LLM configuration that is reported,
    then run the LLM stage on the test part once and add the LLM rows to the
    ablation table (dev and test).
