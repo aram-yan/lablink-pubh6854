@@ -956,6 +956,82 @@ hand as a whole-file conflict instead of fixing the line endings first. Not
 done, left for a decision: a `.gitattributes` rule so CRLF does not come
 back from the Windows computer.
 
+## 2026-11-20: review command and DuckDB write path (Aram)
+
+**Model:** Claude Fable 5.2 via Claude Code, in a side session started from
+Aram's main session with a written task. Claude Code wrote the code, the
+tests and this entry; no person has read the diff yet.
+
+**Prompt / ask:** build stage 7: a write path that loads one stage's
+predictions into DuckDB, `review_session`, a `lablink review` command with
+the threshold left as an option, and offline tests with scripted input.
+Where `CHECKPOINTS.md` leaves a behaviour open, ask instead of deciding.
+
+**What was done:** `db.py` gained the tables `runs` and `confidence`, a
+`run_id` column on `review_decisions`, `load_run` and `record_decision`.
+`review.py` builds the queue (confidence below the threshold or missing;
+items where the named runs disagree first), prints the item with its
+candidates' long names and axes from the local catalog, and records accept,
+override or skip. `cli.py` gained `load-predictions` and `review`.
+`CHECKPOINTS.md` fixed the rest: the curated mapping is never loaded or
+shown, an adjudication code must be a candidate of its input run or the
+load is refused, a skipped item stays unmapped and is counted.
+
+**Errors quoted:**
+```text
+_duckdb.InvalidInputException: Invalid Input Error: Parameter argument/count mismatch, identifiers of the excess parameters: abstain
+```
+```text
+E       AttributeError: module 'lablink.db' has no attribute 'load_items'
+11 failed, 117 passed, 4 deselected, 9 errors
+```
+```text
+E         {'n_skip': 1} != {'n_skip': 0}
+E         {'n_accept': 1} != {'n_accept': 2}
+```
+
+**What the AI said they meant:** (1) DuckDB rejects a named parameter that
+the SQL text does not use; `$abstain` appears only when `--agree-with` is
+given. (2) Not a bug in the new code: the conda env installs `lablink` in
+editable mode from the main checkout, so `pytest` in a git worktree
+imported that copy, where `db.load_items` does not exist. (3) The decision
+in force is the latest by `reviewed_at`; two scripted sessions in one test
+both started their clock at 09:00, so the later session's decision looked
+older than the skip it replaced.
+
+**Fix applied and how verified:** (1) the parameter is passed only when
+used. (2) `pythonpath = ["src"]` in the pytest settings, its own commit;
+with it `conda run -n lablink pytest` gives 137 passed in the worktree, and
+with `-o pythonpath=` the 11 failures and 9 errors come back. (3) the test
+gives each later session a later clock; the code was left as it is, so the
+order of decisions rests on the computer's clock. `ruff check src tests` is
+clean. Run on the real files, dev items only, into a throwaway database
+(`results/review_smoke.duckdb` in the worktree, git-ignored):
+`candidates_rerank_hybrid.parquet` with `confidence_rerank_hybrid.tsv`
+loaded as 48,050 predictions for 961 items, the two adjudication tables as
+961 each with every chosen code among the candidates; pairing the table
+with `confidence_rerank.tsv` was refused (260 items disagree). The queue
+for `adjudicate_dev` against the Haiku run and the reranker puts 664
+disagreeing items before 297 agreeing ones, the split in
+`results/checkpoint_routing_dev.tsv`. Three sessions as reviewer
+`claude-smoke-test` wrote four rows to `review_decisions` (accept,
+override, skip on `adjudicate_dev`; one accept on `rerank_hybrid` with
+`--threshold 0.05`, a value picked only to exercise the option), read back
+with SQL. Those rows are not review decisions and that database is not the
+project's. No test item entered it, no API call was made.
+
+**Rejected suggestions:** storing LOINC long names in the database (they
+stay in the catalog and are read at review time); loading `gold` and
+`correct` from the confidence file (the curated mapping is not a review
+source); recomputing margins from the scores instead of reading the file
+issue #3 works from; a default threshold; replacing a run that already has
+decisions. Asked instead of decided: whether a reviewer may enter a code
+that is not among the candidates. Aram's answer was candidates only, which
+is what had been built, so no code changed. Still open: the blind sample
+from `CHECKPOINTS.md` (not built).
+
+Checkpoint: the diff and the first real review session by Aram; the log is the `review_decisions` table (`results/lablink.duckdb`).
+
 ## 2026-11-20: local open-weights models for adjudication, 25-item dev sample (Aram)
 
 **Model:** Claude Fable 5.2 via Claude Code. Models under test, served by

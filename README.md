@@ -71,8 +71,37 @@ and reuses it (`--rebuild` to re-encode after `build-catalog`). Because every
 item has exactly one gold code, "gold in the top-k" is reported as recall@k.
 The reranker only reorders the retrieved candidates and carries their
 `retrieval_rank` and `retrieval_score` along, so the error table shows what
-moved. Commands for LLM adjudication and review are added as the stages land;
-see `docs/milestones.md`.
+moved. Commands for LLM adjudication are added as the stages land; see
+`docs/milestones.md`.
+
+### Review (human in the loop)
+
+```bash
+lablink load-predictions results/candidates_rerank_hybrid.parquet \
+    --confidence results/confidence_rerank_hybrid.tsv \
+    --split tools/evaluation/split.json --part dev    # candidates + margins -> results/lablink.duckdb
+lablink load-predictions results/candidates_adjudicate_dev.parquet \
+    --input-run rerank_hybrid                         # the LLM's choices, tied to the candidates it saw
+lablink review --run rerank_hybrid --reviewer NAME --threshold T    # items with margin below T
+lablink review --run adjudicate_dev --reviewer NAME \
+    --agree-with rerank_hybrid                        # every LLM choice, disagreements first
+lablink review --run adjudicate_dev --summary         # counts: accepted, changed, skipped, queued
+```
+
+`lablink review` shows one item at a time: its label, fluid and category,
+then its candidates with LOINC long name and axes from the local catalog.
+The reviewer accepts the proposed code (`a`), picks another candidate by its
+number, or skips (`s`); a skipped item stays unmapped and is counted. Each
+decision is saved at once with reviewer, time and note, and decided items
+are not shown again, so `q` stops a session and the same command resumes
+it. Run it after `conda activate lablink`, or through `conda run
+--no-capture-output -n lablink`: a plain `conda run` does not pass the
+keyboard on.
+
+`--threshold` has no default value: GitHub issue #3 chooses it. Items
+without a confidence, which is every item of an adjudication run, are
+always queued. The curated mapping is never loaded into the database or
+shown. What the step must check and record is in `CHECKPOINTS.md`.
 
 ### Local model for the LLM stage (experimental)
 

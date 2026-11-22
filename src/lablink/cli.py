@@ -1027,5 +1027,169 @@ def ablation_by_split(
     click.echo(f"wrote {out}")
 
 
+DEFAULT_DB = Path("results/lablink.duckdb")
+
+
+@main.command("load-predictions")
+@click.argument("candidates_path", type=click.Path(exists=True, path_type=Path))
+@click.option(
+    "--confidence", "confidence_path", type=click.Path(exists=True, path_type=Path), default=None,
+    help="per-item margins written by `lablink rerank` (confidence_<run>.tsv); "
+    "only itemid and margin are read",
+)
+@click.option(
+    "--run", "run_id", default=None,
+    help="name of the run in the database (default: the file name without candidates_)",
+)
+@click.option(
+    "--stage", default=None,
+    help="pipeline stage (default: from metrics_<run>.json next to the table, "
+    "else the first word of the run name)",
+)
+@click.option(
+    "--input-run", default=None,
+    help="for an adjudication table: the loaded run whose candidates the model chose from",
+)
+@click.option("--top", type=int, default=None, help="keep the best TOP candidates per item only")
+@click.option(
+    "--split", "split_path", type=click.Path(exists=True, path_type=Path), default=None,
+    help="split JSON with itemid lists (tools/evaluation/split.json); use with --part",
+)
+@click.option("--part", default=None, help="load only this part's items, e.g. dev")
+@click.option("--replace", is_flag=True, help="load again a run that has no review decisions yet")
+@click.option(
+    "--data-dir", type=click.Path(path_type=Path), default=Path("data"), show_default=True
+)
+@click.option("--db", "db_path", type=click.Path(path_type=Path), default=DEFAULT_DB,
+              show_default=True)
+def load_predictions(
+    candidates_path: Path, confidence_path: Path | None, run_id: str | None, stage: str | None,
+    input_run: str | None, top: int | None, split_path: Path | None, part: str | None,
+    replace: bool, data_dir: Path, db_path: Path,
+) -> None:
+    """Load one stage's candidate table into the DuckDB store, for `lablink review`.
+
+    CANDIDATES_PATH is a results/candidates_<run>.parquet. A reranked table
+    goes with its --confidence file; an adjudication table goes with
+    --input-run, after that run has been loaded. The curated mapping is not
+    read and never enters the database.
+    """
+    from lablink import db, normalize
+    from lablink import split as split_mod
+
+    if (split_path is None) != (part is None):
+        raise click.ClickException("--split and --part go together")
+    file_run = candidates_path.stem.removeprefix("candidates_")
+    run_id = run_id or file_run
+    metrics_path = candidates_path.with_name(f"metrics_{file_run}.json")
+    if stage is None:
+        stage = (_ablation_row(metrics_path) if metrics_path.exists()
+                 else {"stage": file_run.split("_")[0]})["stage"]
+    items = data.load_labitems(data_dir / "raw" / "d_labitems.csv.gz")
+    try:
+        predictions = db.to_predictions(pd.read_parquet(candidates_path), items["itemid"], top=top)
+        if split_path is not None:
+            parts = split_mod.read_split(split_path)
+            if part not in parts:
+                raise ValueError(f"{split_path} has no part called {part!r}")
+            predictions = predictions[predictions["itemid"].isin(parts[part])]
+        confidence = None
+        if confidence_path is not None:
+            confidence = db.to_confidence(pd.read_csv(confidence_path, sep="\t"), predictions)
+        kept = items[items["itemid"].isin(predictions["itemid"])]
+        kept = kept.assign(query_text=[
+            normalize.build_query(r.label, r.fluid, r.category)
+            for r in kept[["label", "fluid", "category"]].itertuples(index=False)
+        ])
+        con = db.init_db(db_path)
+        try:
+            db.load_items(con, kept)
+            n_rows = db.load_run(
+                con, predictions, run_id=run_id, stage=stage, input_run=input_run,
+                source=candidates_path.as_posix(), confidence=confidence, replace=replace,
+            )
+        finally:
+            con.close()
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+    n_conf = 0 if confidence is None else int(confidence["itemid"].isin(kept["itemid"]).sum())
+    click.echo(
+        f"run {run_id} (stage {stage}): {n_rows:,} predictions for {len(kept):,} items, "
+        f"{n_conf:,} with a confidence -> {db_path}"
+    )
+
+
+@main.command("review")
+@click.option("--reviewer", default=None, help="your name; stored with every decision")
+@click.option("--run", "run_id", default=None, help="run to review (default: the only one loaded)")
+@click.option(
+    "--threshold", type=float, default=None,
+    help="queue the items whose confidence is below this, plus every item without a "
+    "confidence. No default: without it every item is queued",
+)
+@click.option("--limit", type=int, default=50, show_default=True,
+              help="most items shown in one session")
+@click.option("--top", type=int, default=10, show_default=True,
+              help="candidates shown per item; m shows that many more")
+@click.option(
+    "--agree-with", multiple=True,
+    help="loaded run whose top code is compared with this run's; items where any of them "
+    "differs are reviewed first. Repeat for more runs",
+)
+@click.option("--revisit-skipped", is_flag=True, help="show skipped items again")
+@click.option("--summary", "summary_only", is_flag=True,
+              help="print the run's decision counts and stop")
+@click.option(
+    "--catalog", "catalog_path", type=click.Path(path_type=Path),
+    default=Path("data/processed/loinc_catalog.parquet"), show_default=True,
+    help="local LOINC catalog, for the candidates' long names and axes",
+)
+@click.option("--db", "db_path", type=click.Path(path_type=Path), default=DEFAULT_DB,
+              show_default=True)
+def review_cmd(
+    reviewer: str | None, run_id: str | None, threshold: float | None, limit: int, top: int,
+    agree_with: tuple[str, ...], revisit_skipped: bool, summary_only: bool, catalog_path: Path,
+    db_path: Path,
+) -> None:
+    """Review a loaded run by hand: accept, choose another candidate, or skip.
+
+    Shows each queued item's label, fluid and category with its candidates
+    and their LOINC long names and axes. Every decision is saved as it is
+    made (reviewer, time, note) and decided items are not shown again, so a
+    session can be stopped with q and resumed. A skipped item stays
+    unmapped and is counted. Load the run first with `lablink load-predictions`.
+    """
+    from lablink import db, review
+
+    if not db_path.exists():
+        raise click.ClickException(
+            f"no database at {db_path}; load a run first with `lablink load-predictions`"
+        )
+    try:
+        if summary_only:
+            con = db.init_db(db_path)
+            try:
+                run_id = review.resolve_run(con, run_id)
+                counts = review.summary(con, run_id, threshold)
+            finally:
+                con.close()
+            click.echo(json.dumps({"run": run_id, "threshold": threshold, **counts}, indent=2))
+            return
+        if not (reviewer or "").strip():
+            raise click.ClickException("--reviewer is needed; it is stored with every decision")
+        if not catalog_path.exists():
+            raise click.ClickException(
+                f"catalog not found at {catalog_path}. Build it first:\n"
+                "  lablink build-catalog --loinc data/raw/Loinc_<version>.zip"
+            )
+        review.review_session(
+            db_path, reviewer, threshold, limit, run_id=run_id,
+            catalog=pd.read_parquet(catalog_path), top=top, agree_with=agree_with,
+            revisit_skipped=revisit_skipped, say=click.echo,
+        )
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+
 if __name__ == "__main__":
     main()
