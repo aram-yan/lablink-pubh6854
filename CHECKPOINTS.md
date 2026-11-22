@@ -56,9 +56,17 @@ Started in the Week 13 practical (2026-11-18). Numbers come from files in
 - **Record:** the LLM side is already logged per item (outcome, rationale,
   raw response in `results/candidates_adjudicate_*.parquet`, answers in
   `results/llm_cache_*.jsonl`). Review decisions go to the
-  `review_decisions` table in `src/lablink/db.py` (reviewer, decision,
-  code, time, note); the review command that writes it
-  (`src/lablink/review.py`) is still a stub.
+  `review_decisions` table in `src/lablink/db.py` (run, reviewer, decision,
+  code, time, note), written by `lablink review` (`src/lablink/review.py`).
+- **How it is run:** `lablink load-predictions` puts the reranked candidates
+  and each adjudication table into DuckDB and refuses an adjudication code
+  that is not a candidate of its input run. `lablink review --run <the
+  adjudication run> --agree-with <the other runs>` then queues every item,
+  those where the runs disagree first. The reviewer accepts the LLM's code,
+  picks another candidate or skips; a skipped item stays unmapped and is
+  counted. Like the LLM, the reviewer can only choose among the item's
+  candidates; a code from outside them cannot be entered (decided by Aram,
+  2026-11-20). Not built: the blind sample.
 - **Where it sits in the pipeline:** after `lablink adjudicate` (input: the
   reranked hybrid candidates), before the mapping is written to DuckDB and
   before any test-split number is reported. The rule above was chosen on

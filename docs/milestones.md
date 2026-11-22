@@ -9,7 +9,7 @@ and Dec 9 (8 min + 2 min Q&A), final report and code Dec 14.
 | Oct 17 | Repo scaffolded; LOINC downloaded and catalog built; baseline retrieval returns candidates | Aram | Done Nov 1 (late): LOINC 2.83 catalog built, `lablink retrieve` returns candidates |
 | Oct 31 | Reranker + evaluation harness working; first precision numbers | Aram / Isabel | Done Nov 1 (late): `lablink rerank` (cross-encoder over the 50 retrieved candidates) and `lablink ablation`; numbers in `results/ablation.tsv` |
 | Nov 11 | LLM stage + ablation done; working MVP for check-in | Aram / Isabel | not started |
-| Nov 25 | Human-in-the-loop review loop, DuckDB layer, error analysis complete | shared / Isabel | `db.py` schema done; `lablink errors` writes the miss table and recall ceiling for any stage; review CLI pending |
+| Nov 25 | Human-in-the-loop review loop, DuckDB layer, error analysis complete | shared / Isabel | `lablink errors` writes the miss table and recall ceiling for any stage. Nov 20: `lablink load-predictions` writes a stage's candidates and margins to DuckDB and `lablink review` records decisions; the threshold value (#3) and the review itself are still to do |
 | Dec 5 | Report draft and slides | shared | not started |
 | Dec 7-9 | Presentation | shared | |
 | Dec 14 | Final report (with Contributions section) and code | shared | |
@@ -36,5 +36,6 @@ and Dec 9 (8 min + 2 min Q&A), final report and code Dec 14.
    choosing the review threshold.
 6. Aram: LLM adjudication stage (`adjudicate.py`), restricted to the reranked
    candidates, as the next ablation row.
-7. Aram, after Isabel's #3: wire the chosen threshold into the review CLI
-   and the DuckDB write path.
+7. ~~Aram: review CLI and DuckDB write path~~ built Nov 20 (`lablink
+   load-predictions`, `lablink review`). `--threshold` is an option without
+   a default; after Isabel's #3 the chosen value becomes that default.
