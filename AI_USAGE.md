@@ -1612,3 +1612,67 @@ database, so Aram checks the thread.
 
 **Not done:** the LLM rows of the ablation table and the run on the test
 part.
+
+## 2026-11-23: the LLM rows in the ablation tables (Aram)
+
+**Model:** Claude Fable 5.2 via Claude Code.
+
+**Prompt / ask:** to the AI's question "Add the LLM stage's rows to the
+ablation table on dev items next?": "Yes, add them".
+
+**What the AI found first:** `results/ablation.tsv` and
+`results/ablation_by_split.tsv` on disk dated from Nov 9, before any LLM
+run. Both commands read every file they find, so run again they would have
+picked the LLM runs up, but `lablink ablation-by-split` would have scored a
+run made on the dev items on `all` and on `test` as well, counting every
+item the run never saw as a miss, and it would have scored the 25- and
+100-item samples against all 961 dev items.
+
+**What was kept** (`src/lablink/cli.py`, three new tests):
+- `ablation-by-split` scores a run on a part only when the run has an answer
+  for every scorable item of that part. An LLM run on dev gets a dev row and
+  no other; a sample gets no row and is listed after the table.
+- Two columns, `abstention_rate` and `precision_answered`, computed from the
+  candidate table: an abstention is a rank-1 row with the code `ABSTAIN`. A
+  stage that always answers has 0 and its recall@1.
+- `ablation` (one row per metrics file) gains `part`, `sample`,
+  `abstention_rate` and `precision_answered` from the metrics file, because
+  its rows are not all over the same items.
+- The stage `llm_rank` is ordered between the reranker and the adjudicator.
+
+**Result** (`results/ablation_by_split.tsv`, rows with part `dev`, 961
+items; nothing was run, the saved runs were scored again):
+
+| Run | Stage | recall@1 | recall@5 | No answer | Precision when answering |
+|---|---|---|---|---|---|
+| `retrieval_v1` | retrieval | 0.217 | 0.497 | 0.000 | 0.217 |
+| `retrieval` | retrieval | 0.226 | 0.512 | 0.000 | 0.226 |
+| `hybrid` | hybrid | 0.264 | 0.563 | 0.000 | 0.264 |
+| `rerank` | rerank | 0.279 | 0.594 | 0.000 | 0.279 |
+| `rerank_hybrid` | rerank | 0.290 | 0.604 | 0.000 | 0.290 |
+| `llm_cascade_haiku_dev` | llm_rank | 0.511 | 0.777 | 0.000 | 0.511 |
+| `adjudicate_dev` | adjudicate | 0.510 | | 0.212 | 0.647 |
+| `adjudicate_haiku_dev` | adjudicate | 0.469 | | 0.202 | 0.588 |
+| `adjudicate_local_gemma4-12b_dev` | adjudicate | 0.464 | | 0.078 | 0.503 |
+| `adjudicate_local_gemma4-12b_dev_nocheckpoints` | adjudicate | 0.459 | | 0.077 | 0.497 |
+| `adjudicate_local_qwen3-5-9b_dev` | adjudicate | 0.383 | | 0.183 | 0.469 |
+
+The adjudicator returns one code or none, so it has no recall@5.
+
+**What the AI got wrong:** in the milestones update of Nov 22 it wrote that
+the LLM rows "are not in `results/ablation.tsv` yet". That was true of the
+file on disk, but the reason was that the table had not been rebuilt since
+Nov 9, not that the command left them out. `docs/milestones.md` is
+corrected in this change.
+
+**How verified:** every LLM row agrees with the metrics file its own run
+wrote (recall@1, recall@5 where there is one, abstention rate, precision
+when answering; largest difference 4e-17); the `all` rows of the four
+non-LLM runs repeat their metrics files; no LLM row has part `test`;
+`tools/evaluation/leak_audit.py` reports `ok`; `ruff check src tests tools`
+clean, `pytest` 150 passed.
+
+**Limits:** dev items only. The test part has not been run for any LLM
+stage, so the table has no LLM row there yet. Retrieval v2, the reranker
+and the hybrid were developed before the split existed, so their test rows
+are not a clean held-out estimate (README).

@@ -986,6 +986,7 @@ def ablation(results_dir: Path, out: Path | None) -> None:
     rows = [_ablation_row(p) for p in files]
     rows.sort(key=lambda r: (_STAGE_ORDER.get(r["stage"], 99), "_v" not in r["run"], r["run"]))
     table = pd.DataFrame(rows, columns=ABLATION_COLUMNS)
+    table["sample"] = table["sample"].astype("Int64")  # a count, blank for a whole part
     out = out or results_dir / "ablation.tsv"
     out.parent.mkdir(parents=True, exist_ok=True)
     table.to_csv(out, sep="\t", index=False)
