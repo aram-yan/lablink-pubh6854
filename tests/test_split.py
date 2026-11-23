@@ -137,3 +137,73 @@ def test_ablation_by_split_errors_without_candidate_tables(tmp_path):
         "ablation-by-split", "--results-dir", str(tmp_path), "--split", str(split_path),
     ])
     assert result.exit_code != 0 and "no candidates_*.parquet" in result.output
+
+
+def _llm_results(tmp_path):
+    """Five items: three dev (all scorable), one test, one without a gold code in neither part."""
+    items = pd.DataFrame({"itemid": [11, 12, 13, 14, 15], "fluid": "Blood",
+                          "category": "Chemistry"})
+    data_dir = _write_data_dir(tmp_path, items, ["A", "G", "ZZ", None, "Q"])
+    split_path = tmp_path / "split.json"
+    split_path.write_text(json.dumps({"dev": [11, 13, 15], "test": [12]}))
+    results = tmp_path / "results"
+    results.mkdir()
+    return data_dir, split_path, results
+
+
+def _table(results, run, rows, **metrics):
+    pd.DataFrame(rows, columns=["query_idx", "rank", "loinc"]).to_parquet(
+        results / f"candidates_{run}.parquet", index=False
+    )
+    if metrics:
+        (results / f"metrics_{run}.json").write_text(json.dumps(metrics))
+
+
+def test_ablation_by_split_scores_an_llm_run_on_the_part_it_covers(tmp_path):
+    data_dir, split_path, results = _llm_results(tmp_path)
+    # the stage before, every item: gold at rank 1, 2, never, (no gold), 2
+    _table(results, "rerank", [
+        (q, r, c) for q, codes in enumerate(["AB", "XG", "MN", "P", "RQ"])
+        for r, c in enumerate(codes, start=1)
+    ], stage="rerank", model="ce")
+    # an LLM run on the three dev items: right, declined, wrong
+    _table(results, "adjudicate_dev", [(0, 1, "A"), (2, 1, "ABSTAIN"), (4, 1, "R")],
+           stage="adjudicate", model="llm", part="dev", sample=None)
+    # the same on one of the three dev items: a sample, no row
+    _table(results, "adjudicate_sample1", [(0, 1, "A")],
+           stage="adjudicate", model="llm", part="dev", sample=1)
+
+    result = CliRunner().invoke(cli.main, [
+        "ablation-by-split", "--results-dir", str(results), "--data-dir", str(data_dir),
+        "--split", str(split_path),
+    ])
+    assert result.exit_code == 0, result.output
+    table = pd.read_csv(results / "ablation_by_split.tsv", sep="\t")
+    assert list(table.columns) == cli.ABLATION_BY_SPLIT_COLUMNS
+    assert list(zip(table["run"], table["part"], strict=True)) == [
+        ("rerank", "all"), ("rerank", "dev"), ("rerank", "test"), ("adjudicate_dev", "dev"),
+    ]
+    rerank = table[table["run"].eq("rerank")].set_index("part")
+    assert rerank["n_scorable"].tolist() == [4, 3, 1]
+    assert rerank["recall@1"].tolist() == pytest.approx([1 / 4, 1 / 3, 0.0])
+    assert rerank["abstention_rate"].tolist() == [0.0, 0.0, 0.0]
+    assert rerank["precision_answered"].tolist() == pytest.approx(rerank["recall@1"].tolist())
+    llm = table[table["run"].eq("adjudicate_dev")].iloc[0]
+    assert llm["stage"] == "adjudicate" and llm["n_scorable"] == 3 and llm["k"] == 1
+    assert llm["recall@1"] == pytest.approx(1 / 3)
+    assert llm["abstention_rate"] == pytest.approx(1 / 3)
+    assert llm["precision_answered"] == pytest.approx(1 / 2)
+    assert pd.isna(llm["recall@5"])  # one answer per item, so nothing beyond rank 1
+    assert "not scored" in result.output
+    assert "adjudicate_sample1: 1 of the 3 dev items" in result.output
+
+
+def test_ablation_by_split_errors_when_no_table_covers_a_part(tmp_path):
+    data_dir, split_path, results = _llm_results(tmp_path)
+    _table(results, "adjudicate_sample1", [(0, 1, "A")])
+    result = CliRunner().invoke(cli.main, [
+        "ablation-by-split", "--results-dir", str(results), "--data-dir", str(data_dir),
+        "--split", str(split_path),
+    ])
+    assert result.exit_code != 0 and "covers a whole part" in result.output
+    assert not (results / "ablation_by_split.tsv").exists()

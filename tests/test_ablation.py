@@ -49,3 +49,26 @@ def test_ablation_collects_metric_files_in_pipeline_order(tmp_path):
 def test_ablation_errors_when_no_metrics(tmp_path):
     result = CliRunner().invoke(cli.main, ["ablation", "--results-dir", str(tmp_path)])
     assert result.exit_code != 0 and "no metrics_*.json" in result.output
+
+
+def test_ablation_says_which_items_an_llm_run_was_scored_on(tmp_path):
+    _write(tmp_path, "rerank", {"stage": "rerank", "model": "ce", "k": 50, "n_scorable": 10,
+                                "recall_at_1": 0.3})
+    llm = {"stage": "adjudicate", "model": "llm", "k": 1, "recall_at_1": 0.5,
+           "abstention_rate": 0.2, "precision_answered": 0.625, "part": "dev"}
+    _write(tmp_path, "adjudicate_dev", llm | {"n_scorable": 7, "sample": None})
+    _write(tmp_path, "adjudicate_sample3", llm | {"n_scorable": 3, "sample": 3})
+    _write(tmp_path, "llm_cascade", {"stage": "llm_rank", "model": "llm", "k": 50,
+                                     "n_scorable": 7, "recall_at_1": 0.6, "part": "dev"})
+
+    result = CliRunner().invoke(cli.main, ["ablation", "--results-dir", str(tmp_path)])
+    assert result.exit_code == 0, result.output
+    table = pd.read_csv(tmp_path / "ablation.tsv", sep="\t").set_index("run")
+    # pipeline order: the LLM ranking sits between the reranker and the adjudicator
+    assert table.index.tolist() == ["rerank", "llm_cascade", "adjudicate_dev", "adjudicate_sample3"]
+    assert table["part"].tolist() == ["all", "dev", "dev", "dev"]
+    assert pd.isna(table.loc["adjudicate_dev", "sample"])
+    assert table.loc["adjudicate_sample3", "sample"] == 3
+    assert table.loc["adjudicate_dev", "abstention_rate"] == 0.2
+    assert table.loc["adjudicate_dev", "precision_answered"] == 0.625
+    assert pd.isna(table.loc["rerank", "abstention_rate"])  # only the LLM stages write it

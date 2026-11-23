@@ -50,10 +50,13 @@ lablink rerank                      # cross-encoder re-scores the 50 candidates 
                                     # results/metrics_rerank.json, results/confidence_rerank.tsv (top1 - top2 margin)
 lablink errors [--stage rerank]     # misses at top-5 with the gold code's rank -> results/errors_<stage>.tsv,
                                     # share of gold codes present in the catalog -> results/recall_ceiling.json
-lablink ablation                    # every results/metrics_*.json as one recall@k table -> results/ablation.tsv
+lablink ablation                    # every results/metrics_*.json as one table, each run on the items it was
+                                    # made on (part, sample and n_scorable say which) -> results/ablation.tsv
 lablink split                       # fixed dev/test split of the scorable items -> tools/evaluation/split.json (committed)
-lablink ablation-by-split           # recall@k on dev and test for every results/candidates_*.parquet
-                                    # -> results/ablation_by_split.tsv
+lablink ablation-by-split           # the stages side by side on the same items: recall@k on dev and test for
+                                    # every results/candidates_*.parquet that covers the whole part, so an LLM
+                                    # run made on dev gets a dev row; abstention rate and precision when
+                                    # answering next to recall@k -> results/ablation_by_split.tsv
 python tools/evaluation/leak_audit.py   # split disjoint, saved runs inside their part, no gold or itemid in
                                     # the dev prompts, test items with a dev twin -> results/leak_audit.json
 ```

@@ -40,6 +40,26 @@ def _recall_metrics(candidates: pd.DataFrame, gold: pd.Series) -> dict[str, floa
     return {f"recall_at_{k}": evaluate.precision_at_k(candidates, gold, k) for k in cutoffs}
 
 
+def _answer_metrics(candidates: pd.DataFrame, gold: pd.Series) -> dict[str, float]:
+    """Abstention rate and precision when answering, over the scorable items of *gold*.
+
+    An abstention is a rank-1 row whose code is adjudicate.ABSTAIN (an item
+    without a rank-1 row counts as one too). A stage that always answers has
+    abstention 0 and a precision equal to its recall@1.
+    """
+    from lablink.adjudicate import ABSTAIN
+
+    scorable = gold.dropna()
+    top1 = candidates[candidates["rank"].eq(1)].set_index("query_idx")["loinc"]
+    top1 = top1.reindex(scorable.index)
+    answered = top1.notna() & top1.ne(ABSTAIN)
+    right = top1.eq(scorable)
+    return {
+        "abstention_rate": float(1 - answered.mean()),
+        "precision_answered": float(right[answered].mean()) if answered.any() else float("nan"),
+    }
+
+
 @click.group()
 @click.version_option(package_name="lablink")
 def main() -> None:
@@ -910,17 +930,21 @@ def annotations_check(
 
 
 ABLATION_COLUMNS = [
-    "run", "stage", "model", "k", "n_scorable", "recall@1", "recall@5", "recall@20", "recall@50",
+    "run", "stage", "model", "k", "part", "sample", "n_scorable",
+    "recall@1", "recall@5", "recall@20", "recall@50", "abstention_rate", "precision_answered",
     "seconds",
 ]
-_STAGE_ORDER = {"retrieval": 0, "hybrid": 1, "rerank": 2, "adjudicate": 3}
+_STAGE_ORDER = {"retrieval": 0, "hybrid": 1, "rerank": 2, "llm_rank": 3, "adjudicate": 4}
 
 
 def _ablation_row(path: Path) -> dict:
     """One ablation row from a metrics_<run>.json file.
 
     The first retrieval run wrote precision_at_k; with one gold code per item
-    that is the same number as recall@k, so both spellings are read.
+    that is the same number as recall@k, so both spellings are read. part is
+    `all` for a run over every item; an LLM run names its part and, when it
+    asked only some of that part's items, the sample size. Abstention rate
+    and precision when answering are written by the LLM stages only.
     """
     m = json.loads(path.read_text())
     run = path.stem.removeprefix("metrics_")
@@ -929,7 +953,11 @@ def _ablation_row(path: Path) -> dict:
         "stage": m.get("stage", run.split("_")[0]),
         "model": m.get("model"),
         "k": m.get("k"),
+        "part": m.get("part") or "all",
+        "sample": m.get("sample"),
         "n_scorable": m.get("n_scorable"),
+        "abstention_rate": m.get("abstention_rate"),
+        "precision_answered": m.get("precision_answered"),
         "seconds": m.get("seconds"),
     }
     for k in RECALL_CUTOFFS:
@@ -946,13 +974,19 @@ def _ablation_row(path: Path) -> dict:
     help="TSV to write (default RESULTS_DIR/ablation.tsv)",
 )
 def ablation(results_dir: Path, out: Path | None) -> None:
-    """Collect every RESULTS_DIR/metrics_*.json into one recall@k table, in pipeline order."""
+    """Collect every RESULTS_DIR/metrics_*.json into one recall@k table, in pipeline order.
+
+    Every run as it was scored when it was made, so the rows are not all over
+    the same items: `part`, `sample` and `n_scorable` say which. For the
+    stages side by side on the same items use `lablink ablation-by-split`.
+    """
     files = sorted(results_dir.glob("metrics_*.json"))
     if not files:
         raise click.ClickException(f"no metrics_*.json in {results_dir}")
     rows = [_ablation_row(p) for p in files]
     rows.sort(key=lambda r: (_STAGE_ORDER.get(r["stage"], 99), "_v" not in r["run"], r["run"]))
     table = pd.DataFrame(rows, columns=ABLATION_COLUMNS)
+    table["sample"] = table["sample"].astype("Int64")  # a count, blank for a whole part
     out = out or results_dir / "ablation.tsv"
     out.parent.mkdir(parents=True, exist_ok=True)
     table.to_csv(out, sep="\t", index=False)
@@ -962,7 +996,7 @@ def ablation(results_dir: Path, out: Path | None) -> None:
 
 ABLATION_BY_SPLIT_COLUMNS = [
     "run", "stage", "model", "k", "part", "n_scorable",
-    "recall@1", "recall@5", "recall@20", "recall@50",
+    "recall@1", "recall@5", "recall@20", "recall@50", "abstention_rate", "precision_answered",
 ]
 
 
@@ -995,6 +1029,14 @@ def ablation_by_split(
     Recomputed from the candidate tables, so it covers runs that were
     scored before the split existed; `all` repeats the ablation row as a
     check. Stage and model come from metrics_<run>.json when it exists.
+
+    A run is scored on a part only when it has an answer for every scorable
+    item of that part, so every row of one part is over the same items. An
+    LLM run made on the dev items gets a dev row and no other; a run on a
+    sample of a part gets no row and is listed after the table. The LLM
+    stages can decline to answer: abstention_rate and precision_answered say
+    how often and how good the answers are (0 and recall@1 for a stage that
+    always answers).
     """
     from lablink import split as split_mod
 
@@ -1003,20 +1045,31 @@ def ablation_by_split(
         raise click.ClickException(f"no candidates_*.parquet in {results_dir}")
     items, _, gold, _ = _load_items_and_queries(data_dir)
     parts = {"all": gold} | split_mod.gold_by_part(gold, items, split_mod.read_split(split_path))
-    rows = []
+    rows, not_scored = [], []
     for run, path in runs:
         metrics_path = results_dir / f"metrics_{run}.json"
         info = _ablation_row(metrics_path) if metrics_path.exists() else {
             "run": run, "stage": run.split("_")[0], "model": None}
         candidates = pd.read_parquet(path)
+        answered_items = set(candidates.loc[candidates["rank"].eq(1), "query_idx"])
         for part, part_gold in parts.items():
+            scorable = part_gold.dropna()
+            covered = int(scorable.index.isin(answered_items).sum())
+            if covered < len(scorable):
+                # `all` is incomplete for every run made on one part; report dev and test only
+                if covered and part != "all":
+                    not_scored.append(f"{run}: {covered} of the {len(scorable)} {part} items")
+                continue
             recall = _recall_metrics(candidates, part_gold)
             rows.append({
                 "run": run, "stage": info["stage"], "model": info["model"],
                 "k": int(candidates["rank"].max()), "part": part,
-                "n_scorable": int(part_gold.notna().sum()),
+                "n_scorable": len(scorable),
                 **{f"recall@{k}": recall.get(f"recall_at_{k}") for k in RECALL_CUTOFFS},
+                **_answer_metrics(candidates, part_gold),
             })
+    if not rows:
+        raise click.ClickException("no candidate table covers a whole part")
     rows.sort(key=lambda r: (_STAGE_ORDER.get(r["stage"], 99), "_v" not in r["run"], r["run"],
                              list(parts).index(r["part"])))
     table = pd.DataFrame(rows, columns=ABLATION_BY_SPLIT_COLUMNS)
@@ -1024,6 +1077,10 @@ def ablation_by_split(
     out.parent.mkdir(parents=True, exist_ok=True)
     table.to_csv(out, sep="\t", index=False)
     click.echo(table.to_string(index=False, float_format=lambda v: f"{v:.3f}"))
+    if not_scored:
+        click.echo("not scored (the run covers only part of the items):")
+        for line in not_scored:
+            click.echo(f"  {line}")
     click.echo(f"wrote {out}")
 
 
