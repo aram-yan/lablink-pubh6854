@@ -1676,3 +1676,59 @@ clean, `pytest` 150 passed.
 stage, so the table has no LLM row there yet. Retrieval v2, the reranker
 and the hybrid were developed before the split existed, so their test rows
 are not a clean held-out estimate (README).
+
+## 2026-11-23: the report draft and a build that fills its numbers from results/ (Aram)
+
+**Model:** Claude Opus 5.5 via Claude Code.
+
+**Prompt / ask:** to the AI's question "Start the report draft now, with
+marked placeholders for the pending results?": "Yes, start it".
+
+**What the AI generated:**
+- `docs/report/report.md`, the report source in journal form (abstract,
+  introduction, methods, results, discussion, use of generative AI,
+  contributions, data and code availability, references). Text drafted by
+  the AI from the approved proposal, `README.md`, `CHECKPOINTS.md`, this log
+  and the files in `results/`; every section is for the team to rewrite.
+- `tools/report/build_report.py`: the source never contains a typed result.
+  `{{name}}` and `{{table:name}}` are filled from named files in `results/`
+  (each one defined in the script with its file); a value whose file or row
+  does not exist yet builds as a visible PENDING marker, so the LLM stage's
+  test rows and issue 3's threshold fill in by themselves once their files
+  exist. It counts the hand-written markers (PENDING, DECIDE, ISABEL, CHECK,
+  CITE, DRAFT) and warns about digits typed into the prose.
+- `tests/test_build_report.py`: four offline tests, one of them checks that
+  every placeholder in the real report is defined and that the report has
+  no typed result.
+
+**Left to the team** (DECIDE markers in the source): which LLM
+configuration is reported, decided before the test run; whether the local
+open-weights rows go in; how the dev–test twins are reported; how the
+reliability of the hand-made error categories is described; access to the
+private repository; the shared parts of the Contributions section. Isabel
+writes her contributions, the error analysis and her AI use (ISABEL
+markers).
+
+**What the AI got wrong, and how it was caught:**
+- The references were drafted from memory, not looked up. The reference
+  list carries a CHECK marker saying so; each one must be verified before
+  submission.
+- The first build stopped: the author note at the top of the source
+  contained two example placeholders, which the build tried to fill. HTML
+  comments are now skipped.
+- The digit check found six numbers typed into the prose (for example "the
+  top 20", "among those 20"); they are placeholders now, read from the
+  metrics files.
+- While setting up the build the AI ran a command that created a symbolic
+  link to `results/` inside `results/`; it was seen in the command's output
+  and removed at once. Nothing else in `results/` was touched.
+
+**How verified:** the built draft (`docs/report/build/report.md`,
+git-ignored) was read in full; its tables are the dev and test rows of
+`results/ablation_by_split.tsv`, the pairs of `results/local_sample_pairs.tsv`
+and `results/checkpoint_routing_dev.tsv`; five values stay pending (the LLM
+stage on test, issue 3). `ruff check src tests tools` clean, `pytest` 154
+passed.
+
+**Not done:** slides; the PDF of the report; the table of where each stage
+loses the gold code; the review session.

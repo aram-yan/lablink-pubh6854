@@ -10,7 +10,7 @@ and Dec 9 (8 min + 2 min Q&A), final report and code Dec 14.
 | Oct 31 | Reranker + evaluation harness working; first precision numbers | Aram / Isabel | Done Nov 1 (late): `lablink rerank` (cross-encoder over the 50 retrieved candidates) and `lablink ablation`; numbers in `results/ablation.tsv` |
 | Nov 11 | LLM stage + ablation done; working MVP for check-in | Aram / Isabel | Stages done Nov 20 (late): `lablink adjudicate` and `lablink llm-rank` choose among the reranked candidates only; `lablink hybrid` (BM25 fused with the embeddings) and the fixed dev/test split (`lablink split`, `lablink ablation-by-split`) landed the same day. The LLM stages have run on dev items only; since Nov 23 `lablink ablation-by-split` puts their dev rows next to the other stages (`results/ablation_by_split.tsv`). The test part has not been run. Nov 22: experimental local-model backend (`lablink adjudicate --backend local`) |
 | Nov 25 | Human-in-the-loop review loop, DuckDB layer, error analysis complete | shared / Isabel | `lablink errors` writes the miss table and recall ceiling for any stage. `lablink load-predictions` writes a stage's candidates and margins to DuckDB and `lablink review` records decisions (built Nov 20, on `main` Nov 22). Still to do: the threshold value (#3), the review itself, the error analysis write-up |
-| Dec 5 | Report draft and slides | shared | not started |
+| Dec 5 | Report draft and slides | shared | Report draft started Nov 23: `docs/report/report.md`, built with its numbers by `tools/report/build_report.py`; marked placeholders for the test run, issue 3, the review session and Isabel's sections. Slides not started |
 | Dec 7-9 | Presentation | shared | |
 | Dec 14 | Final report (with Contributions section) and code | shared | |
 
