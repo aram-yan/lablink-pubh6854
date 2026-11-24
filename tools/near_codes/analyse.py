@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import zipfile
 from functools import cache
 from pathlib import Path
@@ -48,6 +49,10 @@ CASCADE_TOP = 50   # what `lablink llm-rank` ranked
 SENSITIVITY_RULES = ("replacement", "method_only", "blood_system_only", "mass_molar_only",
                      "same_loinc_group", "same_narrow_group", "loinc_rollup", "any_one_axis",
                      "close")
+# Rough keyword match on an abstention's rationale: does it name a tie, or units?
+TIE_WORDS = re.compile(r"equally|ambigu|both|either|cannot (?:be )?(?:distinguish|determin|tell)"
+                       r"|multiple|several|which one|unclear|not specif|unspecified", re.I)
+UNIT_WORDS = re.compile(r"\bunits?\b", re.I)
 CROWDING_BUCKETS = [(0, 0, "0"), (1, 1, "1"), (2, 3, "2-3"), (4, 99, "4+")]
 
 # Specimen families of a LOINC SYSTEM value, for the fluid -> system rule.
@@ -437,6 +442,25 @@ def main() -> None:
             chi2_contingency(table)[1])
     pd.DataFrame(list(summ.items()), columns=["measure", "value"]).to_csv(
         out / "crowding_summary.tsv", sep="\t", index=False)
+
+    # abstentions: was the gold shown next to a close sibling, and does the rationale say so?
+    arows = []
+    for r, fname, kind in RUNS:
+        if kind != "llm":
+            continue
+        c = pd.read_parquet(args.runs_dir / fname)
+        c = c[c["query_idx"].isin(dev_idx) & c["rank"].eq(1) & c["loinc"].eq(ABSTAIN)]
+        c = c.merge(crowd[["query_idx", "gold_in_20", "n_near_gold_in_20"]], on="query_idx")
+        why = c["rationale"].fillna("")
+        sib = c["gold_in_20"] & c["n_near_gold_in_20"].gt(0)
+        arows.append({
+            "run": r, "n_abstain": len(c), "gold_in_20": int(c["gold_in_20"].sum()),
+            "gold_in_20_with_close_sibling": int(sib.sum()),
+            "of_those_rationale_names_a_tie": int((sib & why.str.contains(TIE_WORDS)).sum()),
+            "of_those_rationale_mentions_units": int((sib & why.str.contains(UNIT_WORDS)).sum()),
+            "all_abstentions_mentioning_units": int(why.str.contains(UNIT_WORDS).sum()),
+        })
+    pd.DataFrame(arows).to_csv(out / "abstentions.tsv", sep="\t", index=False)
 
     # ---- Q5 evidence
     # (a) grouping: recall when 20 clusters are shown instead of 20 codes
