@@ -11,6 +11,8 @@ for scaffolding and code drafting; Claude Opus 5.5 via Claude Code from
 (`src/lablink/adjudicate.py`) is a separate, in-product use and is evaluated
 in the ablation study, not here.
 
+# Aram
+
 ## 2026-11-01: project scaffold (Aram)
 
 **AI-generated:** the repository skeleton (`environment.yml`, `pyproject.toml`,
@@ -1676,3 +1678,25 @@ clean, `pytest` 150 passed.
 stage, so the table has no LLM row there yet. Retrieval v2, the reranker
 and the hybrid were developed before the split existed, so their test rows
 are not a clean held-out estimate (README).
+
+# Isabel
+
+## 2026-11-20 - ##2026-11-25: Verifying if two tests were the the same for error analysis
+
+**Model:** Gemini 4 Hydrogen via Google Search.
+
+**Prompt / ask:** Can you tell me if these two tests are clinically the same? 
+
+Ex. Hemoglobin F and  APT Test
+
+**Result** Gemini would provide either a yes or no result with explanations between tests.
+
+Ex. No, Hemoglobin F (HbF) and the APT test are not the same thing—one is a protein, and the other is a lab test that checks for it.
+• Hemoglobin F (HbF): This is a type of hemoglobin (the oxygen-carrying protein in red blood cells). It is the main form of hemoglobin in a fetus during pregnancy and normally drops to very low levels by around 6 months after birth.
+• APT test (alkali denaturation test): This is a quick test used on a newborn's bloody stool, vomit, or diaper to tell if the blood came from the baby or from swallowed maternal blood (such as during birth or breastfeeding).
+How they connect:
+The APT test relies on a chemical trait of Hemoglobin F. When sodium hydroxide (an alkali) is mixed with the sample, adult hemoglobin breaks down and turns yellow-brown, while Hemoglobin F resists breaking down and stays pink—pointing to blood from the baby.
+
+**Verification + Limits:** Generally unfamiliar with these tests, so in order to verify if google was correct I followed the citation links. 26 out of 26 tests were correctly catergoized as eihther the same or different tests. The verification took a substantial amount of time. 
+
+
