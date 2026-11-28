@@ -1,4 +1,6 @@
 # data and results are rebuilt, never committed (LOINC licence forbids redistribution)
+/Loinc_*/
+/Loinc_*.zip
 data/raw/*
 data/processed/*
 results/*
