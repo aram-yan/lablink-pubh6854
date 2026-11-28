@@ -7,6 +7,7 @@ automatic rules.
 | File | Made by | What |
 |---|---|---|
 | `error_labels_retrieval.tsv` | Isabel (issue #1) | every retrieval miss at k=5 with `error_category` and `note` |
+| `error_labels_calibration.tsv` | Isabel and Aram (issue #1) | the 50 calibration items, one row per item and reviewer, labelled separately to measure agreement |
 
 Category codes used in `error_category`: `cryptic`, `specimen`, `synonym`,
 `axis`, `not_in_catalog`, `gold_doubtful`, `unclear`. Definitions and examples
