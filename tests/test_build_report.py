@@ -60,6 +60,18 @@ def test_typed_numbers_flags_results_written_by_hand_only():
     assert build.typed_numbers(template) == [(1, "0.510")]
 
 
+def test_calibration_values_come_from_the_annotation_check(tmp_path):
+    results = _results(tmp_path)
+    template = "{{calibration_n_agree}} of {{calibration_n}}, kappa {{calibration_kappa}}."
+    text, pending = build.render(template, results)
+    assert "[PENDING: calibration_n, needs results/annotation_check.json]" in text
+    assert len(pending) == 3
+    (tmp_path / "results" / "annotation_check.json").write_text(json.dumps(
+        {"agreement": [{"n": 50, "n_agree": 20, "agreement": 0.4, "kappa": 0.25}]}
+    ))
+    assert build.render(template, results) == ("20 of 50, kappa 0.250.", [])
+
+
 def test_every_placeholder_in_the_report_is_defined():
     template = build.COMMENT.sub("", (ROOT / "docs" / "report" / "report.md").read_text())
     names = build.PLACEHOLDER.findall(template)

@@ -160,6 +160,16 @@ def _metrics(run: str, key: str, fmt=str) -> Callable[[Results], str]:
     return lambda r: fmt(r.json(f"metrics_{run}.json")[key])
 
 
+def _calibration(key: str, fmt=count) -> Callable[[Results], str]:
+    """A value of the one reviewer pair in the summary of `lablink annotations check`."""
+    def get(r: Results) -> str:
+        pairs = r.json("annotation_check.json").get("agreement") or []
+        if len(pairs) != 1:
+            raise Pending("needs one reviewer pair in results/annotation_check.json")
+        return fmt(pairs[0][key])
+    return get
+
+
 NUMBERS: dict[str, Callable[[Results], str]] = {
     # data and coverage
     "n_items": lambda r: count(r.json("coverage.json")["n_items"]),
@@ -223,6 +233,10 @@ NUMBERS: dict[str, Callable[[Results], str]] = {
     # human review: agreement routing
     "routing_best_precision": lambda r: prop(max(
         _num(row["precision_auto_accepted"]) for row in r.tsv("checkpoint_routing_dev.tsv"))),
+    # hand-made error categories: the two reviewers on the calibration items
+    "calibration_n": _calibration("n"),
+    "calibration_n_agree": _calibration("n_agree"),
+    "calibration_kappa": _calibration("kappa", prop),
     # pending until the LLM stage is run once on the test items
     "test_sonnet_r1": stage_on_test("claude-sonnet-5-5", "recall@1"),
     "test_sonnet_abstain": stage_on_test("claude-sonnet-5-5", "abstention_rate"),

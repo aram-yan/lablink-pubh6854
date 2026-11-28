@@ -118,7 +118,9 @@ No rule reached a precision above {{routing_best_precision}}, so every answer go
 
 ### Error analysis
 
-[ISABEL: error analysis of the misses (issue 1, `docs/error_analysis.md`) and which error types each stage fixed (issue 4).] [DECIDE: how the reliability of the hand-made error categories is described.]
+[ISABEL: error analysis of the misses (issue 1, `docs/error_analysis.md`) and which error types each stage fixed (issue 4).]
+
+The error categories were assigned by one reviewer. To see how far they depend on the reviewer, both authors labelled the same {{calibration_n}} misses separately and chose the same category for {{calibration_n_agree}} of them (Cohen's kappa {{calibration_kappa}}; `lablink annotations check`, `results/annotation_check.json`). The category counts are therefore one reviewer's reading: they describe the misses and are not a measurement that a second reviewer would reproduce.
 
 ## Discussion
 
@@ -128,8 +130,8 @@ No rule reached a precision above {{routing_best_precision}}, so every answer go
 - Constraining the LLM to retrieved candidates worked as designed: {{dev_sonnet_out_of_set}} out-of-set answers. The cost is that the LLM can never be better than the candidate list: the gold code was among the {{adjudicate_top_n}} shown for {{dev_rerank_hybrid_r20}} of dev items.
 - Declining is useful: on the items it answered the LLM was right {{dev_sonnet_precision}} of the time. That is still too low for unreviewed use, which is why review is part of the pipeline and not an option.
 - [DRAFT: what retrieval and reranking each contributed, from the ablation table.]
-- Limitations: retrieval v2, reranker and hybrid were developed before the split, so their test numbers are optimistic; dev–test twins; one curated gold code per item, which may itself be wrong; one hospital's dictionary; the LLM models and prices change over time; the cached LLM answers contain LOINC names and cannot be shared, so reproducing the LLM rows needs new API calls. [CHECK: anything else from the error analysis.]
-- [DRAFT: future work.]
+- Limitations: retrieval v2, reranker and hybrid were developed before the split, so their test numbers are optimistic; dev–test twins; one curated gold code per item, which may itself be wrong; one hospital's dictionary; the LLM models and prices change over time; the cached LLM answers contain LOINC names and cannot be shared, so reproducing the LLM rows needs new API calls; the error categories are one reviewer's reading, and two reviewers chose the same category for only {{calibration_n_agree}} of {{calibration_n}} calibration items. [CHECK: anything else from the error analysis.]
+- Future work: sharper definitions of the error categories, with a rule for misses that fit more than one, followed by a second independent labelling pass, so that the category counts can be checked between reviewers. [DRAFT: other future work.]
 
 ## Use of generative AI
 
