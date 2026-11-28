@@ -1681,7 +1681,7 @@ are not a clean held-out estimate (README).
 
 # Isabel
 
-## 2026-11-20 - ##2026-11-25: Verifying if two tests were the the same for error analysis
+## 2026-11-20 - 2026-11-25: Verifying if two tests were the the same for error analysis
 
 **Model:** Gemini 4 Hydrogen via Google Search.
 
