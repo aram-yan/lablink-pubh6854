@@ -71,3 +71,15 @@ def test_guards_need_extra_analyte_words_the_label_does_not_say():
     assert guards[["base", "not", "extra"]].values.tolist() == [
         ["hemoglobin", "hemoglobin a1c", "a1c"]]  # "Anti-HBs" says ab: no guard
     assert guards.at[0, "picked_by_retrieval"] == 1 and guards.at[0, "priority"] == "picked"
+
+
+def test_gene_tests_are_not_evidence_for_an_abbreviation():
+    loinc = _loinc()
+    loinc.loc[loinc["LOINC_NUM"].eq("4"), "RELATEDNAMES2"] = "Factor VII; F7; PEP"
+    core = dict(zip(loinc["LOINC_NUM"], loinc["COMPONENT"], strict=True))
+    index = ld.synonym_index(loinc, core)
+    out = ld.propose_abbreviations(["PEP"], ld.name_vocabulary(loinc), index, existing={},
+                                   min_codes=1).set_index("token")
+    # LOINC's only evidence is a gene test: Claude's reading (protein electrophoresis) is used
+    assert out.at["pep", "proposal"] == "protein electrophoresis"
+    assert out.at["pep", "source"] == "clinical knowledge (Claude)"

@@ -154,11 +154,15 @@ def propose_abbreviations(labels: Iterable[str], vocabulary: Counter,
     long_words = [w for w, n in vocabulary.items() if len(w) >= 5 and n >= 3]
     rows = []
     for t, examples in sorted(seen.items(), key=lambda kv: -len(kv[1])):
+        # LOINC lists protein and test names as synonyms of gene tests ("PEP" for a PTPN22
+        # variant); a lab label means the protein or the test, so gene evidence does not count
+        evidence = Counter({c: n for c, n in (index.get(t) or Counter()).items()
+                            if not re.search(r"\bgene\b", c.lower())})
         cue = t in RESULT_CUES or t in SPECIMEN_WORDS or t in METHOD_CUES
         if (t in vocabulary and t not in existing and not cue) or t.isdigit() or \
                 (len(t) < 2 and t not in RESULT_CUES):
             continue
-        core, share, n = best_core(index.get(t))
+        core, share, n = best_core(evidence)
         spelling = ""
         if len(t) >= 6 and not core:
             close = difflib.get_close_matches(t, long_words, n=1, cutoff=0.85)
@@ -192,7 +196,7 @@ def propose_abbreviations(labels: Iterable[str], vocabulary: Counter,
                      "clinical_reading": clinical if clinical and clinical != proposal else "",
                      "loinc_core": core, "loinc_share": round(share, 2), "loinc_codes": n,
                      "alternatives": "; ".join(f"{c} {k}" for c, k in
-                                               (index.get(t) or Counter()).most_common(4)[1:]),
+                                               evidence.most_common(4)[1:]),
                      "dev_labels": len(examples), "examples": "; ".join(sorted(set(examples))[:4])})
     return pd.DataFrame(rows)
 

@@ -21,7 +21,7 @@ lablink = "lablink.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-lablink = ["loinc_browser.html"]
+lablink = ["loinc_browser.html", "dictionary_review.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

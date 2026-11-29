@@ -697,6 +697,44 @@ def learned_rerank_cmd(
     click.echo(json.dumps(metrics, indent=2))
 
 
+@main.command("dictionary-review")
+@click.option("--dir", "folder", type=click.Path(path_type=Path),
+              default=Path("results/dictionary"), show_default=True,
+              help="folder with abbreviations.tsv, synonyms.tsv, not_synonyms.tsv")
+@click.option("--port", type=int, default=8767, show_default=True,
+              help="port on 127.0.0.1 (the proposals quote LOINC text: localhost only)")
+@click.option("--open/--no-open", "open_browser", default=True,
+              help="open the page in the default browser")
+def dictionary_review_cmd(folder: Path, port: int, open_browser: bool) -> None:
+    """A local page to accept, reject or edit the label-dictionary proposals.
+
+    Decisions are saved at once to DIR/decisions.json; DIR/approved.tsv is
+    rewritten with every accepted or edited entry. Ctrl-C stops it.
+    """
+    from lablink import dictionary_review as dr
+
+    try:
+        review = dr.DictionaryReview(folder)
+    except FileNotFoundError as exc:
+        raise click.ClickException(str(exc)) from exc
+    try:
+        server = dr.make_server(review, port)
+    except OSError as exc:
+        raise click.ClickException(f"cannot listen on {dr.HOST}:{port}: {exc}") from exc
+    url = f"http://{dr.HOST}:{server.server_address[1]}/"
+    click.echo(f"dictionary review: {url}  (decisions -> {review.decisions_path}; Ctrl-C to stop)")
+    if open_browser:
+        import webbrowser
+
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        click.echo("stopped")
+    finally:
+        server.server_close()
+
+
 @main.command("adjudicate")
 @click.option(
     "--candidates", "candidates_path", type=click.Path(path_type=Path), default=None,
