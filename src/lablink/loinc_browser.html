@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LOINC families</title>
+<style>
+:root {
+  --bg: #f6f6f3; --panel: #ffffff; --text: #1c1c1a; --muted: #6a6a64; --line: #e2e1db;
+  --soft: #f0efea; --accent: #2b59a8; --accent-weak: #e7edf9; --on-accent: #ffffff;
+  --cur-bg: #fff4cf; --cur-line: #c99400; --good: #1d7347; --warn: #9a5b00; --bad: #ad2a20;
+  --outside: #8a4fb0; --shadow: 0 1px 2px rgba(0,0,0,.05);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141412; --panel: #1d1d1a; --text: #ebeae4; --muted: #9c9b94; --line: #34342f;
+    --soft: #262622; --accent: #82a8ee; --accent-weak: #22304a; --on-accent: #10182a;
+    --cur-bg: #3a3110; --cur-line: #d4a523; --good: #62c393; --warn: #e2a65a; --bad: #f08b80;
+    --outside: #c59be6; --shadow: none;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+header { padding: 16px 24px 8px; }
+h1 { font-size: 20px; margin: 0 0 2px; font-weight: 650; letter-spacing: -.01em; }
+h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; font-weight: 650; }
+h3 { font-size: 13px; margin: 14px 0 6px; font-weight: 650; }
+h3 .count { color: var(--muted); font-weight: 500; }
+.sub { margin: 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.layout { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 16px; padding: 8px 24px 32px; }
+@media (max-width: 900px) { .layout { grid-template-columns: 1fr; padding: 8px 16px 24px; } header { padding: 16px; } }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; box-shadow: var(--shadow); min-width: 0; }
+aside.panel { align-self: start; position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; }
+@media (max-width: 900px) { aside.panel { position: static; max-height: none; } }
+.content { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+input[type=search] { width: 100%; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px; }
+.toggles { display: flex; flex-direction: column; gap: 6px; margin: 10px 0 4px; font-size: 13px; }
+.toggles label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.toggles .help { margin-left: 24px; }
+.help { color: var(--muted); font-size: 12px; }
+.results { list-style: none; margin: 8px 0 0; padding: 0; }
+.results li { border-top: 1px solid var(--line); }
+.results a { display: block; padding: 7px 4px; color: var(--text); }
+.results a:hover { background: var(--soft); text-decoration: none; }
+.results a.cur { background: var(--accent-weak); }
+.results .code { font-weight: 650; }
+.results .name { color: var(--muted); font-size: 12.5px; display: block; }
+.examples { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.pill { display: inline-block; font-size: 11.5px; padding: 1px 7px; border-radius: 10px; background: var(--soft); color: var(--muted); white-space: nowrap; }
+.pill.ACTIVE { color: var(--good); } .pill.TRIAL { color: var(--warn); } .pill.DISCOURAGED, .pill.DEPRECATED { color: var(--bad); }
+.pill.hl { background: var(--accent-weak); color: var(--accent); }
+.badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.code-title { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.code-title .big { font-size: 24px; font-weight: 700; letter-spacing: -.01em; }
+.code-title .name { font-size: 16px; font-weight: 550; flex-basis: 100%; }
+.parts { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+@media (max-width: 1100px) { .parts { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .parts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.part { background: var(--soft); border-radius: 8px; padding: 8px 10px; min-width: 0; }
+.part .k { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.part .v { font-weight: 650; overflow-wrap: anywhere; }
+.part .s { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.concept-head { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; }
+.tree { list-style: none; margin: 8px 0 0; padding-left: 0; }
+.tree ul { list-style: none; margin: 0; padding-left: 20px; border-left: 1px dashed var(--line); margin-left: 7px; }
+.tree li { padding: 3px 0; }
+.node { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 6px; padding: 2px 6px; border-radius: 6px; }
+.node.cur { background: var(--cur-bg); box-shadow: inset 0 0 0 1px var(--cur-line); }
+.node.outside a { color: var(--outside); }
+.node .what { color: var(--muted); font-size: 12.5px; }
+.node .again { color: var(--muted); font-size: 12px; font-style: italic; }
+.rows { width: 100%; border-collapse: collapse; }
+.rows td { padding: 5px 6px; border-top: 1px solid var(--line); vertical-align: top; }
+.rows td.c { white-space: nowrap; width: 1%; }
+.rows td.n { color: var(--muted); }
+.chip { display: inline-block; font-size: 11.5px; border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; margin: 0 4px 2px 0; white-space: nowrap; }
+.chip b { font-weight: 650; }
+.empty { color: var(--muted); }
+details.rel { border-top: 1px solid var(--line); padding: 8px 0 0; margin-top: 8px; }
+details.rel summary { cursor: pointer; font-weight: 650; }
+.ladder { margin: 0; padding-left: 18px; }
+.ladder li { margin: 4px 0; }
+.err { color: var(--bad); }
+.path { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.path .sep { color: var(--muted); }
+kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>LOINC families</h1>
+  <p class="sub" id="meta">Loading the LOINC release…</p>
+</header>
+<main class="layout">
+  <aside class="panel">
+    <input type="search" id="q" placeholder="Code or words, e.g. glucose serum" aria-label="Search LOINC" autocomplete="off">
+    <div class="toggles">
+      <label><input type="checkbox" id="lab" checked> Laboratory codes only</label>
+      <label><input type="checkbox" id="deprecated"> Include deprecated codes</label>
+      <label><input type="checkbox" id="curated" checked> Curated specimen rules</label>
+      <div class="help">Blood covers arterial, venous, capillary blood; plasma covers platelet-poor and platelet-rich plasma; body fluid covers named body fluids. Off: LOINC notation only.</div>
+    </div>
+    <div id="results-head" class="help"></div>
+    <ul class="results" id="results"></ul>
+    <div id="examples-box">
+      <h2 style="margin-top:14px">Start from</h2>
+      <div class="examples" id="examples"></div>
+    </div>
+  </aside>
+  <section class="content" id="view">
+    <div class="panel">
+      <h2>How two codes can relate</h2>
+      <ol class="ladder">
+        <li><b>Replaced by</b>: LOINC's MapTo links a deprecated code to its replacement.</li>
+        <li><b>Umbrella</b>: same component; one code is more general on some parts (specimen "in Specimen" or an "or" list, method-less, OrdQn, mass-or-moles, a collating {Measurement} term) and equal on the rest.</li>
+        <li><b>Same test, other specimen or method</b>: only specimen and/or method differ, and neither covers the other.</li>
+        <li><b>Mass ⇄ moles</b>: the same quantity in other units.</li>
+        <li><b>Different kind of result</b>: presence vs concentration, ordinal vs quantitative.</li>
+        <li><b>Different timing</b>: spot vs 24-hour collection.</li>
+        <li><b>Analyte variant</b>: same analyte core, with a challenge, divisor, suffix or adjustment.</li>
+      </ol>
+      <p class="help">1–4 are near-equivalents; 5–7 are related but not interchangeable. Search on the left or start from an example.</p>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const store = { get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v === "1"; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v ? "1" : "0"); } catch { /* private window */ } } };
+const CLASSTYPE = { "1": "Laboratory", "2": "Clinical", "3": "Claims attachment", "4": "Survey" };
+const RELATIONS = [
+  ["specimen_or_method", "Same test, other specimen or method", "near"],
+  ["convertible", "Mass ⇄ moles (same quantity, other units)", "near"],
+  ["result_type", "Different kind of result", "related"],
+  ["timing", "Different timing", "related"],
+  ["analyte_variant", "Analyte variants (same analyte core)", "related"],
+];
+const RULE_HELP = {
+  "only code": "the concept has this one code",
+  "covers the concept": "one code of the concept covers all the others",
+  "broader code covers it": "a broader code (collating term, mass-or-moles…) covers every code of the concept",
+  "most used top code": "no code covers them all; the most used top code (LOINC common test rank)",
+  "top code covering most": "no code covers them all and none is ranked; the top code covering the most",
+};
+let current = null, searchSeq = 0, codeSeq = 0;
+let showOutside = store.get("loinc-outside", true);
+
+async function api(path) {
+  const res = await fetch(path);
+  const data = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+const link = (code, cls = "") => `<a href="#${encodeURIComponent(code)}" class="mono ${cls}">${esc(code)}</a>`;
+const val = (v) => (v === "" || v === null || v === undefined) ? "—" : esc(v);
+const chips = (diff) => (diff || []).filter((d) => d.axis !== "component").map((d) =>
+  `<span class="chip" title="${esc(d.axis)}: ${esc(d.from || "none")} → ${esc(d.to || "none")}">${esc(d.axis)} <b>${esc(d.to || "none")}</b></span>`).join("");
+
+function rowsTable(items, opts = {}) {
+  if (!items.length) return `<p class="empty">None.</p>`;
+  return `<table class="rows"><tbody>${items.map((b) => `<tr>
+    <td class="c">${link(b.code)} ${b.status !== "ACTIVE" ? `<span class="pill ${esc(b.status)}">${esc(b.status.toLowerCase())}</span>` : ""}</td>
+    <td>${opts.kind && b.kind ? `<span class="chip">${esc(b.kind)}</span>` : ""}${chips(b.diff)}<div class="n">${esc(b.name)}</div></td>
+    <td class="c help">${b.rank ? `rank ${b.rank}` : ""}</td></tr>`).join("")}</tbody></table>`;
+}
+
+function partsGrid(t) {
+  const sub = (label, v, same) => v && v !== same ? `<div class="s">${esc(label)}: ${esc(v)}</div>` : "";
+  const cells = [
+    ["Component", t.COMPONENT, sub("analyte core", t["analyte-core"], t.COMPONENT) + sub("suffix", t["analyte-suffix"]) + sub("divisor", t["analyte-divisor"])
+      + sub("challenge", t.challenge) + sub("adjustment", t.adjustment) + sub("count", t.count)],
+    ["Property", t.PROPERTY, t.PROPERTY === "{Measurement}" ? `<div class="s">collating term: any property</div>` : ""],
+    ["Time", t.TIME_ASPCT, sub("modifier", t["time-modifier"])],
+    ["System", t.SYSTEM, sub("specimen", t["system-core"], t.SYSTEM) + sub("whose", t["super-system"])],
+    ["Scale", t.SCALE_TYP, ""],
+    ["Method", t.METHOD_TYP || "method-less", ""],
+  ];
+  return `<div class="parts">${cells.map(([k, v, s]) => `<div class="part"><div class="k">${k}</div><div class="v mono">${val(v)}</div>${s}</div>`).join("")}</div>`;
+}
+
+function conceptTree(c, code, info, withOutside) {
+  const seen = new Set();
+  const members = new Set(c.members);
+  const keep = (n) => withOutside || members.has(n);
+  const children = (n) => (c.children[n] || []).filter(keep);
+  const tops = withOutside ? c.tops : c.members.filter((n) => !(c.parents[n] || []).some((p) => members.has(p)))
+    .sort((a, b) => ((info[a] || {}).rank ?? 1e9) - ((info[b] || {}).rank ?? 1e9));
+  let budget = 500;
+  const node = (n) => {
+    if (budget-- <= 0) return "";
+    const b = info[n] || { code: n };
+    const out = !members.has(n);
+    const what = [b.system, b.method || "method-less"].map(esc).join(" · ");
+    const wider = (b.diff || []).filter((x) => !["system", "method", "component"].includes(x.axis))
+      .map((x) => `${x.axis} ${x.to || "none"}`).join(", ");
+    const extra = out ? ` <span class="pill">broader: ${esc(wider || "outside the concept")}</span>` : "";
+    const covers = c.covers_count[n] ? `<span class="help">covers ${c.covers_count[n]}</span>` : "";
+    if (seen.has(n)) return `<li><span class="node${n === code ? " cur" : ""}${out ? " outside" : ""}">${link(n)} <span class="again">also under another umbrella, shown above</span></span></li>`;
+    seen.add(n);
+    const kids = children(n);
+    return `<li><span class="node${n === code ? " cur" : ""}${out ? " outside" : ""}" title="${esc(b.name || "")}">${link(n)}
+      <span class="what">${what}</span>${extra}${covers}</span>${kids.length ? `<ul>${kids.map(node).join("")}</ul>` : ""}</li>`;
+  };
+  return `<ul class="tree">${tops.map(node).join("")}</ul>${budget <= 0 ? `<p class="help">Tree cut at 500 entries.</p>` : ""}`;
+}
+
+async function showCode(code) {
+  const seq = ++codeSeq;
+  const view = $("view");
+  view.innerHTML = `<div class="panel empty">Loading ${esc(code)}…</div>`;
+  let d;
+  try { d = await api(`/api/code?code=${encodeURIComponent(code)}&curated=${$("curated").checked ? 1 : 0}`); }
+  catch (err) { if (seq === codeSeq) view.innerHTML = `<div class="panel err">${esc(err.message)}</div>`; return; }
+  if (seq !== codeSeq) return;
+  current = d.code;
+  markCurrent();
+  const t = d.term, r = d.relations;
+  const badges = [
+    d.collating ? `<span class="pill hl">collating term</span>` : "",
+    d.rank ? `<span class="pill">LOINC common test rank ${d.rank}</span>` : "",
+    d.above_direct.length ? `<span class="pill">${d.above_direct.length + d.above_further.length} umbrella${d.above_direct.length + d.above_further.length > 1 ? "s" : ""} above</span>` : (d.concept ? `<span class="pill">no umbrella above</span>` : ""),
+    d.below_direct.length ? `<span class="pill">covers ${d.below_direct.length + d.below_further_count} code${d.below_direct.length + d.below_further_count > 1 ? "s" : ""}</span>` : "",
+    d.concept && d.concept.representative === d.code ? `<span class="pill hl">represents its test concept</span>` : "",
+  ].join("");
+  let conceptHtml = `<p class="empty">A deprecated code has no family here; follow its replacement.</p>`;
+  if (d.concept) {
+    const c = d.concept;
+    conceptHtml = `<div class="concept-head"><span class="mono">${esc(c.key)}</span>
+      <span class="help">${c.size} code${c.size > 1 ? "s" : ""} differing only in specimen or method</span></div>
+      <p>Representative: ${link(c.representative)} <span class="help">— ${esc(c.representative_rule)}: ${esc(RULE_HELP[c.representative_rule] || "")}</span></p>
+      ${c.outside.length ? `<label class="help" style="display:flex;gap:6px;align-items:center;margin:6px 0">
+        <input type="checkbox" id="outside" ${showOutside ? "checked" : ""}> Show the ${c.outside.length} broader code${c.outside.length > 1 ? "s" : ""} from outside the concept
+        (collating terms, mass-or-moles…), in purple</label>` : ""}
+      <div id="tree">${conceptTree(c, d.code, c.nodes, showOutside)}</div>`;
+  }
+  const near = `
+    <h3>Replaced by / replaces (MapTo) <span class="count">${r.replaced_by.length}</span></h3>${rowsTable(r.replaced_by)}
+    <h3>Closest umbrellas above <span class="count">${d.above_direct.length}</span></h3>${rowsTable(d.above_direct)}
+    ${d.above_further.length ? `<h3>Further up <span class="count">${d.above_further.length}</span></h3>${rowsTable(d.above_further)}` : ""}
+    <h3>Codes it covers, closest <span class="count">${d.below_direct.length}${d.below_further_count ? ` (+${d.below_further_count} further down)` : ""}</span></h3>${rowsTable(d.below_direct)}
+    ${RELATIONS.filter(([, , k]) => k === "near").map(([key, label]) => `<h3>${esc(label)} <span class="count">${r[key].length}</span></h3>${rowsTable(r[key])}`).join("")}`;
+  const related = RELATIONS.filter(([, , k]) => k === "related").map(([key, label]) => {
+    const total = key === "analyte_variant" ? d.analyte_variant_total : r[key].length;
+    const shown = key === "analyte_variant" && total > r[key].length ? ` (${r[key].length} most used shown)` : "";
+    return `<details class="rel"${total && total <= 12 ? " open" : ""}><summary>${esc(label)} <span class="help">${total}${shown}</span></summary>${rowsTable(r[key], { kind: key === "analyte_variant" })}</details>`;
+  }).join("");
+  const path = d.component_path.length ? `<div class="path">${d.component_path.map((p, i) => `${i ? `<span class="sep">›</span>` : ""}<span class="chip">${esc(p)}</span>`).join("")}</div>`
+    : `<p class="empty">Not placed in LOINC's component tree.</p>`;
+  view.innerHTML = `
+    <div class="panel">
+      <div class="code-title"><span class="big mono">${esc(d.code)}</span>
+        <span class="pill ${esc(t.STATUS)}">${esc(t.STATUS.toLowerCase())}</span>
+        <span class="pill">${esc(CLASSTYPE[t.CLASSTYPE] || "class type " + t.CLASSTYPE)} · ${esc(t.CLASS)}</span>
+        <span class="name">${esc(t.LONG_COMMON_NAME)}</span></div>
+      <div class="badges">${badges}</div>
+      ${partsGrid(t)}
+    </div>
+    <div class="panel"><h2>Test concept: same component, property, time and scale</h2>${conceptHtml}</div>
+    <div class="panel"><h2>Near-equivalents</h2>${near}</div>
+    <div class="panel"><h2>Related, not interchangeable</h2>${related}</div>
+    <div class="panel"><h2>LOINC component tree</h2>${path}
+      <p class="help">Components above this one in LOINC's ComponentHierarchyBySystem: a taxonomy (a drug under "Drugs"), not near-equivalents.</p></div>`;
+  const box = $("outside");
+  if (box) box.addEventListener("change", () => {
+    showOutside = box.checked;
+    store.set("loinc-outside", showOutside);
+    $("tree").innerHTML = conceptTree(d.concept, d.code, d.concept.nodes, showOutside);
+  });
+  window.scrollTo({ top: 0 });
+}
+
+function markCurrent() {
+  for (const a of $("results").querySelectorAll("a")) a.classList.toggle("cur", a.dataset.code === current);
+}
+
+let timer = null;
+async function search() {
+  const q = $("q").value.trim();
+  const seq = ++searchSeq;
+  $("examples-box").style.display = q ? "none" : "";
+  if (!q) { $("results").innerHTML = ""; $("results-head").textContent = ""; return; }
+  try {
+    const r = await api(`/api/search?q=${encodeURIComponent(q)}&lab=${$("lab").checked ? 1 : 0}&deprecated=${$("deprecated").checked ? 1 : 0}`);
+    if (seq !== searchSeq) return;
+    $("results-head").textContent = r.total ? `${r.total.toLocaleString()} code${r.total > 1 ? "s" : ""}${r.total > r.results.length ? `, ${r.results.length} most used shown` : ""}` : "No code matches.";
+    $("results").innerHTML = r.results.map((b) => `<li><a href="#${encodeURIComponent(b.code)}" data-code="${esc(b.code)}">
+      <span class="code mono">${esc(b.code)}</span> ${b.status !== "ACTIVE" ? `<span class="pill ${esc(b.status)}">${esc(b.status.toLowerCase())}</span>` : ""}
+      ${b.rank ? `<span class="pill">rank ${b.rank}</span>` : ""}<span class="name">${esc(b.name)}</span></a></li>`).join("");
+    markCurrent();
+  } catch (err) { if (seq === searchSeq) $("results-head").innerHTML = `<span class="err">${esc(err.message)}</span>`; }
+}
+
+function route() {
+  const code = decodeURIComponent(location.hash.slice(1)).trim();
+  if (code) showCode(code);
+}
+
+async function init() {
+  for (const id of ["lab", "deprecated", "curated"]) $(id).checked = store.get(`loinc-${id}`, $(id).checked);
+  try {
+    const m = await api("/api/meta");
+    $("meta").textContent = `${m.release} · ${m.codes.toLocaleString()} codes, ${m.live.toLocaleString()} live, ${m.live_lab.toLocaleString()} live laboratory codes · served on this computer only`;
+    $("examples").innerHTML = m.examples.map((e) => `<a href="#${encodeURIComponent(e.code)}"><span class="mono">${esc(e.code)}</span> <span class="help">${esc(e.note)}</span></a>`).join("");
+  } catch (err) { $("meta").innerHTML = `<span class="err">${esc(err.message)}</span>`; }
+  route();
+}
+
+$("q").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(search, 160); });
+for (const id of ["lab", "deprecated"]) $(id).addEventListener("change", () => { store.set(`loinc-${id}`, $(id).checked); search(); });
+$("curated").addEventListener("change", () => { store.set("loinc-curated", $("curated").checked); if (current) showCode(current); });
+window.addEventListener("hashchange", route);
+document.addEventListener("keydown", (e) => { if (e.key === "/" && document.activeElement !== $("q")) { e.preventDefault(); $("q").focus(); } });
+init();
+</script>
+</body>
+</html>

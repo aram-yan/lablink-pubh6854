@@ -410,6 +410,95 @@ def _restrict_items(
     return candidates, gold, sampled_itemids
 
 
+def _loinc_release(release: Path | None, data_dir: Path) -> Path:
+    """The LOINC release to read: the one given, else ./Loinc_*, else raw/Loinc_*.zip."""
+    if release is not None:
+        if not release.exists():
+            raise click.ClickException(f"no LOINC release at {release}")
+        return release
+    found = sorted(p for p in Path(".").glob("Loinc_*") if p.is_dir())
+    found += sorted((data_dir / "raw").glob("Loinc_*.zip"))
+    if not found:
+        raise click.ClickException("no LOINC release found; pass --release")
+    return found[0]
+
+
+@main.command("loinc-index")
+@click.option("--release", type=click.Path(path_type=Path), default=None,
+              help="extracted LOINC release folder or its zip (default: ./Loinc_* or "
+              "DATA_DIR/raw/Loinc_*.zip)")
+@click.option(
+    "--data-dir", type=click.Path(path_type=Path), default=Path("data"), show_default=True
+)
+@click.option(
+    "--out-dir", type=click.Path(path_type=Path), default=Path("results/loinc_families"),
+    show_default=True,
+)
+@click.option("--curated/--no-curated", default=True,
+              help="use the curated specimen rules (blood, plasma, body fluid)")
+def loinc_index_cmd(release: Path | None, data_dir: Path, out_dir: Path, curated: bool) -> None:
+    """One row per LOINC code: family keys, umbrellas, near-equivalents, representative.
+
+    Reads only the LOINC release. Writes OUT_DIR/loinc_index.parquet and
+    .tsv. They hold LOINC content: keep OUT_DIR git-ignored.
+    """
+    from lablink.loinc_index import LoincIndex
+
+    release = _loinc_release(release, data_dir)
+    start = time.perf_counter()
+    click.echo(f"reading {release} ...")
+    index = LoincIndex.from_release(release)
+    table = index.table(curated=curated)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    stem = "loinc_index" if curated else "loinc_index_notation_only"
+    table.to_parquet(out_dir / f"{stem}.parquet", index=False)
+    table.to_csv(out_dir / f"{stem}.tsv", sep="\t", index=False)
+    live = table[table["concept_key"].ne("")]
+    click.echo(f"{len(table):,} codes ({len(live):,} live) -> {out_dir / stem}.parquet/.tsv "
+               f"in {time.perf_counter() - start:.0f}s")
+    click.echo(f"live codes with an umbrella: {int(live['n_umbrellas'].gt(0).sum()):,}; "
+               f"representatives: {int(live['is_representative'].sum()):,} test concepts")
+
+
+@main.command("loinc-browser")
+@click.option("--release", type=click.Path(path_type=Path), default=None,
+              help="extracted LOINC release folder or its zip (default: ./Loinc_* or "
+              "DATA_DIR/raw/Loinc_*.zip)")
+@click.option(
+    "--data-dir", type=click.Path(path_type=Path), default=Path("data"), show_default=True
+)
+@click.option("--port", type=int, default=8766, show_default=True,
+              help="port on 127.0.0.1 (the page shows LOINC content: localhost only)")
+@click.option("--open/--no-open", "open_browser", default=True,
+              help="open the page in the default browser")
+def loinc_browser_cmd(release: Path | None, data_dir: Path, port: int,
+                      open_browser: bool) -> None:
+    """A local page to browse LOINC families: search a code, see its umbrellas,
+    near-equivalents and test concept. Reads only the LOINC release. Ctrl-C stops it."""
+    from lablink import loinc_browser
+    from lablink.loinc_index import LoincIndex
+
+    release = _loinc_release(release, data_dir)
+    click.echo(f"reading {release} ...")
+    index = LoincIndex.from_release(release)
+    try:
+        server = loinc_browser.make_server(index, str(release), port)
+    except OSError as exc:
+        raise click.ClickException(f"cannot listen on {loinc_browser.HOST}:{port}: {exc}") from exc
+    url = f"http://{loinc_browser.HOST}:{server.server_address[1]}/"
+    click.echo(f"LOINC families page: {url}  (Ctrl-C to stop)")
+    if open_browser:
+        import webbrowser
+
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        click.echo("stopped")
+    finally:
+        server.server_close()
+
+
 @main.command("adjudicate")
 @click.option(
     "--candidates", "candidates_path", type=click.Path(path_type=Path), default=None,

@@ -20,6 +20,9 @@ lablink = "lablink.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+lablink = ["loinc_browser.html"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]  # test this checkout, not the editable install (matters in a git worktree)
