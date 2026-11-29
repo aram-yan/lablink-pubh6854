@@ -376,7 +376,9 @@ def adjudicate(
     the top_n per query are shown to the model. items: label, fluid, category
     per query_idx (row position). catalog: loinc + LONG_COMMON_NAME. queries:
     optional normalised query text per query_idx, shown alongside the raw
-    label. client: anything with `.messages.create(...)` returning a Message;
+    label. A `display` column in candidates, when present, replaces the long
+    common name as each candidate's text (family_retrieval.group_for_display).
+    client: anything with `.messages.create(...)` returning a Message;
     defaults to the real client built from ANTHROPIC_API_KEY. `usage`, when
     given, accumulates the token counts of every call.
     """
@@ -397,10 +399,12 @@ def adjudicate(
     for q, group in shown.groupby("query_idx", sort=True):
         row = items.iloc[int(q)]
         codes = group["loinc"].tolist()
+        # a table prepared by `lablink family-prep` may carry its own candidate text
+        texts = group["display"].tolist() if "display" in group else names.loc[codes].tolist()
         prompt = build_prompt(
             row["label"], row.get("fluid"), row.get("category"),
             queries[int(q)] if queries is not None else None,
-            list(zip(codes, names.loc[codes].tolist(), strict=True)),
+            list(zip(codes, texts, strict=True)),
         )
         jobs.append((int(q), prompt, {c: r for c, r in zip(codes, group["rank"], strict=True)}))
 

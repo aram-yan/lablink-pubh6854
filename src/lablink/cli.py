@@ -499,6 +499,99 @@ def loinc_browser_cmd(release: Path | None, data_dir: Path, port: int,
         server.server_close()
 
 
+@main.command("family-prep")
+@click.option(
+    "--candidates", "candidates_path", type=click.Path(path_type=Path), default=None,
+    help="candidate table to prepare (default: the one `lablink adjudicate` reads)",
+)
+@click.option(
+    "--data-dir", type=click.Path(path_type=Path), default=Path("data"), show_default=True
+)
+@click.option(
+    "--catalog", "catalog_path", type=click.Path(path_type=Path),
+    default=Path("data/processed/loinc_catalog.parquet"), show_default=True,
+)
+@click.option("--release", type=click.Path(path_type=Path), default=None,
+              help="LOINC release folder or zip (default: ./Loinc_* or DATA_DIR/raw/Loinc_*.zip)")
+@click.option(
+    "--split", "split_path", type=click.Path(exists=True, path_type=Path),
+    default=Path("tools/evaluation/split.json"), show_default=True,
+)
+@click.option("--part", type=click.Choice(["dev", "test"]), default="dev", show_default=True,
+              help="dev: preferences cross-fitted on dev, scored on dev. test: preferences "
+              "learned on all of dev, nothing scored")
+@click.option("--order/--no-order", default=True, show_default=True,
+              help="put each concept's likeliest member in the concept's best slot")
+@click.option("--group/--no-group", default=False, show_default=True,
+              help="keep each concept's codes together and add display text for the LLM")
+@click.option("--top-n", type=int, default=20, show_default=True,
+              help="codes kept per item when grouping (what the LLM is shown)")
+@click.option("--folds", type=int, default=5, show_default=True)
+@click.option(
+    "--out-dir", type=click.Path(path_type=Path), default=Path("results"), show_default=True
+)
+@click.option("--run", "run_name", default=None,
+              help="names OUT_DIR/candidates_<run>.parquet and metrics_<run>.json")
+def family_prep_cmd(
+    candidates_path: Path | None, data_dir: Path, catalog_path: Path, release: Path | None,
+    split_path: Path, part: str, order: bool, group: bool, top_n: int, folds: int,
+    out_dir: Path, run_name: str | None,
+) -> None:
+    """Prepare a candidate table with LOINC families: reorder within a test concept
+    and/or group concepts for the LLM. Experimental; tune on dev only."""
+    from lablink import family_retrieval as fr
+    from lablink import split as split_mod
+
+    release = _loinc_release(release, data_dir)
+    candidates_path = _llm_input(candidates_path, out_dir)
+    items, _, gold, _ = _load_items_and_queries(data_dir)
+    parts_by = split_mod.gold_by_part(gold, items, split_mod.read_split(split_path))
+    dev_gold, part_gold = parts_by["dev"], parts_by[part]
+    candidates = pd.read_parquet(candidates_path)
+    candidates = candidates[candidates["query_idx"].isin(part_gold.index)]
+    parts = fr.read_parts(release)
+    system_of = parts.set_index("loinc")["SYSTEM"].to_dict()
+    concept_of = parts.set_index("loinc")["concept"].to_dict()
+    groups = fr.item_groups(items)
+    out = candidates
+    if order:
+        if part == "dev":
+            item_prefs = fr.cross_fitted_prefs(dev_gold, groups, system_of, folds=folds)
+            lookup = lambda q: fr.prefs_for(groups[q], item_prefs.get(q, {}))  # noqa: E731
+        else:
+            learned = fr.learn_specimen_prefs(dev_gold, groups, system_of)
+            lookup = lambda q: fr.prefs_for(groups[q], learned)  # noqa: E731
+        out = fr.reorder_within_concepts(out, parts, lookup)
+    if group:
+        names = pd.read_parquet(catalog_path, columns=["loinc", "LONG_COMMON_NAME"]) \
+            .set_index("loinc")["LONG_COMMON_NAME"].to_dict()
+        out = fr.group_for_display(out, parts, names, top_n=top_n)
+    run_name = run_name or "family_" + "_".join(
+        [*(["order"] if order else []), *(["group"] if group else [])] or ["none"]) + f"_{part}"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    table = out_dir / f"candidates_{run_name}.parquet"
+    out.to_parquet(table, index=False)
+    metrics = {"stage": "family_prep", "input": str(candidates_path), "release": str(release),
+               "part": part, "order": order, "group": group, "top_n": top_n if group else None,
+               "folds": folds if order and part == "dev" else None,
+               "n_items": int(out["query_idx"].nunique()), "candidates": str(table)}
+    if part == "dev":  # the test part is scored once, in the final report, not here
+        for name, tab in (("input", candidates), ("output", out)):
+            for k in (1, 5, 20):
+                metrics[f"{name}_recall_at_{k}"] = evaluate_recall(tab, part_gold, k)
+                metrics[f"{name}_concept_recall_at_{k}"] = fr.concept_recall(
+                    tab, part_gold, concept_of, k)
+    metrics_path = out_dir / f"metrics_{run_name}.json"
+    metrics_path.write_text(json.dumps(metrics, indent=2) + "\n")
+    click.echo(json.dumps(metrics, indent=2))
+
+
+def evaluate_recall(candidates: pd.DataFrame, gold: pd.Series, k: int) -> float:
+    from lablink import evaluate
+
+    return evaluate.precision_at_k(candidates, gold, k)
+
+
 @main.command("adjudicate")
 @click.option(
     "--candidates", "candidates_path", type=click.Path(path_type=Path), default=None,
