@@ -75,7 +75,8 @@ def test_cross_fitted_rerank_never_trains_on_the_item():
     gold = pd.Series({q: "b" for q in range(40)})
     out = lr.cross_fitted_rerank(feats, gold, lr.fold_assignment(range(40), folds=4))
     assert (out[out["rank"].eq(1)]["loinc"] == "b").all()
-    assert set(out.columns) == {"query_idx", "rank", "loinc", "proba", "input_rank"}
+    assert set(out.columns) == {"query_idx", "rank", "loinc", "score", "input_rank",
+                                "input_score"}
 
 
 def test_analyte_query_drops_cue_specimen_and_method_words():

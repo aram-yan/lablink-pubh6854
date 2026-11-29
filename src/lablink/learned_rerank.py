@@ -39,14 +39,23 @@ def _words(text: str) -> set[str]:
     return set(_WORDS.findall(normalize.normalize_label(text)))
 
 
+NEEDED = ["query_idx", "rank", "loinc", "score", "retrieval_rank", "retrieval_score"]
+
+
 def build_features(candidates: pd.DataFrame, labels: Mapping[int, str], groups: pd.Series,
-                   index_table: pd.DataFrame, item_prefs: Mapping[int, Mapping]) -> pd.DataFrame:
+                   index_table: pd.DataFrame, item_prefs: Mapping[int, Mapping],
+                   coarse_rank: bool = True) -> pd.DataFrame:
     """One row per (item, candidate) with FEATURES.
 
-    candidates: query_idx, rank, loinc, score (cross-encoder), retrieval_rank,
-    retrieval_score. index_table: the `lablink loinc-index` table (LOINC_NUM
-    index). item_prefs: query_idx -> learned specimen preferences (cross-fitted).
+    candidates: NEEDED columns (a `lablink rerank` table). index_table: the
+    `lablink loinc-index` table (LOINC_NUM index). item_prefs: query_idx ->
+    learned specimen preferences (cross-fitted for items the model trains on).
+    coarse_rank puts COMMON_TEST_RANK in coarse buckets, so the model cannot
+    learn which code a rank belongs to.
     """
+    missing = set(NEEDED) - set(candidates.columns)
+    if missing:
+        raise ValueError(f"candidates lack {sorted(missing)}: pass a `lablink rerank` table")
     ix = index_table
     out = []
     for q, g in candidates.sort_values(["query_idx", "rank"]).groupby("query_idx", sort=True):
@@ -88,7 +97,8 @@ def build_features(candidates: pd.DataFrame, labels: Mapping[int, str], groups: 
                 "analyte_in_list": n_analyte[analyte[i]],
                 "spec_pref": prefs.get(str(r.get("SYSTEM", "")), 0.0),
                 "cue_match": ((klass in want) - (klass in avoid)) if (want or avoid) else 0,
-                "log_common_rank": math.log1p(used) if math.isfinite(used) else 10.0,
+                "log_common_rank": (math.floor(math.log1p(used)) if coarse_rank
+                                    else math.log1p(used)) if math.isfinite(used) else 10.0,
                 "is_ranked": float(math.isfinite(used)),
                 "most_used_in_analyte": float(math.isfinite(used)
                                               and used == best_used_analyte[analyte[i]]),
@@ -107,6 +117,55 @@ def build_features(candidates: pd.DataFrame, labels: Mapping[int, str], groups: 
     return pd.DataFrame(out)
 
 
+def make_model(seed: int = 6854):
+    from sklearn.ensemble import HistGradientBoostingClassifier
+
+    return HistGradientBoostingClassifier(max_iter=200, learning_rate=0.05, max_leaf_nodes=15,
+                                          random_state=seed)
+
+
+def grouped_folds(gold: pd.Series, folds: int = 5, seed: int = 6854) -> dict[int, int]:
+    """Folds by gold code: items that share a gold code always share a fold, so no code
+    is seen in training and testing at once."""
+    codes = sorted(set(gold.dropna()))
+    code_fold = fold_assignment(range(len(codes)), folds, seed)
+    by_code = {c: code_fold[i] for i, c in enumerate(codes)}
+    return {int(q): by_code[g] for q, g in gold.dropna().items()}
+
+
+def prefs_by_fold(gold: pd.Series, groups: pd.Series, system_of: Mapping[str, str],
+                  fold_of: Mapping[int, int]) -> dict[int, dict]:
+    """Specimen preferences for each item, learned on the other folds' items."""
+    out: dict[int, dict] = {}
+    for k in sorted(set(fold_of.values())):
+        train = [q for q in gold.dropna().index if fold_of[int(q)] != k]
+        learned = fr.learn_specimen_prefs(gold[train], groups, system_of)
+        out.update({int(q): learned for q in gold.dropna().index if fold_of[int(q)] == k})
+    return out
+
+
+def train(features: pd.DataFrame, gold: pd.Series, seed: int = 6854):
+    """A model fitted on every item of *features* that has a gold code."""
+    f = features[features["query_idx"].isin(gold.dropna().index)]
+    y = (f["loinc"] == f["query_idx"].map(gold)).astype(int)
+    return make_model(seed).fit(f[FEATURES], y)
+
+
+def rank_with(model, features: pd.DataFrame) -> pd.DataFrame:
+    """Candidates reordered by the model's probability; score = that probability."""
+    scored = features.assign(score=model.predict_proba(features[FEATURES])[:, 1])
+    return _order(scored)
+
+
+def _order(scored: pd.DataFrame) -> pd.DataFrame:
+    scored = scored.sort_values(["query_idx", "score", "rank"], ascending=[True, False, True],
+                                kind="mergesort")
+    scored = scored.assign(input_rank=scored["rank"], input_score=scored["ce_score"])
+    scored["rank"] = scored.groupby("query_idx").cumcount() + 1
+    return scored[["query_idx", "rank", "loinc", "score", "input_rank", "input_score"]] \
+        .reset_index(drop=True)
+
+
 def fold_assignment(query_idx, folds: int = 5, seed: int = 6854) -> dict[int, int]:
     """The fold of each item; use the same one for every cross-fitted piece."""
     items = np.array(sorted(set(int(q) for q in query_idx)))
@@ -118,23 +177,16 @@ def cross_fitted_rerank(features: pd.DataFrame, gold: pd.Series, fold_of: Mappin
                         seed: int = 6854, model=None) -> pd.DataFrame:
     """Each item reranked by a model trained on the other folds' items.
 
-    Returns query_idx, loinc, rank (new), proba, input rank, for every candidate.
+    Returns query_idx, rank (new), loinc, score (the model's probability),
+    input_rank and input_score (the cross-encoder's), for every candidate.
     """
-    from sklearn.ensemble import HistGradientBoostingClassifier
-
     folds = max(fold_of.values()) + 1
     f = features.assign(fold=features["query_idx"].map(fold_of),
                         y=(features["loinc"] == features["query_idx"].map(gold)).astype(int))
     parts = []
     for k in range(folds):
         train, test = f[f["fold"].ne(k)], f[f["fold"].eq(k)]
-        clf = model or HistGradientBoostingClassifier(max_iter=200, learning_rate=0.05,
-                                                     max_leaf_nodes=15, random_state=seed)
+        clf = model or make_model(seed)
         clf.fit(train[FEATURES], train["y"])
-        parts.append(test.assign(proba=clf.predict_proba(test[FEATURES])[:, 1]))
-    scored = pd.concat(parts)
-    scored = scored.sort_values(["query_idx", "proba", "rank"], ascending=[True, False, True],
-                                kind="mergesort")
-    scored["input_rank"] = scored["rank"]
-    scored["rank"] = scored.groupby("query_idx").cumcount() + 1
-    return scored[["query_idx", "rank", "loinc", "proba", "input_rank"]].reset_index(drop=True)
+        parts.append(test.assign(score=clf.predict_proba(test[FEATURES])[:, 1]))
+    return _order(pd.concat(parts))

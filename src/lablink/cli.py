@@ -592,6 +592,111 @@ def evaluate_recall(candidates: pd.DataFrame, gold: pd.Series, k: int) -> float:
     return evaluate.precision_at_k(candidates, gold, k)
 
 
+@main.command("learned-rerank")
+@click.option(
+    "--candidates", "candidates_path", type=click.Path(path_type=Path), default=None,
+    help="a `lablink rerank` table (default: the reranked hybrid candidates in OUT_DIR)",
+)
+@click.option(
+    "--index", "index_path", type=click.Path(path_type=Path),
+    default=Path("results/loinc_families/loinc_index.parquet"), show_default=True,
+    help="the `lablink loinc-index` table",
+)
+@click.option(
+    "--data-dir", type=click.Path(path_type=Path), default=Path("data"), show_default=True
+)
+@click.option(
+    "--split", "split_path", type=click.Path(exists=True, path_type=Path),
+    default=Path("tools/evaluation/split.json"), show_default=True,
+)
+@click.option("--part", type=click.Choice(["dev", "test"]), default="dev", show_default=True,
+              help="dev: each item ranked by a model trained on other folds, then scored. "
+              "test: a model trained on all of dev ranks the test items; nothing is scored")
+@click.option("--folds", type=int, default=5, show_default=True)
+@click.option("--seed", type=int, default=6854, show_default=True)
+@click.option(
+    "--out-dir", type=click.Path(path_type=Path), default=Path("results"), show_default=True
+)
+@click.option("--run", "run_name", default="learned_rerank", show_default=True,
+              help="writes OUT_DIR/candidates_<run>_<part>.parquet and metrics_<run>_<part>.json")
+@click.option("--save-model", type=click.Path(path_type=Path), default=None,
+              help="also save the model trained on all of dev (joblib)")
+def learned_rerank_cmd(
+    candidates_path: Path | None, index_path: Path, data_dir: Path, split_path: Path,
+    part: str, folds: int, seed: int, out_dir: Path, run_name: str, save_model: Path | None,
+) -> None:
+    """Rerank candidates with a model that learns from the dev items' gold codes.
+
+    Features: the cross-encoder's score and the retrieval ranks, plus each
+    code's LOINC family (specimen preference, result-type cue, common test
+    rank, umbrella position, label words). Training uses dev items only, with
+    folds grouped by gold code and common test rank in coarse buckets, so no
+    code is learned by heart. The model only reorders each list: it never
+    adds a code. Experimental, kept out of the assignment for now.
+    """
+    from lablink import family_retrieval as fr
+    from lablink import learned_rerank as lr
+    from lablink import split as split_mod
+
+    if not index_path.exists():
+        raise click.ClickException(
+            f"no LOINC family index at {index_path}; build it with `lablink loinc-index`")
+    candidates_path = _llm_input(candidates_path, out_dir)
+    start = time.perf_counter()
+    items, _, gold, _ = _load_items_and_queries(data_dir)
+    by_part = split_mod.gold_by_part(gold, items, split_mod.read_split(split_path))
+    dev_gold = by_part["dev"].dropna()
+    targets = by_part[part].dropna().index
+    candidates = pd.read_parquet(candidates_path)
+    labels = dict(enumerate(items["label"].tolist()))
+    groups = fr.item_groups(items)
+    table = pd.read_parquet(index_path).set_index("LOINC_NUM")
+    system_of = table["SYSTEM"].fillna("").to_dict()
+
+    # every dev item gets specimen preferences learned without its own gold
+    fold_of = lr.grouped_folds(dev_gold, folds=folds, seed=seed)
+    dev_prefs = lr.prefs_by_fold(dev_gold, groups, system_of, fold_of)
+    try:
+        dev_feats = lr.build_features(candidates[candidates["query_idx"].isin(dev_gold.index)],
+                                      labels, groups, table, dev_prefs)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+    if part == "dev":
+        ranked = lr.cross_fitted_rerank(dev_feats, dev_gold, fold_of, seed=seed)
+    else:
+        learned = fr.learn_specimen_prefs(dev_gold, groups, system_of)
+        feats = lr.build_features(candidates[candidates["query_idx"].isin(targets)], labels,
+                                  groups, table, {int(q): learned for q in targets})
+        ranked = lr.rank_with(lr.train(dev_feats, dev_gold, seed=seed), feats)
+    if save_model is not None:
+        import joblib
+
+        save_model.parent.mkdir(parents=True, exist_ok=True)
+        joblib.dump({"model": lr.train(dev_feats, dev_gold, seed=seed),
+                     "features": lr.FEATURES, "trained_on": "dev", "seed": seed}, save_model)
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out = out_dir / f"candidates_{run_name}_{part}.parquet"
+    ranked.to_parquet(out, index=False)
+    metrics = {
+        "stage": "learned_rerank", "model": "HistGradientBoosting on LOINC-family features",
+        "input": str(candidates_path), "index": str(index_path), "part": part,
+        "k": int(ranked["rank"].max()), "n_queries": int(ranked["query_idx"].nunique()),
+        "trained_on": "dev, folds grouped by gold code" if part == "dev" else "all of dev",
+        "folds": folds if part == "dev" else None, "seed": seed,
+        "seconds": round(time.perf_counter() - start, 1), "candidates": str(out),
+    }
+    if part == "dev":  # the test part is scored once, in the final report
+        part_gold = by_part["dev"]
+        metrics["n_scorable"] = int(part_gold.notna().sum())
+        metrics.update(_recall_metrics(ranked, part_gold))
+        inp = candidates[candidates["query_idx"].isin(targets)]
+        metrics.update({f"input_{k}": v for k, v in _recall_metrics(inp, part_gold).items()})
+    metrics_path = out_dir / f"metrics_{run_name}_{part}.json"
+    metrics_path.write_text(json.dumps(metrics, indent=2) + "\n")
+    click.echo(json.dumps(metrics, indent=2))
+
+
 @main.command("adjudicate")
 @click.option(
     "--candidates", "candidates_path", type=click.Path(path_type=Path), default=None,
@@ -1116,7 +1221,8 @@ ABLATION_COLUMNS = [
     "recall@1", "recall@5", "recall@20", "recall@50", "abstention_rate", "precision_answered",
     "seconds",
 ]
-_STAGE_ORDER = {"retrieval": 0, "hybrid": 1, "rerank": 2, "llm_rank": 3, "adjudicate": 4}
+_STAGE_ORDER = {"retrieval": 0, "hybrid": 1, "rerank": 2, "learned_rerank": 3, "llm_rank": 4,
+                "adjudicate": 5}
 
 
 def _ablation_row(path: Path) -> dict:

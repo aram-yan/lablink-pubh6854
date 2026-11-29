@@ -53,22 +53,9 @@ def main() -> None:
     cands = pd.read_parquet(args.candidates or args.runs_dir / "candidates_rerank_hybrid.parquet")
     cands = cands[cands["query_idx"].isin(dev.index)]
 
-    fold_of = lr.fold_assignment(dev.index)
-    if args.group_by_gold:
-        codes = sorted(set(dev))
-        code_fold = lr.fold_assignment(range(len(codes)))
-        code_fold = {c: code_fold[i] for i, c in enumerate(codes)}
-        fold_of = {int(q): code_fold[g] for q, g in dev.items()}
-    prefs = {}
-    for k in sorted(set(fold_of.values())):
-        train = [q for q in dev.index if fold_of[int(q)] != k]
-        learned = fr.learn_specimen_prefs(dev[train], groups, system_of)
-        prefs.update({int(q): learned for q in dev.index if fold_of[int(q)] == k})
-    feats = lr.build_features(cands, labels, groups, table, prefs)
-    if args.coarse_rank:
-        import numpy as np
-
-        feats["log_common_rank"] = np.floor(feats["log_common_rank"])
+    fold_of = lr.grouped_folds(dev) if args.group_by_gold else lr.fold_assignment(dev.index)
+    prefs = lr.prefs_by_fold(dev, groups, system_of, fold_of)
+    feats = lr.build_features(cands, labels, groups, table, prefs, coarse_rank=args.coarse_rank)
     ranked = lr.cross_fitted_rerank(feats, dev, fold_of)
     ranked.to_parquet(args.out / f"candidates_{args.name}_dev.parquet", index=False)
 
