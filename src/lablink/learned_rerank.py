@@ -4,7 +4,8 @@ Point 4 of Aram's list: use similar and umbrella codes when reranking. Each
 (item, candidate) pair gets features from the saved cross-encoder score and
 ranks, the candidate's place in its LOINC family (umbrellas above, codes it
 covers, its test concept's best score in the list, common test rank), the
-item's specimen preference and result-type cue, and how the label's words
+item's specimen preference (learned, and Aram's rule: a specimen the label
+or fluid names, else blood, serum or plasma) and result-type cue, and how the label's words
 meet the candidate's component. A gradient-boosted classifier scores pairs;
 each dev item is scored by a model trained on the other folds.
 
@@ -24,14 +25,18 @@ from lablink import family_retrieval as fr
 from lablink import lab_dictionary as ld
 from lablink import normalize
 from lablink import result_type as rt
+from lablink import specimen as sp
 
 FEATURES = [
     "ce_score", "ce_rank", "input_rank", "retrieval_score", "ce_gap_to_top",
     "concept_best_ce", "is_concept_best", "concept_in_list", "analyte_in_list",
-    "spec_pref", "cue_match", "log_common_rank", "is_ranked", "most_used_in_analyte",
-    "most_used_in_concept", "n_umbrellas", "n_covers", "levels_above", "is_representative",
-    "method_less", "system_unspecified", "label_overlap", "extra_words",
+    "spec_pref", "cue_match", "log_common_rank", "is_ranked",
+    "most_used_in_analyte", "most_used_in_concept", "n_umbrellas", "n_covers", "levels_above",
+    "is_representative", "method_less", "system_unspecified", "label_overlap", "extra_words",
 ]
+# Aram's specimen rule as features; built by build_features but left out of FEATURES:
+# on dev they added nothing beyond the learned specimen share (specimen_rule_experiment.py)
+RULE_FEATURES = ["spec_rule", "specimen_stated"]
 _WORDS = re.compile(r"[a-z0-9]+")
 
 
@@ -63,6 +68,9 @@ def build_features(candidates: pd.DataFrame, labels: Mapping[int, str], groups: 
         label_words = _words(labels.get(q, ""))
         want, avoid = rt.label_cues(labels.get(q, ""))
         prefs = fr.prefs_for(groups[q], item_prefs.get(q, {}))
+        fluid = str(groups[q]).split("|")[0]
+        rule = sp.rule_prefs(labels.get(q, ""), fluid)
+        stated = float(sp.names_specimen(labels.get(q, ""), fluid))
         codes = g["loinc"].tolist()
         info = ix.reindex(codes)
         concept = info["concept_key"].fillna("").tolist()
@@ -96,6 +104,8 @@ def build_features(candidates: pd.DataFrame, labels: Mapping[int, str], groups: 
                 "concept_in_list": n_concept[concept[i]],
                 "analyte_in_list": n_analyte[analyte[i]],
                 "spec_pref": prefs.get(str(r.get("SYSTEM", "")), 0.0),
+                "spec_rule": rule.get(r.get("SYSTEM", "")),
+                "specimen_stated": stated,
                 "cue_match": ((klass in want) - (klass in avoid)) if (want or avoid) else 0,
                 "log_common_rank": (math.floor(math.log1p(used)) if coarse_rank
                                     else math.log1p(used)) if math.isfinite(used) else 10.0,
@@ -174,12 +184,14 @@ def fold_assignment(query_idx, folds: int = 5, seed: int = 6854) -> dict[int, in
 
 
 def cross_fitted_rerank(features: pd.DataFrame, gold: pd.Series, fold_of: Mapping[int, int],
-                        seed: int = 6854, model=None) -> pd.DataFrame:
+                        seed: int = 6854, model=None, columns=None) -> pd.DataFrame:
     """Each item reranked by a model trained on the other folds' items.
 
     Returns query_idx, rank (new), loinc, score (the model's probability),
     input_rank and input_score (the cross-encoder's), for every candidate.
+    columns: the features to use (default FEATURES), for ablations.
     """
+    columns = list(columns or FEATURES)
     folds = max(fold_of.values()) + 1
     f = features.assign(fold=features["query_idx"].map(fold_of),
                         y=(features["loinc"] == features["query_idx"].map(gold)).astype(int))
@@ -187,6 +199,6 @@ def cross_fitted_rerank(features: pd.DataFrame, gold: pd.Series, fold_of: Mappin
     for k in range(folds):
         train, test = f[f["fold"].ne(k)], f[f["fold"].eq(k)]
         clf = model or make_model(seed)
-        clf.fit(train[FEATURES], train["y"])
-        parts.append(test.assign(score=clf.predict_proba(test[FEATURES])[:, 1]))
+        clf.fit(train[columns], train["y"])
+        parts.append(test.assign(score=clf.predict_proba(test[columns])[:, 1]))
     return _order(pd.concat(parts))

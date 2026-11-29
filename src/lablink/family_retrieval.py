@@ -6,9 +6,11 @@ assignment for now. A test concept is component + property + time + scale
 
 - `reorder_within_concepts`: inside each concept present in a candidate
   list, the member most likely to be the gold code takes the concept's best
-  slot. Likelihood: the share of the item's fluid and category whose gold
-  code has that specimen (learned on training items), then LOINC's
-  COMMON_TEST_RANK, then the input order. Each concept keeps its slots, so
+  slot. Likelihood: optionally Aram's specimen rule first (the specimen the
+  label or fluid names, else blood, serum or plasma: lablink.specimen), then
+  the share of the item's fluid and category whose gold code has that
+  specimen (learned on training items), then LOINC's COMMON_TEST_RANK, then
+  the input order. Each concept keeps its slots, so
   which concepts are shown, and where, does not change.
 - `group_for_display`: concepts made contiguous (ordered by their best
   slot), and a `display` text that names the group and each member's
@@ -84,10 +86,13 @@ def cross_fitted_prefs(gold: pd.Series, groups: pd.Series, system_of: Mapping[st
 
 def reorder_within_concepts(
     candidates: pd.DataFrame, parts: pd.DataFrame, item_prefs: Callable[[int], Mapping],
+    rule: Callable[[int], Mapping] | None = None,
 ) -> pd.DataFrame:
     """Within each concept of each list, put the likeliest member in the concept's best slot.
 
-    item_prefs(query_idx) -> {SYSTEM: share}. Adds `input_rank`; `rank` is the new order.
+    item_prefs(query_idx) -> {SYSTEM: share}; rule(query_idx) -> {SYSTEM: weight}, ranked
+    before the shares (lablink.specimen.rule_prefs). Adds `input_rank`; `rank` is the new
+    order.
     """
     info = parts.set_index("loinc")
     concept, system, crank = info["concept"], info["SYSTEM"], info["common_rank"]
@@ -95,6 +100,7 @@ def reorder_within_concepts(
     for q, g in candidates.sort_values(["query_idx", "rank"]).groupby("query_idx", sort=True):
         codes = g["loinc"].tolist()
         prefs = item_prefs(int(q))
+        weight = rule(int(q)) if rule else {}
         slots: dict[str, list[int]] = {}
         for i, c in enumerate(codes):
             slots.setdefault(concept.get(c, c), []).append(i)
@@ -103,7 +109,8 @@ def reorder_within_concepts(
             if len(pos) < 2:
                 continue
             members = sorted((codes[i] for i in pos), key=lambda c: (
-                -prefs.get(system.get(c, ""), 0.0), crank.get(c, math.inf), codes.index(c)))
+                -weight.get(system.get(c, ""), 0.0), -prefs.get(system.get(c, ""), 0.0),
+                crank.get(c, math.inf), codes.index(c)))
             for i, c in zip(pos, members, strict=True):
                 new[i] = c
         by_code = g.set_index("loinc")
