@@ -5,8 +5,9 @@ rule with the learned specimen preferences (fluid|category, cross-fitted),
 in the within-concept reorder (followed by the result-type step, as in the
 best rule-based pipeline) and as features of the learned reranker. "label
 only" drops the fluid and category, as for a hospital that sends labels
-alone; the candidate lists themselves were still retrieved with the fluid in
-the query, so it isolates the reordering step only. Writes
+alone; with the saved lists, retrieved with the fluid in the query, it
+isolates the reordering step; with --candidates from label_only_run.py the
+whole pipeline is label only. Writes
 specimen_rule.tsv and specimen_rule_by_item.tsv to --out.
 
     PYTHONPATH=src python tools/family_retrieval/specimen_rule_experiment.py \
@@ -60,6 +61,9 @@ def main() -> None:
     ap.add_argument("--split", type=Path, default=Path("tools/evaluation/split.json"))
     ap.add_argument("--out", type=Path, default=Path("results/family_retrieval"))
     ap.add_argument("--folds", type=int, default=5)
+    ap.add_argument("--candidates", type=Path, default=None,
+                    help="a reranked candidate table (default: RUNS_DIR/"
+                    "candidates_rerank_hybrid.parquet); label_only_run.py writes label-only ones")
     args = ap.parse_args()
 
     items, _, gold, _ = _load_items_and_queries(args.data_dir)
@@ -72,7 +76,7 @@ def main() -> None:
     system_of = parts.set_index("loinc")["SYSTEM"].to_dict()
     rt_parts = result_type_parts(args.release)
     table = pd.read_parquet(args.index).set_index("LOINC_NUM")
-    cands = pd.read_parquet(args.runs_dir / "candidates_rerank_hybrid.parquet")
+    cands = pd.read_parquet(args.candidates or args.runs_dir / "candidates_rerank_hybrid.parquet")
     cands = cands[cands["query_idx"].isin(dev.index)]
     idx = LoincIndex.from_release(args.release)
 
