@@ -23,7 +23,7 @@ from __future__ import annotations
 import difflib
 import re
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 
 import pandas as pd
 
@@ -285,3 +285,47 @@ def propose_guards(dev: pd.DataFrame, lists: Mapping[int, list[str]],
         return out
     picked = [c for c in out.columns if c.startswith("picked_by_")]
     return out.sort_values([*picked, "items_shown"], ascending=False).reset_index(drop=True)
+
+
+# How a guard's two analytes relate, as the review page asks for it.
+RELATIONS = ("different", "narrower", "broader", "same")
+# LOINC's specimen words as they appear in a component (e.g. "creatinine.plr fld")
+_SPECIMEN_TOKENS = SPECIMEN_WORDS | {"fld", "dial", "plr", "bld", "ser", "plas", "ur",
+                                     "periton", "synv", "pericard", "amn", "gast", "bal"}
+
+
+def _cell_markers(text: str) -> dict[str, str] | None:
+    """{marker: sign} of a "cells.cd3-cd56+" component; a bare marker means +."""
+    if not text.startswith("cells."):
+        return None
+    found = re.findall(r"[^+-]+[+-]?", text[len("cells."):])
+    return {m.rstrip("+-").strip(): "-" if m.endswith("-") else "+" for m in found}
+
+
+def suggest_relation(base: str, other: str,
+                     nested: Callable[[str, str], bool] | None = None) -> tuple[str, str]:
+    """(relation of *other* to *base*, reason): a first guess for the reviewer.
+
+    nested(a, b) says whether LOINC's component tree files analyte b under analyte a.
+    """
+    b, o = base.lower().strip(), other.lower().strip()
+    if " & " in o or re.search(r"\b(panel|pattern)$", o):
+        return "broader", "a panel or combination that includes it"
+    bm, om = _cell_markers(b), _cell_markers(o)
+    if bm and om and len(om) > len(bm):
+        if all(om.get(k) == sign for k, sign in bm.items()):
+            return "narrower", "cells with this marker and others: a subset"
+        return "different", "cells with other markers, or without this one"
+    if o.startswith(b + "+") and om is None:
+        return "broader", "it plus another analyte"
+    if o == "cells." + b:
+        return "same", "the cells that carry it, what a marker label usually means"
+    if nested and nested(b, o):
+        return "narrower", "LOINC's component tree files it under the label's analyte"
+    if o.startswith(b + "."):
+        return "narrower", "a specific kind, part or specimen of it"
+    if o.startswith(b + " "):
+        if set(tokens(o[len(b):])) <= _SPECIMEN_TOKENS:
+            return "narrower", "the same analyte in a named specimen"
+        return "different", "a longer name that starts with it: another analyte or a kind of it"
+    return "different", "another analyte that shares a word"

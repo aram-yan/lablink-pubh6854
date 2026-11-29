@@ -60,13 +60,16 @@ is Claude's reading where it differs from LOINC's (pick one).
 ## Phrase synonyms ({len(syn)})
 
 {_table(syn, ["phrase", "proposal", "source", "confidence", "dev_labels", "examples"])}
-## Not a synonym: picked by a run ({len(picked)} of {len(guards)} guards)
+## Guards: how the code's analyte relates to the label's ({len(picked)} picked of {len(guards)})
 
-A candidate of a different analyte whose name holds the gold analyte's words
-plus more, shown among the 20 and picked as the answer.
+A candidate whose analyte name holds the gold analyte's words plus more.
+Answer with the relation: different (another analyte), narrower (a kind,
+part or specimen of it), broader (it and more: a panel, a combination),
+same. `suggested_relation` is a first guess from LOINC's component tree and
+the names.
 
-{_table(picked, ["base", "not", "extra", "items_shown", "picked_by_retrieval",
-                 "picked_by_sonnet", "examples"])}
+{_table(picked, ["base", "not", "extra", "suggested_relation", "items_shown",
+                 "picked_by_retrieval", "picked_by_sonnet", "examples"])}
 ## Not a synonym: shown among the 20 in three or more items ({len(often)})
 
 {_table(often, ["base", "not", "extra", "items_shown", "examples"])}
@@ -91,6 +94,23 @@ Method cues: {", ".join(sorted(abbr.loc[abbr["kind"].eq("method cue"), "token"])
 3. Effects are measured on dev items only, on the strict score and the ladder.
 """
     (out / "REVIEW.md").write_text(text)
+
+
+def component_nesting(release: Path, terms: pd.DataFrame):
+    """nested(a, b): LOINC's component tree files analyte core b under analyte core a."""
+    hierarchy = lf.read_member(release, lf.HIERARCHY_MEMBER)
+    comp_of, above = lf.component_tree(hierarchy)
+    nodes_of: dict[str, set[str]] = {}
+    for code, core in zip(terms["LOINC_NUM"], terms["analyte-core"].fillna(terms["COMPONENT"]),
+                          strict=True):
+        if code in comp_of:
+            nodes_of.setdefault(str(core).lower(), set()).add(comp_of[code])
+
+    def nested(a: str, b: str) -> bool:
+        anc = {u for n in nodes_of.get(b, ()) for u in above.get(n, [])}
+        return bool(anc & nodes_of.get(a, set()))
+
+    return nested
 
 
 def main() -> None:
@@ -139,6 +159,12 @@ def main() -> None:
     dev = pd.DataFrame({"query_idx": dev_gold.index.astype(int), "gold": dev_gold.to_numpy(),
                         "label": items.loc[dev_gold.index, "label"].to_numpy()})
     guards = ld.propose_guards(dev, lists, core_of, picks)
+    nested = component_nesting(args.release, terms)
+    if len(guards):
+        sugg = [ld.suggest_relation(b, o, nested) for b, o in zip(guards["base"], guards["not"],
+                                                                   strict=True)]
+        guards["suggested_relation"] = [r for r, _ in sugg]
+        guards["suggestion_reason"] = [why for _, why in sugg]
     guards.to_csv(args.out / "not_synonyms.tsv", sep="\t", index=False)
     write_review(args.out, abbr, syn, guards, len(labels))
 

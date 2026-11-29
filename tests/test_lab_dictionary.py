@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections import Counter
 
 import pandas as pd
+import pytest
 
 from lablink import lab_dictionary as ld
 
@@ -83,3 +84,29 @@ def test_gene_tests_are_not_evidence_for_an_abbreviation():
     # LOINC's only evidence is a gene test: Claude's reading (protein electrophoresis) is used
     assert out.at["pep", "proposal"] == "protein electrophoresis"
     assert out.at["pep", "source"] == "clinical knowledge (Claude)"
+
+
+@pytest.mark.parametrize("base, other, relation", [
+    ("creatinine", "creatinine.plr fld", "narrower"),
+    ("lymphocytes", "lymphocytes.variant", "narrower"),
+    ("cells.cd19", "cells.cd19+cd34+", "narrower"),
+    ("cells.cd56", "cells.cd3-cd56+", "narrower"),
+    ("cells.cd16+cd56+", "cells.cd3-cd16+cd56+", "narrower"),
+    ("cells.cd11c", "cells.cd11c-cd20+", "different"),
+    ("creatinine", "creatinine dial fld", "narrower"),
+    ("hemoglobin", "hemoglobin a1c", "different"),
+    ("influenza virus a", "influenza virus a & b", "broader"),
+    ("lactate", "lactate & pyruvate panel", "broader"),
+    ("monocytes", "monocytes+macrophages", "broader"),
+    ("chloride", "vinyl chloride", "different"),
+    ("terminal transferase", "cells.terminal transferase", "same"),
+])
+def test_suggest_relation(base, other, relation):
+    assert ld.suggest_relation(base, other)[0] == relation
+
+
+def test_suggest_relation_uses_the_component_tree():
+    tree = {("hemoglobin", "hemoglobin a1c")}
+    assert ld.suggest_relation("hemoglobin", "hemoglobin a1c")[0] == "different"
+    assert ld.suggest_relation("hemoglobin", "hemoglobin a1c",
+                               lambda a, b: (a, b) in tree)[0] == "narrower"

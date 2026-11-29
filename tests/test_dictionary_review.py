@@ -26,9 +26,13 @@ def _write(folder):
                   "confidence": ["high"], "source": ["LOINC RELATEDNAMES2"],
                   "dev_labels": ["1"], "examples": ["Growth Hormone"]}) \
         .to_csv(folder / "synonyms.tsv", sep="\t", index=False)
-    pd.DataFrame({"base": ["hemoglobin"], "not": ["hemoglobin a1c"], "extra": ["a1c"],
-                  "items_shown": ["3"], "examples": ["Hemoglobin"], "picked_by_retrieval": ["2"],
-                  "picked_by_sonnet": ["0"], "priority": ["picked"]}) \
+    pd.DataFrame({"base": ["hemoglobin", "creatinine", "influenza virus a", "lithium"],
+                  "not": ["hemoglobin a1c", "creatinine.plr fld", "influenza virus a & b",
+                          "lithium.plasma"],
+                  "extra": ["a1c", "plr fld", "b", "plasma"], "items_shown": ["3", "5", "4", "2"],
+                  "examples": ["Hemoglobin", "Creatinine", "Influenza A", "Lithium"],
+                  "picked_by_retrieval": ["2", "0", "2", "1"], "picked_by_sonnet": ["0"] * 4,
+                  "priority": ["picked", "shown often", "picked", "picked"]}) \
         .to_csv(folder / "not_synonyms.tsv", sep="\t", index=False)
     return folder
 
@@ -40,19 +44,38 @@ def test_decisions_are_saved_and_approved_file_rewritten(tmp_path):
     rv.decide("abbreviations", ["polys"], "edit", "neutrophils", note="blood differential")
     rv.decide("abbreviations", ["hemogloblin"], "reject")
     rv.decide("synonyms", ["growth hormone"], "accept")
-    rv.decide("guards", ["hemoglobin ≠ hemoglobin a1c"], "accept")
+    rv.decide("guards", ["hemoglobin ≠ hemoglobin a1c"], "different")
+    rv.decide("guards", ["creatinine ≠ creatinine.plr fld"], "narrower")
+    rv.decide("guards", ["influenza virus a ≠ influenza virus a & b"], "broader")
     approved = pd.read_csv(folder / "approved.tsv", sep="\t", keep_default_na=False)
-    assert approved[["kind", "term", "meaning", "not"]].values.tolist() == [
+    assert approved[["kind", "term", "meaning", "other"]].values.tolist() == [
         ["abbreviation", "hgb", "hemoglobin", ""],
         ["abbreviation", "polys", "neutrophils", ""],
         ["synonym", "growth hormone", "somatotropin", ""],
         ["not a synonym", "hemoglobin", "", "hemoglobin a1c"],
+        ["narrower analyte", "creatinine", "", "creatinine.plr fld"],
+        ["broader analyte", "influenza virus a", "", "influenza virus a & b"],
     ]
     assert approved.loc[1, "note"] == "blood differential"
     again = dr.DictionaryReview(folder)  # decisions survive a restart
     assert again.decisions["abbreviations"]["hemogloblin"]["decision"] == "reject"
     again.decide("abbreviations", ["hgb"], "undecided")
     assert "hgb" not in dr.DictionaryReview(folder).decisions["abbreviations"]
+
+
+def test_earlier_two_way_guard_answers_are_kept(tmp_path):
+    folder = _write(tmp_path / "d")
+    (folder / "decisions.json").write_text(json.dumps({"decisions": {"guards": {
+        "hemoglobin ≠ hemoglobin a1c": {"decision": "accept", "value": "", "note": "",
+                                        "decided_at": "t"},
+        "lithium ≠ lithium.plasma": {"decision": "reject", "value": "", "note": "",
+                                     "decided_at": "t"}}}}))
+    rv = dr.DictionaryReview(folder)
+    assert rv.decisions["guards"]["lithium ≠ lithium.plasma"]["decision"] == "reject"
+    kinds = rv.approved().set_index("other")["kind"].to_dict()
+    assert kinds == {"hemoglobin a1c": "not a synonym"}  # an earlier ✗ waits for a relation
+    rv.decide("guards", ["lithium ≠ lithium.plasma"], "narrower")
+    assert rv.approved().set_index("other")["kind"]["lithium.plasma"] == "narrower analyte"
 
 
 def test_bad_decisions_are_refused(tmp_path):
@@ -62,7 +85,9 @@ def test_bad_decisions_are_refused(tmp_path):
     with pytest.raises(ValueError):
         rv.decide("abbreviations", ["hgb"], "edit", "  ")
     with pytest.raises(ValueError):
-        rv.decide("guards", ["hemoglobin ≠ hemoglobin a1c"], "edit", "x")
+        rv.decide("guards", ["hemoglobin ≠ hemoglobin a1c"], "accept")  # needs a relation
+    with pytest.raises(ValueError):
+        rv.decide("abbreviations", ["hgb"], "narrower")
     with pytest.raises(KeyError):
         rv.decide("abbreviations", ["nope"], "accept")
     with pytest.raises(FileNotFoundError):

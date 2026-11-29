@@ -32,8 +32,16 @@ TABLES = {  # table -> (file, key column(s))
     "synonyms": ("synonyms.tsv", ("phrase",)),
     "guards": ("not_synonyms.tsv", ("base", "not")),
 }
-DECISIONS = ("accept", "reject", "edit", "undecided")
-APPROVED_COLUMNS = ["kind", "term", "meaning", "not", "extra", "decision", "source", "note",
+DECISIONS = {  # per table; "undecided" clears a decision
+    "abbreviations": ("accept", "reject", "edit", "undecided"),
+    "synonyms": ("accept", "reject", "edit", "undecided"),
+    # how the code's analyte relates to the label's; accept/reject are earlier two-way answers
+    "guards": ("different", "narrower", "broader", "same", "undecided"),
+}
+GUARD_KIND = {"different": "not a synonym", "narrower": "narrower analyte",
+              "broader": "broader analyte", "same": "synonym",
+              "accept": "not a synonym"}  # an earlier ✓ meant "different"
+APPROVED_COLUMNS = ["kind", "term", "meaning", "other", "extra", "decision", "source", "note",
                     "decided_at"]
 
 
@@ -82,16 +90,14 @@ class DictionaryReview:
         """Record one decision for each key; 'undecided' clears it. Saves at once."""
         if table not in TABLES:
             raise ValueError(f"unknown table {table!r}")
-        if decision not in DECISIONS:
-            raise ValueError(f"decision must be one of {DECISIONS}")
+        if decision not in DECISIONS[table]:
+            raise ValueError(f"a {table} decision is one of {DECISIONS[table]}")
         known = {r["key"] for r in self.tables[table]}
         unknown = [k for k in keys if k not in known]
         if unknown:
             raise KeyError(f"not in {table}: {unknown[:3]}")
         if decision == "edit" and not str(value).strip():
             raise ValueError("an edit needs the corrected meaning")
-        if table == "guards" and decision == "edit":
-            raise ValueError("a guard is accepted or rejected, not edited")
         now = datetime.now(UTC).isoformat(timespec="seconds")
         with self._lock:
             for k in keys:
@@ -111,21 +117,28 @@ class DictionaryReview:
         for table, entries in self.tables.items():
             for r in entries:
                 d = self.decisions[table].get(r["key"])
-                if not d or d["decision"] not in ("accept", "edit"):
+                if not d:
+                    continue
+                if table == "guards":
+                    if d["decision"] not in GUARD_KIND:
+                        continue  # an earlier ✗: no relation chosen yet
+                    rows.append({"kind": GUARD_KIND[d["decision"]], "term": r["base"],
+                                 "meaning": "", "other": r["not"], "extra": r.get("extra", "")})
+                    rows[-1].update({"decision": d["decision"], "source": r.get("source", ""),
+                                     "note": d["note"], "decided_at": d["decided_at"]})
+                    continue
+                if d["decision"] not in ("accept", "edit"):
                     continue
                 meaning = d["value"] if d["decision"] == "edit" else r.get("proposal", "")
-                if table == "guards":
-                    rows.append({"kind": "not a synonym", "term": r["base"], "meaning": "",
-                                 "not": r["not"], "extra": r.get("extra", "")})
-                elif table == "synonyms":
+                if table == "synonyms":
                     rows.append({"kind": "synonym", "term": r["phrase"], "meaning": meaning,
-                                 "not": "", "extra": ""})
+                                 "other": "", "extra": ""})
                 else:
                     kind = r.get("kind", "")
                     if kind in ("unresolved", "ambiguous", "see synonyms"):
                         kind = "abbreviation"
                     rows.append({"kind": kind, "term": r["token"], "meaning": meaning,
-                                 "not": "", "extra": ""})
+                                 "other": "", "extra": ""})
                 rows[-1].update({"decision": d["decision"], "source": r.get("source", ""),
                                  "note": d["note"], "decided_at": d["decided_at"]})
         return pd.DataFrame(rows, columns=APPROVED_COLUMNS)

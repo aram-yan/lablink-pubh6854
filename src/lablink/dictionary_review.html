@@ -47,7 +47,7 @@ table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { font-size: 12px; color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--panel); z-index: 1; }
 td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
-td.ex { color: var(--muted); font-size: 12.5px; max-width: 320px; }
+td.ex { color: var(--muted); font-size: 12.5px; min-width: 200px; max-width: 320px; }
 tr.cur td { background: var(--cur); }
 tr.cur td:first-child { box-shadow: inset 3px 0 0 var(--cur-line); }
 tr { cursor: pointer; }
@@ -57,6 +57,13 @@ tr { cursor: pointer; }
 .pill.reject { background: var(--no-weak); color: var(--no); }
 .pill.edit { background: var(--ed-weak); color: var(--ed); }
 .pill.high { color: var(--ok); }
+.pill.different { background: var(--no-weak); color: var(--no); }
+.pill.narrower, .pill.broader { background: var(--ed-weak); color: var(--ed); }
+.pill.same { background: var(--ok-weak); color: var(--ok); }
+.pill.earlier { border: 1px dashed var(--muted); }
+.defs { display: none; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin-bottom: 10px; font-size: 13px; }
+.defs b { font-weight: 650; }
+.sugg { color: var(--accent); text-decoration: underline dotted; cursor: pointer; white-space: nowrap; }
 .pill.check { color: #9a5b00; }
 .acts { white-space: nowrap; }
 .acts button { font: inherit; font-size: 12.5px; border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 5px; padding: 1px 7px; cursor: pointer; margin-right: 3px; }
@@ -66,7 +73,7 @@ tr { cursor: pointer; }
 .val { display: block; font-size: 12.5px; color: var(--ed); margin-top: 2px; }
 .note { display: block; font-size: 12px; color: var(--muted); font-style: italic; }
 .editbox { width: 100%; min-width: 180px; }
-.extra { background: var(--no-weak); color: var(--no); border-radius: 4px; padding: 0 3px; }
+.extra { background: var(--no-weak); color: var(--no); border-radius: 3px; padding: 0 1px; }
 .help { color: var(--muted); font-size: 12.5px; margin: 10px 0 0; }
 kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: var(--panel); }
 .empty { padding: 20px; color: var(--muted); }
@@ -94,9 +101,15 @@ kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-
     <button class="btn" id="bulk" title="Accept every shown, undecided row with confidence 'high'">Accept shown high-confidence</button>
     <span class="sub" id="count"></span>
   </div>
+  <div class="defs" id="defs">How does <b>the code's analyte</b> relate to <b>the label's</b>?
+    <b>d</b> different: another analyte (vinyl chloride vs chloride) ·
+    <b>w</b> narrower: a kind, part or specimen of it (creatinine in pleural fluid, variant lymphocytes, LDH-1) ·
+    <b>b</b> broader: it and more (influenza A &amp; B panel, monocytes+macrophages) ·
+    <b>s</b> same · <b>c</b> take the suggestion.</div>
   <div class="panel"><table id="grid"></table></div>
   <p class="help"><kbd>↑</kbd><kbd>↓</kbd> or <kbd>j</kbd><kbd>k</kbd> move · <kbd>a</kbd> accept · <kbd>r</kbd> reject ·
-    <kbd>e</kbd> edit the meaning (<kbd>Enter</kbd> saves, <kbd>Esc</kbd> cancels) · <kbd>c</kbd> take Claude's reading ·
+    <kbd>e</kbd> edit the meaning (<kbd>Enter</kbd> saves, <kbd>Esc</kbd> cancels) · <kbd>c</kbd> take Claude's reading or suggestion ·
+    on guards <kbd>d</kbd> different <kbd>w</kbd> narrower <kbd>b</kbd> broader <kbd>s</kbd> same ·
     <kbd>n</kbd> note · <kbd>u</kbd> undo the decision · <kbd>/</kbd> search · <kbd>1</kbd>–<kbd>5</kbd> tabs.
     Each decision is saved at once; approved.tsv is rewritten with every accepted or edited entry.</p>
 </main>
@@ -130,16 +143,19 @@ async function api(path, body) {
   return data;
 }
 const dec = (table, key) => (S.data.decisions[table] || {})[key];
+const RELS = ["different", "narrower", "broader", "same"];
+const isEarlier = (table, d) => table === "guards" && d && ["accept", "reject"].includes(d.decision);
+const decided = (table, key) => { const d = dec(table, key); return !!d && !isEarlier(table, d); };
 function viewRows(v) { return S.data.tables[v.table].filter(v.rows); }
 
 function renderTabs() {
   $("tabs").innerHTML = VIEWS.map((v, i) => {
     const rows = viewRows(v);
-    const left = rows.filter((r) => !dec(v.table, r.key)).length;
+    const left = rows.filter((r) => !decided(v.table, r.key)).length;
     return `<button class="${v === S.view ? "on" : ""}" data-i="${i}">${esc(v.label)}<span class="n ${left ? "" : "done"}">${left ? left + " left" : "done"}</span></button>`;
   }).join("");
   const all = VIEWS.flatMap((v) => viewRows(v).map((r) => [v.table, r.key]));
-  const done = all.filter(([t, k]) => dec(t, k)).length;
+  const done = all.filter(([t, k]) => decided(t, k)).length;
   $("progress").style.width = `${all.length ? (100 * done / all.length).toFixed(1) : 0}%`;
   $("progress-text").textContent = `${done} of ${all.length} decided`;
 }
@@ -156,16 +172,27 @@ function filtered() {
   const st = $("status").value, src = $("source").value;
   return viewRows(S.view).filter((r) => {
     const d = dec(S.view.table, r.key);
-    if (st === "undecided" && d) return false;
-    if (st !== "all" && st !== "undecided" && (!d || d.decision !== st)) return false;
+    if (st === "undecided" && decided(S.view.table, r.key)) return false;
+    if (st === "earlier" && !isEarlier(S.view.table, d)) return false;
+    if (!["all", "undecided", "earlier"].includes(st) && (!d || d.decision !== st)) return false;
     if (src && (r.source || r.priority) !== src) return false;
-    if (S.view.id === "guard" && !$("rare").checked && r.priority === "rare" && !d) return false;
+    if (S.view.id === "guard" && !$("rare").checked && r.priority === "rare" && !decided(S.view.table, r.key)) return false;
     const hay = Object.values(r).join(" ").toLowerCase() + " " + (d ? `${d.value} ${d.note}` : "");
     return words.every((w) => hay.includes(w));
   });
 }
 
+function guardCell(r) {
+  const d = dec("guards", r.key);
+  let pill = `<span class="pill">undecided</span>`;
+  if (isEarlier("guards", d)) pill = `<span class="pill earlier" title="answered before the four relations existed">earlier ${d.decision === "accept" ? "✓" : "✗"}</span>`;
+  else if (d) pill = `<span class="pill ${d.decision}">${d.decision}</span>`;
+  const note = d && d.note ? `<span class="note">${esc(d.note)}</span>` : "";
+  return `<td class="acts">${pill} <button data-act="d" title="different (d)">different</button><button data-act="w" title="narrower (w)">narrower</button><button data-act="b" title="broader (b)">broader</button><button data-act="s" title="same (s)">same</button>${note}</td>`;
+}
+
 function decisionCell(r) {
+  if (S.view.id === "guard") return guardCell(r);
   const d = dec(S.view.table, r.key);
   const pill = d ? `<span class="pill ${d.decision}">${d.decision === "accept" ? "accepted" : d.decision === "reject" ? "rejected" : "edited"}</span>` : `<span class="pill">undecided</span>`;
   const val = d && d.decision === "edit" ? `<span class="val">→ ${esc(d.value)}</span>` : "";
@@ -187,12 +214,14 @@ function renderGrid() {
   if (S.cur >= S.shown.length) S.cur = Math.max(0, S.shown.length - 1);
   $("count").textContent = `${S.shown.length} shown`;
   $("rare-box").style.display = S.view.id === "guard" ? "" : "none";
-  $("bulk").style.display = ["abbr", "syn"].includes(S.view.id) ? "" : "none";
+  $("defs").style.display = S.view.id === "guard" ? "block" : "none";
+  $("bulk").style.display = ["abbr", "syn", "guard"].includes(S.view.id) ? "" : "none";
+  $("bulk").textContent = S.view.id === "guard" ? "Take shown suggestions" : "Accept shown high-confidence";
   const v = S.view.id;
   const heads = {
     abbr: ["term", "decision", "proposed meaning", "Claude's reading", "source", "conf.", "labels", "examples"],
     syn: ["phrase", "decision", "proposed meaning", "source", "conf.", "labels", "examples"],
-    guard: ["the label's analyte", "decision", "is not", "extra words", "shown in", "picked: retrieval / Sonnet", "examples"],
+    guard: ["the label's analyte", "relation of the code's analyte", "the code's analyte", "suggestion", "extra words", "shown in", "picked: retrieval / Sonnet", "examples"],
     open: ["term", "decision", "kind", "meaning (type it)", "LOINC hint", "labels", "examples"],
     cue: ["term", "decision", "kind", "labels", "examples"],
   }[v];
@@ -213,7 +242,8 @@ function renderGrid() {
         <td class="num">${esc(r.dev_labels)}</td><td class="ex">${esc(r.examples)}</td>`;
     } else if (v === "guard") {
       const notText = esc(r.not).replace(new RegExp(`(${(r.extra || "").split(/\s+/).filter(Boolean).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") || "$^"})`, "gi"), `<span class="extra">$1</span>`);
-      cells = `<td class="term">${esc(r.base)}</td>${decisionCell(r)}<td>${notText}</td><td class="mono">${esc(r.extra)}</td>
+      const sugg = r.suggested_relation ? `<span class="sugg" data-act="c" title="${esc(r.suggestion_reason || "")} (c takes it)">${esc(r.suggested_relation)}</span>` : "";
+      cells = `<td class="term">${esc(r.base)}</td>${decisionCell(r)}<td>${notText}</td><td>${sugg}</td><td class="mono">${esc(r.extra)}</td>
         <td class="num">${esc(r.items_shown)}</td><td class="num">${esc(r.picked_by_retrieval)} / ${esc(r.picked_by_sonnet)}</td><td class="ex">${esc(r.examples)}</td>`;
     } else if (v === "open") {
       const hint = r.loinc_core ? `${esc(r.loinc_core)} (${esc(r.loinc_share)})` : "";
@@ -269,11 +299,25 @@ function decide(rows, decision, value = "", note) {
 
 function current() { return S.shown[S.cur]; }
 function move(d) { S.cur = Math.min(Math.max(0, S.cur + d), Math.max(0, S.shown.length - 1)); S.editing = null; renderGrid(); scrollCur(); }
-function setView(i) { S.view = VIEWS[i]; S.cur = 0; S.editing = null; sourceOptions(); renderTabs(); renderGrid(); }
+function statusOptions() {
+  const sel = $("status"), keep = sel.value;
+  const opts = S.view.id === "guard"
+    ? [["all", "All rows"], ["undecided", "Undecided"], ["earlier", "Earlier ✓/✗ answers"], ...RELS.map((r) => [r, r])]
+    : [["all", "All rows"], ["undecided", "Undecided"], ["accept", "Accepted"], ["reject", "Rejected"], ["edit", "Edited"]];
+  sel.innerHTML = opts.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join("");
+  sel.value = opts.some(([v]) => v === keep) ? keep : "undecided";
+}
+function setView(i) { S.view = VIEWS[i]; S.cur = 0; S.editing = null; statusOptions(); sourceOptions(); renderTabs(); renderGrid(); }
 
 async function act(kind) {
   const r = current();
   if (!r) return;
+  if (S.view.id === "guard") {
+    const rel = { d: "different", w: "narrower", b: "broader", s: "same" }[kind];
+    if (rel) return decide([r], rel);
+    if (kind === "c" && r.suggested_relation) return decide([r], r.suggested_relation);
+    if (kind === "a" || kind === "r") return;  // guards take a relation, not ✓/✗
+  }
   if (kind === "a") return decide([r], "accept");
   if (kind === "r") return decide([r], "reject");
   if (kind === "u") return decide([r], "undecided");
@@ -282,6 +326,7 @@ async function act(kind) {
   if (kind === "n") {
     const d = dec(S.view.table, r.key);
     if (!d) { window.alert("Accept, reject or edit the row first; the note goes with the decision."); return; }
+    if (isEarlier(S.view.table, d)) { window.alert("Choose a relation first; the note goes with it."); return; }
     const note = window.prompt(`Note for "${r.key}"`, d.note || "");
     if (note === null) return;
     return decide([r], d.decision, d.value, note);
@@ -309,6 +354,16 @@ $("grid").addEventListener("keydown", (e) => {
 });
 for (const id of ["q", "status", "source", "rare"]) $(id).addEventListener(id === "q" ? "input" : "change", () => { S.cur = 0; renderGrid(); });
 $("bulk").addEventListener("click", () => {
+  if (S.view.id === "guard") {
+    // rows answered earlier (✓/✗) are left for the reviewer: a suggestion never overwrites them
+    const rows = S.shown.filter((r) => r.suggested_relation && !dec("guards", r.key));
+    const earlier = S.shown.filter((r) => isEarlier("guards", dec("guards", r.key))).length;
+    const left = earlier ? ` (${earlier} answered earlier ✓/✗ ${earlier > 1 ? "are" : "is"} left for you)` : "";
+    if (!rows.length) { window.alert(`No unanswered row with a suggestion is shown${left}.`); return; }
+    if (!window.confirm(`Take the suggested relation for ${rows.length} shown row${rows.length > 1 ? "s" : ""}${left}?`)) return;
+    for (const rel of RELS) decide(rows.filter((r) => r.suggested_relation === rel), rel);
+    return;
+  }
   const rows = S.shown.filter((r) => r.confidence === "high" && !dec(S.view.table, r.key));
   if (!rows.length) { window.alert("No undecided high-confidence row is shown."); return; }
   if (window.confirm(`Accept ${rows.length} high-confidence row${rows.length > 1 ? "s" : ""} shown here?`)) decide(rows, "accept");
@@ -320,7 +375,7 @@ document.addEventListener("keydown", (e) => {
   const k = e.key;
   if (k === "ArrowDown" || k === "j") { e.preventDefault(); move(1); }
   else if (k === "ArrowUp" || k === "k") { e.preventDefault(); move(-1); }
-  else if (["a", "r", "e", "c", "n", "u"].includes(k)) { e.preventDefault(); act(k); }
+  else if (["a", "r", "e", "c", "n", "u"].includes(k) || (S.view.id === "guard" && ["d", "w", "b", "s"].includes(k))) { e.preventDefault(); act(k); }
   else if (k === "/") { e.preventDefault(); $("q").focus(); }
   else if (/^[1-5]$/.test(k)) setView(+k - 1);
 });
@@ -329,7 +384,7 @@ document.addEventListener("keydown", (e) => {
   try {
     S.data = await api("/api/data");
     $("where").textContent = `${S.data.folder} · decisions saved to decisions.json, approved entries to approved.tsv`;
-    sourceOptions(); renderTabs(); renderGrid();
+    statusOptions(); sourceOptions(); renderTabs(); renderGrid();
   } catch (err) {
     $("banner").textContent = `Could not load: ${err.message}`; $("banner").style.display = "block";
   }
