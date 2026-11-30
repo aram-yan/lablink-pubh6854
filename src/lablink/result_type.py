@@ -29,7 +29,7 @@ _TOKEN = re.compile(r"[a-z0-9]+|[#%]")
 # label cue -> result classes it asks for
 CUES: dict[str, set[str]] = {
     "%": {"fraction"}, "percent": {"fraction"}, "pct": {"fraction"},
-    "#": {"count"}, "absolute": {"count"}, "abs": {"count"}, "count": {"count"},
+    "#": {"count"}, "count": {"count"},
     "cnt": {"count"},
     "ratio": {"ratio", "fraction"}, "index": {"ratio", "fraction"},
     "titer": {"titer"}, "titre": {"titer"},
@@ -38,6 +38,8 @@ CUES: dict[str, set[str]] = {
 }
 # label words that rule a class out
 ANTI_CUES: dict[str, set[str]] = {
+    # "absolute" rules out a fraction; it is a count for cells but a mass for "Absolute A1c"
+    "absolute": {"fraction"}, "abs": {"fraction"},
     "quantitative": {"presence", "interpretation"}, "quant": {"presence", "interpretation"},
     "level": {"presence", "interpretation"}, "value": {"presence", "interpretation"},
     "numerical": {"presence", "interpretation"},

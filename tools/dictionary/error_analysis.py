@@ -14,6 +14,12 @@ the gold (lablink.loinc_families.relate), and answers three questions:
 3. wrong analyte: where is the gold in the list, and how close is the answer
    (shares analyte words, same LOINC class, or neither)?
 
+And, since the LLM stage only chooses among the top --llm-k codes (adjudicate's
+DEFAULT_TOP_N), whether the gold is in that list at each stage (llm_list_recall.tsv),
+and for the items where it is not, what the list holds instead. The final answer
+is the learned reranker followed by the label's result-type cues (the reranker
+alone can override a "#" or "%" in the label).
+
 Writes error_items.json, error_summary.tsv, ask_rule.tsv and error_browser/index.html
 (the page in tools/dictionary/error_browser.html with the data inside; it quotes
 LOINC names, so it stays in the git-ignored results folder; open the file, or serve
@@ -35,12 +41,15 @@ from pathlib import Path
 import pandas as pd
 
 from lablink import approved_dictionary as ad
+from lablink import family_eval as fe
 from lablink import family_retrieval as fr
 from lablink import lab_dictionary as ld
 from lablink import learned_rerank as lr
 from lablink import loinc_families as lf
 from lablink import result_type as rt
+from lablink import specimen as sp
 from lablink import split as split_mod
+from lablink.adjudicate import DEFAULT_TOP_N
 from lablink.cli import _load_items_and_queries
 from lablink.loinc_index import LoincIndex
 
@@ -134,6 +143,8 @@ def main() -> None:
                     help="default: DATA_DIR/processed/loinc_catalog.parquet")
     ap.add_argument("--out", type=Path, default=Path("results/dictionary_apply"))
     ap.add_argument("--folds", type=int, default=5)
+    ap.add_argument("--llm-k", type=int, default=DEFAULT_TOP_N,
+                    help="codes the LLM stage is shown per item")
     args = ap.parse_args()
 
     items, _, gold, _ = _load_items_and_queries(args.data_dir)
@@ -147,18 +158,87 @@ def main() -> None:
     crank = table["common_test_rank"].to_dict()
     klass = table["CLASS"].fillna("").to_dict()
     idx = LoincIndex.from_release(args.release)
-    cls = result_type_parts(args.release).set_index("loinc")["result_class"].to_dict()
+    rt_parts = result_type_parts(args.release)
+    cls = rt_parts.set_index("loinc")["result_class"].to_dict()
     catalog = set(pd.read_parquet(args.catalog or args.data_dir / "processed"
                                   / "loinc_catalog.parquet", columns=["loinc"])["loinc"])
     book = ad.load(args.dictionary)
     fold_of = lr.grouped_folds(dev, folds=args.folds)
 
-    cands = pd.read_parquet(
-        args.lists / "candidates_rerank_hybrid_with_fluid_dict_crossfit_dev.parquet")
-    cands = cands[cands["query_idx"].isin(dev.index)]
+    def dev_only(path: Path) -> pd.DataFrame:
+        t = pd.read_parquet(path)
+        return t[t["query_idx"].isin(dev.index)]
+
     prefs = lr.prefs_by_fold(dev, groups, system_of, fold_of)
-    final = lr.cross_fitted_rerank(lr.build_features(cands, labels, groups, table, prefs),
-                                   dev, fold_of)
+    usage = sp.analyte_defaults(sp.usage_profile(table.reset_index()))
+
+    def stage_lists(hybrid: pd.DataFrame, reranked: pd.DataFrame, defaults, drop) -> dict:
+        rule = {q: sp.rule_prefs(labels[q], items.at[q, "fluid"], defaults) for q in labels}
+        reordered = rt.reorder_result_type(
+            fr.reorder_within_concepts(reranked, parts, lambda q: {}, rule=rule.get),
+            rt_parts, labels, drop_cues=drop)
+        learned = lr.cross_fitted_rerank(
+            lr.build_features(reranked, labels, groups, table, prefs), dev, fold_of)
+        # the label's cues win over the learned order (cue first; otherwise the learned order)
+        cued = rt.reorder_result_type(learned, rt_parts, labels, use_rank=False, drop_cues=drop)
+        return {"1. hybrid search": hybrid, "2. cross-encoder rerank": reranked,
+                "3. reorder (specimen rule) + result type": reordered,
+                "4. learned reranker": learned,
+                "5. learned reranker, then the label's cues": cued}
+
+    settings = {
+        "usual queries": stage_lists(
+            dev_only(args.runs_dir / "candidates_hybrid.parquet"),
+            dev_only(args.runs_dir / "candidates_rerank_hybrid.parquet"), usage, ()),
+        "dictionary queries, held out by fold": stage_lists(
+            dev_only(args.lists / "candidates_hybrid_with_fluid_dict_crossfit_dev.parquet"),
+            dev_only(args.lists / "candidates_rerank_hybrid_with_fluid_dict_crossfit_dev.parquet"),
+            ad.specimen_defaults(usage, book.specimens), book.rejected_cues),
+    }
+    ks = sorted({1, 5, 10, args.llm_k, 30, 50})
+    recall = []
+    for setting, stages in settings.items():
+        for stage, t in stages.items():
+            pos = t[t["loinc"].eq(t["query_idx"].map(dev))].groupby("query_idx")["rank"].min()
+            pos = pos.reindex(dev.index)
+            recall.append({"setting": setting, "stage": stage,
+                           **{f"in top {k}": round(float(pos.le(k).mean()), 4) for k in ks}})
+    pd.DataFrame(recall).to_csv(args.out / "llm_list_recall.tsv", sep="\t", index=False)
+
+    # the saved LLM runs (no new calls): shown the cross-encoder's top 20 of the usual
+    # queries, how often did each pick the right code when it was in the list?
+    shown20 = settings["usual queries"]["2. cross-encoder rerank"]
+    shown20 = shown20[shown20["rank"].le(DEFAULT_TOP_N)].groupby("query_idx")["loinc"].agg(set)
+    llm_runs = []
+    saved = (("Sonnet", "adjudicate_dev"), ("Haiku", "adjudicate_haiku_dev"),
+             ("gemma4 12b (local)", "adjudicate_local_gemma4-12b_dev"),
+             ("qwen3.5 9b (local)", "adjudicate_local_qwen3-5-9b_dev"))
+    for model, run in saved:
+        fname = f"candidates_{run}.parquet"
+        path = args.runs_dir / fname
+        if not path.exists():
+            continue
+        pick = dev_only(path)
+        pick = pick[pick["rank"].eq(1)].set_index("query_idx")["loinc"].reindex(dev.index)
+        shown = pd.Series([dev[q] in shown20.get(q, set()) for q in dev.index], index=dev.index)
+        tiers = pd.Series([fe.tier(a, g, idx) if isinstance(a, str) else "abstain"
+                           for a, g in zip(pick, dev, strict=True)], index=dev.index)
+        near = tiers.isin(["equivalent", "broader", "narrower", "convertible",
+                           "other_specimen_or_method"])
+        for part, m in (("right code shown", shown), ("right code not shown", ~shown)):
+            k = int(m.sum())
+            llm_runs.append({"model": model, "items": part, "n": k,
+                             "picked the right code": round(float(tiers[m].eq("exact").mean()), 4),
+                             "picked a near code": round(float(near[m].mean()), 4),
+                             "abstained": round(float(tiers[m].eq("abstain").mean()), 4),
+                             "picked another code": round(float(
+                                 (~tiers[m].isin(["exact", "abstain"]) & ~near[m]).mean()), 4)})
+    pd.DataFrame(llm_runs).to_csv(args.out / "llm_given_list.tsv", sep="\t", index=False)
+    stages = settings["dictionary queries, held out by fold"]
+    cands = stages["2. cross-encoder rerank"]
+    final = stages["5. learned reranker, then the label's cues"]
+    stage_rank = {name: {int(q): g.sort_values("rank")["loinc"].tolist()
+                         for q, g in t.groupby("query_idx")} for name, t in stages.items()}
     retrieved = {int(q): g.sort_values("rank")["loinc"].tolist()
                  for q, g in cands.groupby("query_idx")}
     ranked = {int(q): g.sort_values("rank")["loinc"].tolist()
@@ -203,14 +283,28 @@ def main() -> None:
         if asks_type or rel == "timing":
             q2_group += " | label silent" if under else \
                 " | label says it" if same_sys else " | other specimen too"
+        k = args.llm_k
+        if g in lst[:k]:
+            llm_class = f"in the top {k}"
+        elif g in lst:
+            llm_class = f"in the 50, below the top {k}"
+        elif g in catalog:
+            llm_class = "not in the 50 (searchable)"
+        else:
+            llm_class = "not in the 50 (not in the catalog)"
         rels = [closeness(c, g, idx, klass) for c in lst]
+        best_k = min(rels[:k], key=CLOSENESS.index) if rels else ""
         best = min(rels, key=CLOSENESS.index) if rels else ""
         closest = lst[rels.index(best)] if rels else ""
         rows.append({
             "q": q, "label": label, "fluid": items.at[q, "fluid"],
             "category": items.at[q, "category"], "fold": fold_of.get(q),
             "kind": kind, "relation": rel, "plain": PLAIN.get(rel, rel),
-            "variant_kind": vkind, "q2_group": q2_group,
+            "variant_kind": vkind, "q2_group": q2_group, "llm_class": llm_class,
+            "closest_in_k_relation": best_k, "closest_in_k_plain": PLAIN.get(best_k, best_k),
+            "closest_in_k_rank": rels.index(best_k) + 1 if best_k else None,
+            "ranks": {name: (r.get(q, []).index(g) + 1 if g in r.get(q, []) else None)
+                      for name, r in stage_rank.items()},
             "silent_type": silent_type, "silent_time": silent_time,
             "underspecified": bool(under),
             "gold_in_catalog": g in catalog,
@@ -259,6 +353,13 @@ def main() -> None:
     for rel, g in wa.groupby("plain"):
         summary.append({"question": "3. another analyte: the top answer", "group": rel,
                         "items": len(g), "share": round(len(g) / n, 4)})
+    for c, g in df.groupby("llm_class"):
+        summary.append({"question": f"LLM list (top {args.llm_k})", "group": c,
+                        "items": len(g), "share": round(len(g) / n, 4)})
+    miss = df[~df["llm_class"].str.startswith("in the top")]
+    for c, g in miss.groupby("closest_in_k_plain"):
+        summary.append({"question": f"LLM list (top {args.llm_k}) misses: closest code shown",
+                        "group": c, "items": len(g), "share": round(len(g) / n, 4)})
     summary.append({"question": "lenient score", "group": "right + underspecified",
                     "items": int((df["kind"].eq("right") | df["underspecified"]).sum()),
                     "share": share(df["kind"].eq("right") | df["underspecified"])})
@@ -282,9 +383,11 @@ def main() -> None:
                     "right or resolved by asking": share((~asked & right) | resolved)})
     pd.DataFrame(ask).to_csv(args.out / "ask_rule.tsv", sep="\t", index=False)
 
-    data = {"items": rows, "summary": summary, "ask": ask,
+    data = {"items": rows, "summary": summary, "ask": ask, "recall": recall, "llm_k": args.llm_k,
+            "llm_runs": llm_runs,
             "pipeline": "dictionary queries (held out by fold) -> cross-encoder rerank -> "
-                        "learned reranker (usual features); dev items only"}
+                        "learned reranker (usual features) -> the label's result-type cues; "
+                        "dev items only"}
     blob = json.dumps(data, ensure_ascii=False, default=str).replace("</", "<\\/")
     (args.out / "error_items.json").write_text(json.dumps(data, ensure_ascii=False,
                                                            default=str, indent=1))
@@ -294,6 +397,8 @@ def main() -> None:
     pd.set_option("display.width", 250)
     print(pd.DataFrame(summary).to_string(index=False))
     print(pd.DataFrame(ask).to_string(index=False))
+    print(pd.DataFrame(recall).to_string(index=False))
+    print(pd.DataFrame(llm_runs).to_string(index=False))
     print("page:", (args.out / "error_browser" / "index.html").resolve())
 
 

@@ -86,6 +86,18 @@ tr.open td { background: var(--info-weak); }
     <p class="note">Click a part of the bar, or any row in the cards below, to list those items at the bottom.</p>
   </section>
 
+  <section class="panel">
+    <h2 id="llm-title">Is the right code in the list the LLM sees?</h2>
+    <p class="note">The LLM stage only chooses among the top codes it is shown, so what counts first is whether the right code is in that list. Share of the dev items whose right code is in the top K, by stage:</p>
+    <div class="scroll"><table id="recall"></table></div>
+    <div class="grid3" style="margin-top:10px">
+      <div><h3>Where the right code is (final ranking)</h3><div id="llm-class"></div></div>
+      <div><h3>When it is not shown: the closest code shown</h3><div id="llm-closest"></div></div>
+    </div>
+    <h3>Saved LLM runs: what they picked, given the cross-encoder's top 20 (usual queries)</h3>
+    <div class="scroll"><table id="llm-runs"></table></div>
+  </section>
+
   <div class="grid3">
     <section class="panel">
       <h2>1. Right code never retrieved</h2>
@@ -113,6 +125,7 @@ tr.open td { background: var(--info-weak); }
       <select id="kind" aria-label="Final class"></select>
       <select id="rel" aria-label="Relation"></select>
       <select id="fluid" aria-label="Fluid"></select>
+      <select id="llm" aria-label="In the LLM list"></select>
       <span class="sub" id="count"></span>
     </div>
     <div class="scroll"><table id="list"></table></div>
@@ -130,7 +143,8 @@ const KINDS = ["right", "near code", "same test, other specimen or method",
 const KCOL = ["var(--c1)", "var(--c2)", "var(--c4)", "var(--c5)", "var(--c6)", "var(--c3)"];
 const AXES = [["comp", "component"], ["prop", "property"], ["time", "time"], ["sys", "specimen"], ["scale", "scale"], ["method", "method"]];
 const items = DATA.items, N = items.length;
-const S = { kind: "", rel: "", fluid: "", q: "", open: null, limit: 100, filter: null, filterName: "" };
+const S = { kind: "", rel: "", fluid: "", llm: "", q: "", open: null, limit: 100, filter: null, filterName: "" };
+const K = DATA.llm_k;
 
 function countBy(arr, f) { const m = new Map(); for (const x of arr) { const k = f(x); m.set(k, (m.get(k) || 0) + 1); } return [...m.entries()].sort((a, b) => b[1] - a[1]); }
 function bars(entries, total, key) {
@@ -148,6 +162,21 @@ function overview() {
   ].map(([t, v]) => `<div class="kpi"><span class="big">${pct(v, N)}</span><span class="sub">${esc(t)} (${v})</span></div>`).join("");
   $("stack").innerHTML = KINDS.map((k, i) => by[k] ? `<span title="${esc(k)}: ${by[k]}" data-kind="${esc(k)}" style="width:${100 * by[k] / N}%;background:${KCOL[i]}"></span>` : "").join("");
   $("legend").innerHTML = KINDS.map((k, i) => `<span><i style="background:${KCOL[i]}"></i>${esc(k)} ${by[k] || 0} (${pct(by[k] || 0, N)})</span>`).join("");
+}
+
+function llmView() {
+  $("llm-title").textContent = `Is the right code in the ${K} codes the LLM sees?`;
+  const ks = Object.keys(DATA.recall[0]).filter((c) => c.startsWith("in top "));
+  const best = Math.max(...DATA.recall.map((r) => r[`in top ${K}`]));
+  $("recall").innerHTML = `<tr><th>queries</th><th>stage</th>${ks.map((k) => `<th>${esc(k)}</th>`).join("")}</tr>` +
+    DATA.recall.map((r) => `<tr><td>${esc(r.setting)}</td><td>${esc(r.stage)}</td>${ks.map((k) => `<td class="num"${k === `in top ${K}` && r[k] === best ? ' style="font-weight:650"' : ""}>${(100 * r[k]).toFixed(1)}%</td>`).join("")}</tr>`).join("");
+  $("llm-class").innerHTML = bars(countBy(items, (r) => r.llm_class), N, "llm_class");
+  const lr = DATA.llm_runs || [];
+  const cols = ["picked the right code", "picked a near code", "abstained", "picked another code"];
+  $("llm-runs").innerHTML = lr.length ? `<tr><th>model</th><th>items</th><th>n</th>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr>` +
+    lr.map((r) => `<tr><td>${esc(r.model)}</td><td>${esc(r.items)}</td><td class="num">${r.n}</td>${cols.map((c) => `<td class="num">${(100 * r[c]).toFixed(1)}%</td>`).join("")}</tr>`).join("") : "<tr><td>No saved runs found.</td></tr>";
+  const miss = items.filter((r) => !r.llm_class.startsWith("in the top"));
+  $("llm-closest").innerHTML = `<p class="note">${miss.length} items (${pct(miss.length, N)}) where the LLM cannot pick the right code.</p>` + bars(countBy(miss, (r) => r.closest_in_k_plain), miss.length, "closest_in_k");
 }
 
 function cards() {
@@ -169,15 +198,18 @@ function cards() {
   $("q3").innerHTML = `<p><b>${wa.length}</b> items (${pct(wa.length, N)}). The right code is in the list, but another analyte is ranked first.</p>
     <h3>Where the right code is</h3>${bars(countBy(wa, rb).sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true })), wa.length, "rankbin")}
     <h3>How close the top answer is</h3>${bars(countBy(wa, (r) => r.plain), wa.length, "plain3")}`;
-  const nearInList = nr.filter((r) => r.gold_in_catalog && ["umbrella (broader or narrower)", "equivalent", "equivalent (MapTo)", "mass vs moles", "same test, other specimen or method"].includes(r.closest_plain)).length;
-  const rank2to5 = wa.filter((r) => r.gold_rank_final <= 5).length;
   const best = DATA.ask.find((a) => a.unsure_at_least === 0.25) || DATA.ask[0];
+  const inK = items.filter((r) => r.llm_class.startsWith("in the top")).length;
+  const below = items.filter((r) => r.llm_class.startsWith("in the 50, below")).length;
+  const searchable = items.filter((r) => r.llm_class === "not in the 50 (searchable)").length;
+  const sonnet = (DATA.llm_runs || []).find((r) => r.model === "Sonnet" && r.items === "right code shown");
+  const suffix = items.filter((r) => r.variant_kind === "suffix").length;
   $("steps").innerHTML = [
-    `<b>Score what cannot be found apart.</b> ${outCat} items (${pct(outCat, N)}) have a gold code outside the catalog. Report them as “gold code not searchable”, or add those codes to the catalog if the gold is right.`,
-    `<b>Accept near codes when the exact one is missing.</b> For ${nearInList} never-retrieved items a near code (umbrella, equivalent, mass/moles, or the same test in another specimen or method) is among the 50. A near-code answer could be reported as “close, review”.`,
-    `<b>Ask the hospital instead of guessing the result type.</b> Asking when a sibling scores at least ${best.unsure_at_least} of the top answer: ${best.asked} items (${pct(best.asked, N)}) would get a question; the gold is among the choices in ${best["asked, gold among the options"]} of them. Right or resolved: ${(100 * best["right or resolved by asking"]).toFixed(1)}% (vs ${pct(items.filter((r) => r.kind === "right").length, N)} answering everything). Lenient scoring that excuses only the underspecified items gives ${pct(items.filter((r) => r.kind === "right" || r.underspecified).length, N)}.`,
-    `<b>Pick the analyte better.</b> In ${rank2to5} of the ${wa.length} wrong-analyte items the right code is already at rank 2–5: a better final pick (reranker features, or an LLM choosing among the top 5) could recover these.`,
-    `<b>Find more right codes.</b> ${nr.length - outCat} searchable gold codes still miss the 50: look at the labels below (filter “not retrieved”) for abbreviations, specimens and near-identical codes the search mixes up.`,
+    `<b>Get the right code into the list.</b> The top ${K} already holds ${inK} of the right codes (${pct(inK, N)}); only ${below} more are in the 50 below rank ${K}. The ${searchable} searchable codes missing from the 50 are the main loss: a deeper first search (top 100–500, then rerank down to ${K}) finds some of them (see FINDINGS.md), the rest need dictionary entries or the hospital's help (cryptic labels).`,
+    `<b>Report unfindable gold codes apart.</b> ${outCat} items (${pct(outCat, N)}) have a gold code outside the catalog (ventilator and vital-sign codes, deprecated codes).`,
+    `<b>Make the LLM pick better when the code is there.</b> ${sonnet ? `Shown the right code, Sonnet picked it ${(100 * sonnet["picked the right code"]).toFixed(1)}% of the time (near code ${(100 * sonnet["picked a near code"]).toFixed(1)}%, abstained ${(100 * sonnet["abstained"]).toFixed(1)}%).` : ""} That loss is now larger than the list's. Show the LLM the learned order and the label's cues, and tell it which differences matter (result type, antibody vs antigen, specimen).`,
+    `<b>Add suffix cues like the result-type cues.</b> ${suffix} answers differ from the gold only by the analyte suffix (Ab vs Ab.IgG, Ag vs Ab, RNA vs Ab, activity): words such as antigen, antibody, IgG, PCR in the label could decide these, as “#” and “%” do for result type.`,
+    `<b>Ask the hospital, or use its units, when the label is silent.</b> ${best.asked} items (${pct(best.asked, N)}) would get a question at the 25% setting; right or resolved ${(100 * best["right or resolved by asking"]).toFixed(1)}%. Lenient scoring that excuses only the underspecified items gives ${pct(items.filter((r) => r.kind === "right" || r.underspecified).length, N)}.`,
   ].map((s) => `<li>${s}</li>`).join("");
 }
 
@@ -186,6 +218,7 @@ function selects() {
   opt("kind", "Any final class", KINDS.map((k) => [k, items.filter((r) => r.kind === k).length]).filter((x) => x[1]));
   opt("rel", "Any relation of the top answer", countBy(items, (r) => r.plain));
   opt("fluid", "Any fluid", countBy(items, (r) => r.fluid));
+  opt("llm", `In the LLM's top ${K} or not`, countBy(items, (r) => r.llm_class));
 }
 
 function filtered() {
@@ -195,6 +228,7 @@ function filtered() {
     if (S.kind && r.kind !== S.kind) return false;
     if (S.rel && r.plain !== S.rel) return false;
     if (S.fluid && r.fluid !== S.fluid) return false;
+    if (S.llm && r.llm_class !== S.llm) return false;
     if (!words.length) return true;
     const hay = `${r.label} ${r.fluid} ${r.gold.code} ${r.gold.name} ${r.top.map((t) => `${t.code} ${t.name}`).join(" ")}`.toLowerCase();
     return words.every((w) => hay.includes(w));
@@ -206,7 +240,8 @@ function compare(r) {
   if (r.closest && !r.top.some((t) => t.code === r.closest.code)) rows.push({ ...r.closest, tag: `closest (#${r.closest_rank})`, rel: r.closest_relation });
   const ask = r.ask_options.length ? `<p class="note">Ask rule: ${r.silent_type ? "the label names no result type, so it" : "the label names a result type, so it would not ask; it"} would offer ${r.ask_options.map((c) => `<span class="mono">${esc(c)}</span>`).join(", ")} (best sibling scores ${(100 * r.ask_unsure).toFixed(0)}% of the top answer)${r.ask_options.includes(r.gold.code) ? " — the gold is among them" : ""}.</p>` : "";
   return `<table class="cmp"><tr><th></th><th>code</th><th>long name</th>${AXES.map((a) => `<th>${a[1]}</th>`).join("")}<th>use rank</th><th>vs gold</th></tr>${rows.map((x) => `<tr class="${x.tag === "gold" ? "gold" : ""}"><td class="num">${esc(x.tag)}</td><td class="mono">${esc(x.code)}</td><td>${esc(x.name)}</td>${AXES.map(([k]) => `<td class="${x.tag !== "gold" && x[k] !== r.gold[k] ? "diff" : ""}">${esc(x[k])}</td>`).join("")}<td class="num">${x.used_rank ?? ""}</td><td>${x.tag === "gold" ? "" : esc(({ same: "right code" })[x.rel] || x.rel)}</td></tr>`).join("")}</table>${ask}
-    <p class="note">Gold rank: retrieval ${r.gold_rank_retrieval ?? "not in the 50"} · final ${r.gold_rank_final ?? "not in the 50"} · label names a result type: ${r.silent_type ? "no" : "yes"} · gold in the catalog: ${r.gold_in_catalog ? "yes" : "no"} (${esc(r.gold.status)}).</p>`;
+    <p class="note">Rank of the right code by stage: ${Object.entries(r.ranks).map(([s, v]) => `${esc(s.replace(/^\d\. /, ""))} <b>${v ?? "–"}</b>`).join(" · ")}. In the LLM's top ${K}: ${esc(r.llm_class)}${r.llm_class.startsWith("in the top") ? "" : `; closest code shown: ${esc(r.closest_in_k_plain)} (#${r.closest_in_k_rank})`}.</p>
+    <p class="note"> label names a result type: ${r.silent_type ? "no" : "yes"} · gold in the catalog: ${r.gold_in_catalog ? "yes" : "no"} (${esc(r.gold.status)}).</p>`;
 }
 
 function renderList() {
@@ -214,7 +249,7 @@ function renderList() {
   $("count").textContent = `${rows.length} items${S.filterName ? ` · ${S.filterName}` : ""}`;
   const shown = rows.slice(0, S.limit);
   const pill = (r) => `<span class="pill ${r.kind === "right" ? "right" : r.underspecified ? "warn" : "no"}">${esc(r.kind)}</span>`;
-  $("list").innerHTML = `<tr><th>label</th><th>fluid</th><th>final class</th><th>top answer vs gold</th><th>gold rank (final)</th><th>top answer</th></tr>` +
+  $("list").innerHTML = `<tr><th>label</th><th>fluid</th><th>final class</th><th>top answer vs gold</th><th>right code's rank (final)</th><th>top answer</th></tr>` +
     shown.map((r) => `<tr class="item ${S.open === r.q ? "open" : ""}" data-q="${r.q}"><td><b>${esc(r.label)}</b></td><td>${esc(r.fluid)}</td><td>${pill(r)}${r.underspecified ? ' <span class="pill warn">label silent</span>' : ""}</td><td>${esc(r.plain)}</td><td class="num">${r.gold_rank_final ?? "–"}</td><td>${esc(r.top[0] ? r.top[0].name : "")}</td></tr>` +
       (S.open === r.q ? `<tr class="detail"><td colspan="6"><div class="scroll">${compare(r)}</div></td></tr>` : "")).join("");
   $("morewrap").style.display = rows.length > S.limit ? "" : "none";
@@ -238,6 +273,8 @@ document.addEventListener("click", (e) => {
       q2group: (r) => r.kind === "same analyte, other result type, timing or variant" && r.q2_group === v,
       rankbin: (r) => r.kind === "another analyte" && ({ "gold at rank 2": r.gold_rank_final <= 2, "gold at rank 3–5": r.gold_rank_final > 2 && r.gold_rank_final <= 5, "gold at rank 6–20": r.gold_rank_final > 5 && r.gold_rank_final <= 20, "gold at rank 21–50": r.gold_rank_final > 20 })[v],
       plain3: (r) => r.kind === "another analyte" && r.plain === v,
+      llm_class: (r) => r.llm_class === v,
+      closest_in_k: (r) => !r.llm_class.startsWith("in the top") && r.closest_in_k_plain === v,
     }[key];
     if (f) return setFilter(v, f);
   }
@@ -246,10 +283,10 @@ document.addEventListener("click", (e) => {
 });
 $("more").addEventListener("click", () => { S.limit += 200; renderList(); });
 $("q").addEventListener("input", (e) => { S.q = e.target.value; renderList(); });
-for (const [id, key] of [["kind", "kind"], ["rel", "rel"], ["fluid", "fluid"]]) {
+for (const [id, key] of [["kind", "kind"], ["rel", "rel"], ["fluid", "fluid"], ["llm", "llm"]]) {
   $(id).addEventListener("change", (e) => { S[key] = e.target.value; S.filter = null; S.filterName = ""; S.open = null; renderList(); });
 }
-overview(); cards(); selects(); renderList();
+overview(); llmView(); cards(); selects(); renderList();
 </script>
 </body>
 </html>

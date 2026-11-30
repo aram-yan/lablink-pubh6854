@@ -29,6 +29,8 @@ def test_label_cues():
     assert rt.label_cues("CD3 %")[0] == {"fraction"}
     assert rt.label_cues("HIT-Ab Numerical Result") == (set(), {"presence", "interpretation"})
     assert rt.label_cues("Glucose") == (set(), set())
+    assert rt.label_cues("Absolute Lymphocyte Count") == ({"count"}, {"fraction"})
+    assert rt.label_cues("Absolute A1c") == (set(), {"fraction"})  # a mass, not a count
 
 
 def _parts():
