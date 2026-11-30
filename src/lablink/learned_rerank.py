@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 
 import numpy as np
 import pandas as pd
@@ -37,11 +37,17 @@ FEATURES = [
 # Aram's specimen rule as features; built by build_features but left out of FEATURES:
 # on dev they added nothing beyond the learned specimen share (specimen_rule_experiment.py)
 RULE_FEATURES = ["spec_rule", "specimen_stated"]
+# the reviewed dictionary's guards (lablink.approved_dictionary): built when guards are given
+GUARD_FEATURES = ["guard_different", "guard_narrower", "guard_broader"]
 _WORDS = re.compile(r"[a-z0-9]+")
 
 
-def _words(text: str) -> set[str]:
-    return set(_WORDS.findall(normalize.normalize_label(text)))
+def _words(text: str, terms: Mapping[str, str] | None = None) -> set[str]:
+    if terms is None:
+        return set(_WORDS.findall(normalize.normalize_label(text)))
+    from lablink import approved_dictionary as ad
+
+    return set(_WORDS.findall(ad.normalize_label(text, terms)))
 
 
 NEEDED = ["query_idx", "rank", "loinc", "score", "retrieval_rank", "retrieval_score"]
@@ -50,7 +56,8 @@ NEEDED = ["query_idx", "rank", "loinc", "score", "retrieval_rank", "retrieval_sc
 def build_features(candidates: pd.DataFrame, labels: Mapping[int, str], groups: pd.Series,
                    index_table: pd.DataFrame, item_prefs: Mapping[int, Mapping],
                    coarse_rank: bool = True, specimen_defaults: Mapping | None = None,
-                   ) -> pd.DataFrame:
+                   terms: Mapping[str, str] | None = None, guards: Mapping | None = None,
+                   drop_cues: Collection[str] = ()) -> pd.DataFrame:
     """One row per (item, candidate) with FEATURES.
 
     candidates: NEEDED columns (a `lablink rerank` table). index_table: the
@@ -59,6 +66,9 @@ def build_features(candidates: pd.DataFrame, labels: Mapping[int, str], groups: 
     coarse_rank puts COMMON_TEST_RANK in coarse buckets, so the model cannot
     learn which code a rank belongs to. specimen_defaults: analyte exceptions to
     the blood default for the spec_rule feature (lablink.specimen.analyte_defaults).
+    terms, guards, drop_cues: the reviewed dictionary (lablink.approved_dictionary): terms
+    rewrite the label for the word features, guards add GUARD_FEATURES, drop_cues are
+    result-type cue words not to use.
     """
     missing = set(NEEDED) - set(candidates.columns)
     if missing:
@@ -67,8 +77,8 @@ def build_features(candidates: pd.DataFrame, labels: Mapping[int, str], groups: 
     out = []
     for q, g in candidates.sort_values(["query_idx", "rank"]).groupby("query_idx", sort=True):
         q = int(q)
-        label_words = _words(labels.get(q, ""))
-        want, avoid = rt.label_cues(labels.get(q, ""))
+        label_words = _words(labels.get(q, ""), terms)
+        want, avoid = rt.label_cues(labels.get(q, ""), drop_cues)
         prefs = fr.prefs_for(groups[q], item_prefs.get(q, {}))
         fluid = str(groups[q]).split("|")[0]
         rule = sp.rule_prefs(labels.get(q, ""), fluid, specimen_defaults)
@@ -87,6 +97,13 @@ def build_features(candidates: pd.DataFrame, labels: Mapping[int, str], groups: 
             best_ce[k] = max(best_ce.get(k, -math.inf), s)
             best_used_concept[k] = min(best_used_concept.get(k, math.inf), u)
             best_used_analyte[a] = min(best_used_analyte.get(a, math.inf), u)
+        flags = [""] * len(codes)
+        if guards is not None:
+            from lablink import approved_dictionary as ad
+
+            flags = ad.guard_flags(labels.get(q, ""), codes,
+                                   dict(zip(codes, info["analyte_core"].fillna(""), strict=True)),
+                                   guards, terms)
         n_concept = pd.Series(concept).value_counts().to_dict()
         n_analyte = pd.Series(analyte).value_counts().to_dict()
         for i, c in enumerate(codes):
@@ -125,6 +142,9 @@ def build_features(candidates: pd.DataFrame, labels: Mapping[int, str], groups: 
                                             in ("XXX", "{Specimen}")),
                 "label_overlap": len(label_words & comp_words) / max(len(comp_words), 1),
                 "extra_words": len(comp_words - label_words - ld.NOT_ANALYTE_WORDS),
+                **({f"guard_{rel}": float(flags[i] == rel) for rel in ("different", "narrower",
+                                                                         "broader")}
+                   if guards is not None else {}),
             })
     return pd.DataFrame(out)
 

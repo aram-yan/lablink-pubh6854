@@ -17,7 +17,7 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from functools import partial
 
 import pandas as pd
@@ -67,9 +67,9 @@ def result_class(prop: str, scale: str = "", divisor: str = "") -> str:
     return "other"
 
 
-def label_cues(label: str) -> tuple[set[str], set[str]]:
-    """(classes the label asks for, classes it rules out)."""
-    toks = _TOKEN.findall(str(label or "").lower())
+def label_cues(label: str, drop: Collection[str] = ()) -> tuple[set[str], set[str]]:
+    """(classes the label asks for, classes it rules out); *drop*: cue words not to use."""
+    toks = [t for t in _TOKEN.findall(str(label or "").lower()) if t not in drop]
     want: set[str] = set()
     avoid: set[str] = set()
     for t in toks:
@@ -103,9 +103,10 @@ def _sort_key(c: str, *, q: int, want: set[str], avoid: set[str], codes: list[st
 def reorder_result_type(candidates: pd.DataFrame, parts: pd.DataFrame,
                         labels: Mapping[int, str],
                         default: Callable[[int, str], float] | None = None,
-                        use_rank: bool = True) -> pd.DataFrame:
+                        use_rank: bool = True, drop_cues: Collection[str] = ()) -> pd.DataFrame:
     """Within result-type siblings, the code matching the label's cue first; with no
     cue, by *default*(query_idx, class) (higher first), then COMMON_TEST_RANK.
+    drop_cues: cue words not to use (rejected in the dictionary review).
 
     parts: loinc, SYSTEM, analyte_core, result_class, common_rank.
     """
@@ -115,7 +116,7 @@ def reorder_result_type(candidates: pd.DataFrame, parts: pd.DataFrame,
     rows = []
     for q, g in candidates.sort_values(["query_idx", "rank"]).groupby("query_idx", sort=True):
         codes = g["loinc"].tolist()
-        want, avoid = label_cues(labels.get(int(q), ""))
+        want, avoid = label_cues(labels.get(int(q), ""), drop_cues)
         slots: dict[tuple, list[int]] = {}
         for i, c in enumerate(codes):
             slots.setdefault((core.get(c, c), system.get(c, "")), []).append(i)

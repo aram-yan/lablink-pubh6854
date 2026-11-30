@@ -242,6 +242,24 @@ def extra_words(base_core: str, other_core: str) -> tuple[str, ...] | None:
     return extra or None
 
 
+def item_guards(label: str, base: str, codes: Iterable[str], core_of: Mapping[str, str]):
+    """(code, (base, other), extra words) for each candidate of one item whose analyte holds
+    *base*'s words plus extra words the label does not name; base is the gold's analyte."""
+    if not base:
+        return
+    label_words = set(tokens(label))
+    if label_words & {"anti", "antibody", "antibodies"}:
+        label_words.add("ab")  # "Anti-HBs" names the antibody
+    for c in codes:
+        other = core_of.get(c, "")
+        if not other or other == base:
+            continue
+        extra = extra_words(base, other)
+        if not extra or set(extra) & label_words:
+            continue  # the label names the extra words: not a guard here
+        yield c, (base.lower(), other.lower()), extra
+
+
 def propose_guards(dev: pd.DataFrame, lists: Mapping[int, list[str]],
                    core_of: Mapping[str, str], first_picks: Mapping[str, Mapping[int, str]],
                    top_n: int = 20) -> pd.DataFrame:
@@ -252,20 +270,8 @@ def propose_guards(dev: pd.DataFrame, lists: Mapping[int, list[str]],
     """
     agg: dict[tuple[str, str], dict] = {}
     for q, label, gold in dev[["query_idx", "label", "gold"]].itertuples(index=False):
-        base = core_of.get(gold, "")
-        if not base:
-            continue
-        label_words = set(tokens(label))
-        if label_words & {"anti", "antibody", "antibodies"}:
-            label_words.add("ab")  # "Anti-HBs" names the antibody
-        for c in lists.get(int(q), [])[:top_n]:
-            other = core_of.get(c, "")
-            if not other or other == base:
-                continue
-            extra = extra_words(base, other)
-            if not extra or set(extra) & label_words:
-                continue  # the label names the extra words: not a guard here
-            key = (base.lower(), other.lower())
+        for c, key, extra in item_guards(label, core_of.get(gold, ""),
+                                         lists.get(int(q), [])[:top_n], core_of):
             a = agg.setdefault(key, {"base": key[0], "not": key[1], "extra": " ".join(extra),
                                      "items_shown": set(), "examples": set(),
                                      **{f"picked_by_{r}": 0 for r in first_picks}})
