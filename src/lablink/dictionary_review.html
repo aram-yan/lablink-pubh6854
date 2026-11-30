@@ -142,8 +142,10 @@ const VIEWS = [
 const SPEC = { b: "blood", s: "split", o: "not blood" };
 const SPEC_CLASS = { blood: "sp-blood", split: "sp-split", "not blood": "sp-not" };
 // views that hide their least important rows unless the box is ticked
-const HIDES = { guard: { text: "include rare guards", hidden: (r) => r.priority === "rare" },
-                spec: { text: "include less used analytes", hidden: (r) => r.priority === "less used" } };
+const HIDES = { guard: { text: "include rare guards", word: "rare", hidden: (r) => r.priority === "rare" },
+                spec: { text: "include less used analytes", word: "less used", hidden: (r) => r.priority === "less used" } };
+// an undecided row the view hides until its box is ticked: optional, counted apart
+const hiddenByDefault = (v, r) => { const h = HIDES[v.id]; return !!h && h.hidden(r) && !decided(v.table, r.key); };
 const S = { data: null, view: VIEWS[0], shown: [], cur: 0, editing: null };
 const SHORT = {
   "LOINC RELATEDNAMES2/SHORTNAME": "LOINC synonyms", "LOINC RELATEDNAMES2": "LOINC synonyms",
@@ -170,13 +172,18 @@ function renderTabs() {
   $("tabs").innerHTML = VIEWS.map((v, i) => {
     const rows = viewRows(v);
     if (!rows.length) return "";
-    const left = rows.filter((r) => !decided(v.table, r.key)).length;
-    return `<button class="${v === S.view ? "on" : ""}" data-i="${i}">${esc(v.label)}<span class="n ${left ? "" : "done"}">${left ? left + " left" : "done"}</span></button>`;
+    const open = rows.filter((r) => !decided(v.table, r.key));
+    const hidden = open.filter((r) => hiddenByDefault(v, r)).length;
+    const left = open.length - hidden;
+    const opt = hidden ? `<span class="n" title="hidden until '${esc(HIDES[v.id].text)}' is ticked">+${hidden} ${esc(HIDES[v.id].word)}</span>` : "";
+    return `<button class="${v === S.view ? "on" : ""}" data-i="${i}">${esc(v.label)}<span class="n ${left ? "" : "done"}">${left ? left + " left" : "done"}</span>${opt}</button>`;
   }).join("");
-  const all = VIEWS.flatMap((v) => viewRows(v).map((r) => [v.table, r.key]));
-  const done = all.filter(([t, k]) => decided(t, k)).length;
-  $("progress").style.width = `${all.length ? (100 * done / all.length).toFixed(1) : 0}%`;
-  $("progress-text").textContent = `${done} of ${all.length} decided`;
+  const all = VIEWS.flatMap((v) => viewRows(v).map((r) => [v, r]));
+  const done = all.filter(([v, r]) => decided(v.table, r.key)).length;
+  const optional = all.filter(([v, r]) => hiddenByDefault(v, r)).length;
+  const main = all.length - optional;
+  $("progress").style.width = `${main ? (100 * done / main).toFixed(1) : 0}%`;
+  $("progress-text").textContent = `${done} of ${main} decided` + (optional ? ` · ${optional} rare or less used rows left, optional` : "");
 }
 
 function sourceOptions() {
@@ -274,7 +281,10 @@ function renderGrid() {
            "dev items: gold in blood", "examples: label [fluid] → gold specimen"],
   }[v];
   if (!S.shown.length) {
-    $("grid").innerHTML = `<tbody><tr><td class="empty">Nothing here with these filters.</td></tr></tbody>`;
+    const n = hide && !$("rare").checked ? viewRows(S.view).filter((r) => hiddenByDefault(S.view, r)).length : 0;
+    const more = n ? ` ${n} ${esc(hide.word)} row${n > 1 ? "s" : ""} without a decision ${n > 1 ? "are" : "is"} hidden. <button class="btn" id="show-hidden">${esc(hide.text)}</button>` : "";
+    $("grid").innerHTML = `<tbody><tr><td class="empty">Nothing here with these filters.${more}</td></tr></tbody>`;
+    if (n) $("show-hidden").addEventListener("click", () => { $("rare").checked = true; S.cur = 0; renderGrid(); });
     return;
   }
   const body = S.shown.map((r, i) => {
