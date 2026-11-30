@@ -89,7 +89,8 @@ def main() -> None:
     args = ap.parse_args()
 
     items, _, gold, _ = _load_items_and_queries(args.data_dir)
-    dev = split_mod.gold_by_part(gold, items, split_mod.read_split(args.split))["dev"].dropna()
+    dev_all = split_mod.gold_by_part(gold, items, split_mod.read_split(args.split))["dev"]
+    dev = dev_all.dropna()
     labels = {int(q): items.at[q, "label"] for q in dev.index}
     fluids = {int(q): items.at[q, "fluid"] for q in dev.index}
     groups = fr.item_groups(items)
@@ -102,6 +103,12 @@ def main() -> None:
     idx = LoincIndex.from_release(args.release)
     book = ad.load(args.dictionary)
     fold_of = lr.grouped_folds(dev, folds=args.folds)
+    # held out: the terms dev labels of other folds use (as label_only_run.py --crossfit)
+    used = {int(q): ad.terms_in(items.at[q, "label"], book.terms) for q in dev_all.index}
+    fold_terms = {}
+    for f in set(fold_of.values()):
+        seen = set().union(*(u for q, u in used.items() if fold_of.get(q) != f))
+        fold_terms[f] = {t: m for t, m in book.terms.items() if t in seen}
 
     def lists_of(path: Path) -> pd.DataFrame:
         t = pd.read_parquet(path)
@@ -146,8 +153,8 @@ def main() -> None:
     def guarded(t, held_out, relations, terms):
         if not held_out:
             return ad.apply_guards(t, labels, core_of, book.guards, terms, relations)
-        return by_fold(t, fold_of, lambda p, k: ad.apply_guards(p, labels, core_of,
-                                                               fold_guards[k], terms, relations))
+        return by_fold(t, fold_of, lambda p, k: ad.apply_guards(
+            p, labels, core_of, fold_guards[k], fold_terms[k] if terms else None, relations))
 
     all_rel = ("different", "narrower", "broader")
     for setting in sets:
@@ -198,7 +205,8 @@ def main() -> None:
         if held_out:
             feats_d = by_fold(cands, fold_of, lambda p, k, grp=grp, prefs=prefs, build=build:
                               lr.build_features(p, labels, grp, table, prefs,
-                                                guards=fold_guards[k], **build))
+                                                guards=fold_guards[k],
+                                                **{**build, "terms": fold_terms[k]}))
         else:
             feats_d = lr.build_features(cands, labels, grp, table, prefs, guards=book.guards,
                                         **build)
