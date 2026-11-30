@@ -82,7 +82,7 @@ def main() -> None:
     ap.add_argument("--dictionary", type=Path, default=Path("results/dictionary"))
     ap.add_argument("--lists", type=Path, default=Path("results/dictionary_apply"),
                     help="where label_only_run.py --dictionary wrote its lists")
-    ap.add_argument("--label-only", type=Path, default=Path("results/label_only/plain"),
+    ap.add_argument("--label-only", type=Path, default=Path("results/label_only"),
                     help="label-only lists without the dictionary")
     ap.add_argument("--out", type=Path, default=Path("results/dictionary_apply"))
     ap.add_argument("--folds", type=int, default=5)
@@ -179,6 +179,10 @@ def main() -> None:
                 for rel, gname in ((("different",), "guards: different"), (all_rel, "guards: all")):
                     score(setting, "reorder + result type", f"{name}, {gname}{g_note}",
                           guarded(t, held_out, rel, terms))
+                    if label_only:  # the label-only lists use every term; guards held out too
+                        score(setting, "reorder + result type",
+                              f"{name}, {gname}, guards held out by fold",
+                              guarded(t, True, rel, terms))
         # ---- 3. the learned reranker
         grp = no_groups if label_only else groups
         prefs = lr.prefs_by_fold(dev, grp, system_of, fold_of)
