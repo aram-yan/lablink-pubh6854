@@ -143,6 +143,9 @@ def main() -> None:
                     help="default: DATA_DIR/processed/loinc_catalog.parquet")
     ap.add_argument("--out", type=Path, default=Path("results/dictionary_apply"))
     ap.add_argument("--folds", type=int, default=5)
+    ap.add_argument("--more-runs", type=Path, nargs="*", default=[],
+                    help="folders with more saved dev LLM runs "
+                    "(candidates_adjudicate_*dev*.parquet, e.g. the Pegasus runs); read only")
     ap.add_argument("--llm-k", type=int, default=DEFAULT_TOP_N,
                     help="codes the LLM stage is shown per item")
     args = ap.parse_args()
@@ -213,12 +216,23 @@ def main() -> None:
     saved = (("Sonnet", "adjudicate_dev"), ("Haiku", "adjudicate_haiku_dev"),
              ("gemma4 12b (local)", "adjudicate_local_gemma4-12b_dev"),
              ("qwen3.5 9b (local)", "adjudicate_local_qwen3-5-9b_dev"))
-    for model, run in saved:
-        fname = f"candidates_{run}.parquet"
-        path = args.runs_dir / fname
-        if not path.exists():
+    paths = [(m, args.runs_dir / f"candidates_{run}.parquet") for m, run in saved]
+    for folder in args.more_runs:
+        for path in sorted(folder.glob("candidates_adjudicate_*dev*.parquet")):
+            meta = path.with_name(path.name.replace("candidates_", "metrics_", 1)) \
+                .with_suffix(".json")
+            m = json.loads(meta.read_text()) if meta.exists() else {}
+            if int(m.get("top_n") or DEFAULT_TOP_N) != DEFAULT_TOP_N or \
+                    "rerank_hybrid" not in str(m.get("input", "")):
+                continue  # only runs shown the same list
+            where = " (Pegasus)" if "pegasus" in path.name else ""
+            paths.append((f"{m.get('model', path.stem)}{where}", path))
+    ours = settings["usual queries"]["5. learned reranker, then the label's cues"]
+    paths.insert(0, ("our learned reranker + cues, no LLM (same lists)", ours))
+    for model, path in paths:
+        if isinstance(path, Path) and not path.exists():
             continue
-        pick = dev_only(path)
+        pick = dev_only(path) if isinstance(path, Path) else path
         pick = pick[pick["rank"].eq(1)].set_index("query_idx")["loinc"].reindex(dev.index)
         shown = pd.Series([dev[q] in shown20.get(q, set()) for q in dev.index], index=dev.index)
         tiers = pd.Series([fe.tier(a, g, idx) if isinstance(a, str) else "abstain"
