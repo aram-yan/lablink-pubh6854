@@ -49,14 +49,16 @@ NEEDED = ["query_idx", "rank", "loinc", "score", "retrieval_rank", "retrieval_sc
 
 def build_features(candidates: pd.DataFrame, labels: Mapping[int, str], groups: pd.Series,
                    index_table: pd.DataFrame, item_prefs: Mapping[int, Mapping],
-                   coarse_rank: bool = True) -> pd.DataFrame:
+                   coarse_rank: bool = True, specimen_defaults: Mapping | None = None,
+                   ) -> pd.DataFrame:
     """One row per (item, candidate) with FEATURES.
 
     candidates: NEEDED columns (a `lablink rerank` table). index_table: the
     `lablink loinc-index` table (LOINC_NUM index). item_prefs: query_idx ->
     learned specimen preferences (cross-fitted for items the model trains on).
     coarse_rank puts COMMON_TEST_RANK in coarse buckets, so the model cannot
-    learn which code a rank belongs to.
+    learn which code a rank belongs to. specimen_defaults: analyte exceptions to
+    the blood default for the spec_rule feature (lablink.specimen.analyte_defaults).
     """
     missing = set(NEEDED) - set(candidates.columns)
     if missing:
@@ -69,7 +71,7 @@ def build_features(candidates: pd.DataFrame, labels: Mapping[int, str], groups: 
         want, avoid = rt.label_cues(labels.get(q, ""))
         prefs = fr.prefs_for(groups[q], item_prefs.get(q, {}))
         fluid = str(groups[q]).split("|")[0]
-        rule = sp.rule_prefs(labels.get(q, ""), fluid)
+        rule = sp.rule_prefs(labels.get(q, ""), fluid, specimen_defaults)
         stated = float(sp.names_specimen(labels.get(q, ""), fluid))
         codes = g["loinc"].tolist()
         info = ix.reindex(codes)
@@ -104,7 +106,7 @@ def build_features(candidates: pd.DataFrame, labels: Mapping[int, str], groups: 
                 "concept_in_list": n_concept[concept[i]],
                 "analyte_in_list": n_analyte[analyte[i]],
                 "spec_pref": prefs.get(str(r.get("SYSTEM", "")), 0.0),
-                "spec_rule": rule.get(r.get("SYSTEM", "")),
+                "spec_rule": rule.weight(r.get("SYSTEM", ""), r.get("COMPONENT", "")),
                 "specimen_stated": stated,
                 "cue_match": ((klass in want) - (klass in avoid)) if (want or avoid) else 0,
                 "log_common_rank": (math.floor(math.log1p(used)) if coarse_rank

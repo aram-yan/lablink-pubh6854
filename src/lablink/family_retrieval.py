@@ -96,6 +96,13 @@ def reorder_within_concepts(
     """
     info = parts.set_index("loinc")
     concept, system, crank = info["concept"], info["SYSTEM"], info["common_rank"]
+    component = info["COMPONENT"] if "COMPONENT" in info else pd.Series(dtype=str)
+
+    def rule_weight(weight, c: str) -> float:  # analyte exceptions when the rule has them
+        if hasattr(weight, "weight"):
+            return weight.weight(system.get(c, ""), component.get(c))
+        return weight.get(system.get(c, ""), 0.0)
+
     rows = []
     for q, g in candidates.sort_values(["query_idx", "rank"]).groupby("query_idx", sort=True):
         codes = g["loinc"].tolist()
@@ -109,7 +116,7 @@ def reorder_within_concepts(
             if len(pos) < 2:
                 continue
             members = sorted((codes[i] for i in pos), key=lambda c: (
-                -weight.get(system.get(c, ""), 0.0), -prefs.get(system.get(c, ""), 0.0),
+                -rule_weight(weight, c), -prefs.get(system.get(c, ""), 0.0),
                 crank.get(c, math.inf), codes.index(c)))
             for i, c in zip(pos, members, strict=True):
                 new[i] = c

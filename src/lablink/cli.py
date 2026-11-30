@@ -525,6 +525,9 @@ def loinc_browser_cmd(release: Path | None, data_dir: Path, port: int,
 @click.option("--specimen-rule/--no-specimen-rule", default=True, show_default=True,
               help="when ordering, rank first the specimen the label or fluid names, else "
               "blood, serum or plasma")
+@click.option("--specimen-exceptions/--no-specimen-exceptions", default=True, show_default=True,
+              help="with --specimen-rule: analytes LOINC usage measures mostly outside blood "
+              "default to their usual specimen; split ones keep it close behind blood")
 @click.option("--group/--no-group", default=False, show_default=True,
               help="keep each concept's codes together and add display text for the LLM")
 @click.option("--top-n", type=int, default=20, show_default=True,
@@ -537,8 +540,8 @@ def loinc_browser_cmd(release: Path | None, data_dir: Path, port: int,
               help="names OUT_DIR/candidates_<run>.parquet and metrics_<run>.json")
 def family_prep_cmd(
     candidates_path: Path | None, data_dir: Path, catalog_path: Path, release: Path | None,
-    split_path: Path, part: str, order: bool, specimen_rule: bool, group: bool, top_n: int,
-    folds: int,
+    split_path: Path, part: str, order: bool, specimen_rule: bool, specimen_exceptions: bool,
+    group: bool, top_n: int, folds: int,
     out_dir: Path, run_name: str | None,
 ) -> None:
     """Prepare a candidate table with LOINC families: reorder within a test concept
@@ -570,7 +573,9 @@ def family_prep_cmd(
             from lablink import specimen as sp
 
             label_of, fluid_of = items["label"].tolist(), items["fluid"].tolist()
-            rule = lambda q: sp.rule_prefs(label_of[q], fluid_of[q])  # noqa: E731
+            defaults = (sp.analyte_defaults(sp.usage_profile(parts))
+                        if specimen_exceptions else None)
+            rule = lambda q: sp.rule_prefs(label_of[q], fluid_of[q], defaults)  # noqa: E731
         out = fr.reorder_within_concepts(out, parts, lookup, rule=rule)
     if group:
         names = pd.read_parquet(catalog_path, columns=["loinc", "LONG_COMMON_NAME"]) \
@@ -583,7 +588,9 @@ def family_prep_cmd(
     out.to_parquet(table, index=False)
     metrics = {"stage": "family_prep", "input": str(candidates_path), "release": str(release),
                "part": part, "order": order,
-               "specimen_rule": specimen_rule if order else None, "group": group,
+               "specimen_rule": specimen_rule if order else None,
+               "specimen_exceptions": specimen_exceptions if order and specimen_rule else None,
+               "group": group,
                "top_n": top_n if group else None,
                "folds": folds if order and part == "dev" else None,
                "n_items": int(out["query_idx"].nunique()), "candidates": str(table)}

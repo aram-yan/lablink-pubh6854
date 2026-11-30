@@ -40,7 +40,8 @@ def test_broader_specimens_fit_halfway_and_other_persons_never():
 
 
 def test_names_specimen():
-    assert not sp.names_specimen("Glucose") and not sp.names_specimen("Glucose", "Blood")
+    assert not sp.names_specimen("Glucose") and not sp.names_specimen("Glucose", "Fluid")
+    assert sp.names_specimen("Glucose", "Blood")  # the fluid says blood: stated
     assert sp.names_specimen("Glucose", "Urine") and sp.names_specimen("Albumin, Blood")
 
 
@@ -58,3 +59,39 @@ def test_rule_goes_before_learned_shares_in_the_reorder():
     rule = {0: sp.rule_prefs("Sodium")}
     out = fr.reorder_within_concepts(cands, parts, learned, rule=rule.get)
     assert out["loinc"].tolist() == ["B", "S", "U"]  # blood default, then the shares
+
+
+def _usage_table():
+    rows = [  # (code, component, system, rank)
+        ("1", "Creatinine", "Ser/Plas", 4), ("2", "Creatinine", "Urine", 150),
+        ("3", "Albumin/Creatinine", "Urine", 60), ("4", "Protein/Creatinine", "Urine", 90),
+        ("5", "Ketones", "Urine", 60), ("6", "Ketones", "Ser/Plas", 900),
+        ("7", "Glucose", "Ser/Plas", 2), ("8", "Glucose", "Urine", 300),
+        ("9", "Albumin", "Ser/Plas", 30), ("10", "Albumin", "Urine", 40),
+        ("11", "Ketones", "XXX", 5),  # unspecified: counts for neither side
+    ]
+    return pd.DataFrame(rows, columns=["LOINC_NUM", "COMPONENT", "SYSTEM", "common_test_rank"])
+
+
+def test_usage_profile_verdicts():
+    prof = sp.usage_profile(_usage_table())
+    assert prof.loc["ketones", "default"] == "not blood"  # mostly measured in urine
+    assert prof.loc["glucose", "default"] == "blood"
+    assert prof.loc["albumin", "default"] == "split"  # 40% of its usage is urine
+    # creatinine alone is mostly serum, but most codes that involve it (as divisor) are urine
+    assert prof.loc["creatinine", "usage_non_blood"] < 0.25
+    assert prof.loc["creatinine", "code_share_non_blood"] == 0.75
+    assert prof.loc["creatinine", "default"] == "split"
+    assert prof.loc["ketones", "usual_non_blood"] == "Urine"
+
+
+def test_exceptions_apply_only_when_nothing_is_stated():
+    defaults = sp.analyte_defaults(sp.usage_profile(_usage_table()))
+    silent = sp.rule_prefs("Ketones", None, defaults)
+    assert silent.weight("Urine", "Ketones") == 1.0 and silent.weight("Ser/Plas", "Ketones") == 0.5
+    assert silent.weight("Ser/Plas", "Glucose") == 1.0 and silent.weight("Urine", "Glucose") == 0
+    split = sp.rule_prefs("Creatinine", None, defaults)
+    assert split.weight("Ser/Plas", "Creatinine") == 1.0
+    assert split.weight("Urine", "Creatinine") == 0.5  # close behind, not pushed down
+    stated = sp.rule_prefs("Ketones", "Blood", defaults)  # the fluid says blood
+    assert stated.weight("Ser/Plas", "Ketones") == 1.0 and stated.weight("Urine", "Ketones") == 0

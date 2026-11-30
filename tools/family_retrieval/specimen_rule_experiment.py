@@ -96,6 +96,10 @@ def main() -> None:
     learned_lo = fr.cross_fitted_prefs(dev, no_groups, system_of, folds=args.folds)
     with_fluid = {q: sp.rule_prefs(labels[q], fluids[q]) for q in labels}
     label_only = {q: sp.rule_prefs(labels[q]) for q in labels}
+    # analyte exceptions to the blood default, from LOINC usage ranks (LOINC table only)
+    defaults = sp.analyte_defaults(sp.usage_profile(table.reset_index()))
+    with_fluid_x = {q: sp.rule_prefs(labels[q], fluids[q], defaults) for q in labels}
+    label_only_x = {q: sp.rule_prefs(labels[q], None, defaults) for q in labels}
 
     def by(prefs, grp):
         return lambda q: fr.prefs_for(grp[q], prefs.get(q, {}))
@@ -107,9 +111,11 @@ def main() -> None:
         "learned (fluid|category)": (by(learned, groups), None),
         "rule (label, fluid)": (none, with_fluid.get),
         "rule, then learned": (by(learned, groups), with_fluid.get),
+        "rule with exceptions (label, fluid)": (none, with_fluid_x.get),
         "label only: learned (no groups)": (by(learned_lo, no_groups), None),
         "label only: rule": (none, label_only.get),
         "label only: rule, then learned": (by(learned_lo, no_groups), label_only.get),
+        "label only: rule with exceptions": (none, label_only_x.get),
     }
     rows, tops = [], {}
     for name, how in variants.items():
@@ -126,8 +132,11 @@ def main() -> None:
     for setting, grp in (("label, fluid, category", groups), ("label only", no_groups)):
         prefs = lr.prefs_by_fold(dev, grp, system_of, fold_of)
         feats = lr.build_features(cands, labels, grp, table, prefs, coarse_rank=True)
-        for cols, name in ((old, "without the rule"), (new, "with the rule")):
-            ranked = lr.cross_fitted_rerank(feats, dev, fold_of, columns=cols)
+        feats_x = lr.build_features(cands, labels, grp, table, prefs, coarse_rank=True,
+                                    specimen_defaults=defaults)
+        for f, cols, name in ((feats, old, "without the rule"), (feats, new, "with the rule"),
+                              (feats_x, new, "with the rule and exceptions")):
+            ranked = lr.cross_fitted_rerank(f, dev, fold_of, columns=cols)
             rows.append(score(f"{setting}: {name}", "learned reranker", ranked))
             tops[f"learned, {setting}: {name}"] = \
                 ranked[ranked["rank"].eq(1)].set_index("query_idx")["loinc"]

@@ -23,15 +23,17 @@ import pandas as pd
 from lablink import specimen as sp
 
 # (setting, by-item column) pairs worth comparing; columns are "top1 ok: <variant>"
+_LABEL_ONLY = ["no within-concept reorder", "label only: learned (no groups)",
+               "label only: rule", "label only: rule with exceptions",
+               "learned, label only: without the rule", "learned, label only: with the rule",
+               "learned, label only: with the rule and exceptions"]
 SHOWN = {
     "with fluid": ["no within-concept reorder", "learned (fluid|category)",
-                   "rule (label, fluid)", "learned, label, fluid, category: without the rule"],
-    "label only": ["no within-concept reorder", "label only: learned (no groups)",
-                   "label only: rule", "learned, label only: without the rule",
-                   "learned, label only: with the rule"],
-    "label + rule in query": ["no within-concept reorder", "label only: learned (no groups)",
-                              "label only: rule", "learned, label only: without the rule",
-                              "learned, label only: with the rule"],
+                   "rule (label, fluid)", "rule with exceptions (label, fluid)",
+                   "learned, label, fluid, category: without the rule",
+                   "learned, label, fluid, category: with the rule and exceptions"],
+    "label only": _LABEL_ONLY,
+    "label + rule in query": _LABEL_ONLY,
 }
 
 
