@@ -61,6 +61,10 @@ tr { cursor: pointer; }
 .pill.narrower, .pill.broader { background: var(--ed-weak); color: var(--ed); }
 .pill.same { background: var(--ok-weak); color: var(--ok); }
 .pill.earlier { border: 1px dashed var(--muted); }
+.pill.sp-blood { background: var(--ok-weak); color: var(--ok); }
+.pill.sp-split { background: var(--ed-weak); color: var(--ed); }
+.pill.sp-not { background: var(--no-weak); color: var(--no); }
+.changed { font-size: 11.5px; color: #9a5b00; display: block; }
 .defs { display: none; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin-bottom: 10px; font-size: 13px; }
 .defs b { font-weight: 650; }
 .sugg { color: var(--accent); text-decoration: underline dotted; cursor: pointer; white-space: nowrap; }
@@ -97,7 +101,7 @@ kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-
       <option value="accept">Accepted</option><option value="reject">Rejected</option><option value="edit">Edited</option>
     </select>
     <select id="source" aria-label="Source"><option value="">Any source</option></select>
-    <label class="sub" id="rare-box" style="display:none"><input type="checkbox" id="rare"> include rare guards</label>
+    <label class="sub" id="rare-box" style="display:none"><input type="checkbox" id="rare"> <span id="rare-text">include rare guards</span></label>
     <button class="btn" id="bulk" title="Accept every shown, undecided row with confidence 'high'">Accept shown high-confidence</button>
     <span class="sub" id="count"></span>
   </div>
@@ -106,12 +110,19 @@ kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-
     <b>w</b> narrower: a kind, part or specimen of it (creatinine in pleural fluid, variant lymphocytes, LDH-1) ·
     <b>b</b> broader: it and more (influenza A &amp; B panel, monocytes+macrophages) ·
     <b>s</b> same · <b>c</b> take the suggestion.</div>
+  <div class="defs" id="defs-spec">Which specimen should LabLink assume for this analyte when <b>neither the label nor the fluid</b> names one?
+    <b>b</b> blood: blood, serum or plasma (the general rule) ·
+    <b>s</b> split: blood first, the usual other specimens close behind (creatinine: urine) ·
+    <b>o</b> not blood: the usual other specimens first, blood behind (ketones: urine) ·
+    <b>e</b> edit the usual specimens (LOINC systems, comma-separated) · <b>c</b> take the suggestion.
+    The suggestion comes from LOINC's usage ranks (COMMON_TEST_RANK); examples are dev items whose label names no specimen, as label [MIMIC fluid] → gold code's specimen.</div>
   <div class="panel"><table id="grid"></table></div>
   <p class="help"><kbd>↑</kbd><kbd>↓</kbd> or <kbd>j</kbd><kbd>k</kbd> move · <kbd>a</kbd> accept · <kbd>r</kbd> reject ·
     <kbd>e</kbd> edit the meaning (<kbd>Enter</kbd> saves, <kbd>Esc</kbd> cancels) · <kbd>c</kbd> take Claude's reading or suggestion ·
     on guards <kbd>d</kbd> different <kbd>w</kbd> narrower <kbd>b</kbd> broader <kbd>s</kbd> same ·
-    <kbd>n</kbd> note · <kbd>u</kbd> undo the decision · <kbd>/</kbd> search · <kbd>1</kbd>–<kbd>5</kbd> tabs.
-    Each decision is saved at once; approved.tsv is rewritten with every accepted or edited entry.</p>
+    on specimen defaults <kbd>b</kbd> blood <kbd>s</kbd> split <kbd>o</kbd> not blood <kbd>e</kbd> usual specimens ·
+    <kbd>n</kbd> note · <kbd>u</kbd> undo the decision · <kbd>/</kbd> search · <kbd>1</kbd>–<kbd>6</kbd> tabs.
+    Each decision is saved at once; approved.tsv is rewritten with every approved entry.</p>
 </main>
 
 <script>
@@ -126,7 +137,13 @@ const VIEWS = [
   { id: "guard", label: "Not a synonym", table: "guards", rows: () => true, editable: false },
   { id: "open", label: "Left open", table: "abbreviations", rows: (r) => OPEN.includes(r.kind), editable: true },
   { id: "cue", label: "Cue words", table: "abbreviations", rows: (r) => CUES.includes(r.kind), editable: false },
+  { id: "spec", label: "Specimen defaults", table: "specimens", rows: () => true, editable: true },
 ];
+const SPEC = { b: "blood", s: "split", o: "not blood" };
+const SPEC_CLASS = { blood: "sp-blood", split: "sp-split", "not blood": "sp-not" };
+// views that hide their least important rows unless the box is ticked
+const HIDES = { guard: { text: "include rare guards", hidden: (r) => r.priority === "rare" },
+                spec: { text: "include less used analytes", hidden: (r) => r.priority === "less used" } };
 const S = { data: null, view: VIEWS[0], shown: [], cur: 0, editing: null };
 const SHORT = {
   "LOINC RELATEDNAMES2/SHORTNAME": "LOINC synonyms", "LOINC RELATEDNAMES2": "LOINC synonyms",
@@ -146,11 +163,13 @@ const dec = (table, key) => (S.data.decisions[table] || {})[key];
 const RELS = ["different", "narrower", "broader", "same"];
 const isEarlier = (table, d) => table === "guards" && d && ["accept", "reject"].includes(d.decision);
 const decided = (table, key) => { const d = dec(table, key); return !!d && !isEarlier(table, d); };
-function viewRows(v) { return S.data.tables[v.table].filter(v.rows); }
+function viewRows(v) { return (S.data.tables[v.table] || []).filter(v.rows); }
+const hasRows = (v) => viewRows(v).length > 0;
 
 function renderTabs() {
   $("tabs").innerHTML = VIEWS.map((v, i) => {
     const rows = viewRows(v);
+    if (!rows.length) return "";
     const left = rows.filter((r) => !decided(v.table, r.key)).length;
     return `<button class="${v === S.view ? "on" : ""}" data-i="${i}">${esc(v.label)}<span class="n ${left ? "" : "done"}">${left ? left + " left" : "done"}</span></button>`;
   }).join("");
@@ -174,9 +193,11 @@ function filtered() {
     const d = dec(S.view.table, r.key);
     if (st === "undecided" && decided(S.view.table, r.key)) return false;
     if (st === "earlier" && !isEarlier(S.view.table, d)) return false;
-    if (!["all", "undecided", "earlier"].includes(st) && (!d || d.decision !== st)) return false;
+    if (st === "changed" && (!d || d.decision === r.default)) return false;
+    if (!["all", "undecided", "earlier", "changed"].includes(st) && (!d || d.decision !== st)) return false;
     if (src && (r.source || r.priority) !== src) return false;
-    if (S.view.id === "guard" && !$("rare").checked && r.priority === "rare" && !decided(S.view.table, r.key)) return false;
+    const hide = HIDES[S.view.id];
+    if (hide && !$("rare").checked && hide.hidden(r) && !decided(S.view.table, r.key) && !src) return false;
     const hay = Object.values(r).join(" ").toLowerCase() + " " + (d ? `${d.value} ${d.note}` : "");
     return words.every((w) => hay.includes(w));
   });
@@ -191,8 +212,29 @@ function guardCell(r) {
   return `<td class="acts">${pill} <button data-act="d" title="different (d)">different</button><button data-act="w" title="narrower (w)">narrower</button><button data-act="b" title="broader (b)">broader</button><button data-act="s" title="same (s)">same</button>${note}</td>`;
 }
 
+function specCell(r) {
+  const d = dec("specimens", r.key);
+  const pill = d ? `<span class="pill ${SPEC_CLASS[d.decision] || ""}">${esc(d.decision)}</span>` : `<span class="pill">undecided</span>`;
+  const changed = d && d.decision !== r.default ? `<span class="changed">changed from ${esc(r.default)}</span>` : "";
+  const note = d && d.note ? `<span class="note">${esc(d.note)}</span>` : "";
+  return `<td class="acts">${pill} <button data-act="b" title="blood, serum or plasma (b)">blood</button><button data-act="s" title="blood first, the usual specimens close behind (s)">split</button><button data-act="o" title="the usual specimens first (o)">not blood</button>${changed}${note}</td>`;
+}
+
+function usualCell(r, i) {
+  const d = dec("specimens", r.key);
+  if (S.editing === i) {
+    return `<td><input type="text" class="editbox" id="editbox" value="${esc(d && d.value ? d.value : r.usual_non_blood)}" placeholder="LOINC systems, comma-separated"></td>`;
+  }
+  if (d && d.decision === "blood") return `<td class="ex"><s>${esc(r.usual_non_blood)}</s></td>`;
+  const val = d && d.value ? `<span class="val">→ ${esc(d.value)}</span>` : "";
+  return `<td>${esc(r.usual_non_blood)} <button class="btn" data-act="e" title="edit the usual specimens (e)" style="padding:0 5px">✎</button>${val}</td>`;
+}
+
+const pct = (x) => (x === "" || x === undefined || x === null ? "" : `${Math.round(100 * +x)}%`);
+
 function decisionCell(r) {
   if (S.view.id === "guard") return guardCell(r);
+  if (S.view.id === "spec") return specCell(r);
   const d = dec(S.view.table, r.key);
   const pill = d ? `<span class="pill ${d.decision}">${d.decision === "accept" ? "accepted" : d.decision === "reject" ? "rejected" : "edited"}</span>` : `<span class="pill">undecided</span>`;
   const val = d && d.decision === "edit" ? `<span class="val">→ ${esc(d.value)}</span>` : "";
@@ -213,10 +255,13 @@ function renderGrid() {
   S.shown = filtered();
   if (S.cur >= S.shown.length) S.cur = Math.max(0, S.shown.length - 1);
   $("count").textContent = `${S.shown.length} shown`;
-  $("rare-box").style.display = S.view.id === "guard" ? "" : "none";
+  const hide = HIDES[S.view.id];
+  $("rare-box").style.display = hide ? "" : "none";
+  if (hide) $("rare-text").textContent = hide.text;
   $("defs").style.display = S.view.id === "guard" ? "block" : "none";
-  $("bulk").style.display = ["abbr", "syn", "guard"].includes(S.view.id) ? "" : "none";
-  $("bulk").textContent = S.view.id === "guard" ? "Take shown suggestions" : "Accept shown high-confidence";
+  $("defs-spec").style.display = S.view.id === "spec" ? "block" : "none";
+  $("bulk").style.display = ["abbr", "syn", "guard", "spec"].includes(S.view.id) ? "" : "none";
+  $("bulk").textContent = ["guard", "spec"].includes(S.view.id) ? "Take shown suggestions" : "Accept shown high-confidence";
   const v = S.view.id;
   const heads = {
     abbr: ["term", "decision", "proposed meaning", "Claude's reading", "source", "conf.", "labels", "examples"],
@@ -224,6 +269,9 @@ function renderGrid() {
     guard: ["the label's analyte", "relation of the code's analyte", "the code's analyte", "suggestion", "extra words", "shown in", "picked: retrieval / Sonnet", "examples"],
     open: ["term", "decision", "kind", "meaning (type it)", "LOINC hint", "labels", "examples"],
     cue: ["term", "decision", "kind", "labels", "examples"],
+    spec: ["analyte", "default when nothing states the specimen", "suggestion", "usual specimens outside blood",
+           "most used code (rank, specimen)", "usage outside blood", "codes outside blood", "why listed",
+           "dev items: gold in blood", "examples: label [fluid] → gold specimen"],
   }[v];
   if (!S.shown.length) {
     $("grid").innerHTML = `<tbody><tr><td class="empty">Nothing here with these filters.</td></tr></tbody>`;
@@ -245,6 +293,13 @@ function renderGrid() {
       const sugg = r.suggested_relation ? `<span class="sugg" data-act="c" title="${esc(r.suggestion_reason || "")} (c takes it)">${esc(r.suggested_relation)}</span>` : "";
       cells = `<td class="term">${esc(r.base)}</td>${decisionCell(r)}<td>${notText}</td><td>${sugg}</td><td class="mono">${esc(r.extra)}</td>
         <td class="num">${esc(r.items_shown)}</td><td class="num">${esc(r.picked_by_retrieval)} / ${esc(r.picked_by_sonnet)}</td><td class="ex">${esc(r.examples)}</td>`;
+    } else if (v === "spec") {
+      const sugg = r.default ? `<span class="sugg" data-act="c" title="${esc(r.reason || "")} (c takes it)">${esc(r.default)}</span>` : "";
+      const dev = +r.dev_items ? `${esc(r.dev_items)} · ${pct(r.dev_gold_in_blood)}` : "";
+      cells = `<td class="term">${esc(r.analyte)}</td>${decisionCell(r)}<td>${sugg}</td>${usualCell(r, i)}
+        <td class="num"><span class="mono">${esc(r.best_code)}</span> #${esc(r.best_rank)}, ${esc(r.best_system)}</td>
+        <td class="num">${pct(r.usage_non_blood)}</td><td class="num">${esc(r.codes_non_blood)} of ${esc(r.codes_any_role)}</td>
+        <td><span class="pill">${esc(r.priority)}</span></td><td class="num">${dev}</td><td class="ex">${esc(r.examples)}</td>`;
     } else if (v === "open") {
       const hint = r.loinc_core ? `${esc(r.loinc_core)} (${esc(r.loinc_share)})` : "";
       cells = `<td class="term mono">${esc(r.token)}</td>${decisionCell(r)}<td><span class="pill">${esc(r.kind)}</span></td>${meaningCell(r, i)}
@@ -303,6 +358,8 @@ function statusOptions() {
   const sel = $("status"), keep = sel.value;
   const opts = S.view.id === "guard"
     ? [["all", "All rows"], ["undecided", "Undecided"], ["earlier", "Earlier ✓/✗ answers"], ...RELS.map((r) => [r, r])]
+    : S.view.id === "spec"
+    ? [["all", "All rows"], ["undecided", "Undecided"], ...Object.values(SPEC).map((r) => [r, r]), ["changed", "Changed from the suggestion"]]
     : [["all", "All rows"], ["undecided", "Undecided"], ["accept", "Accepted"], ["reject", "Rejected"], ["edit", "Edited"]];
   sel.innerHTML = opts.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join("");
   sel.value = opts.some(([v]) => v === keep) ? keep : "undecided";
@@ -317,6 +374,12 @@ async function act(kind) {
     if (rel) return decide([r], rel);
     if (kind === "c" && r.suggested_relation) return decide([r], r.suggested_relation);
     if (kind === "a" || kind === "r") return;  // guards take a relation, not ✓/✗
+  }
+  if (S.view.id === "spec") {
+    const keep = (dec("specimens", r.key) || {}).value || "";  // an edited specimen list stays
+    const verdict = SPEC[kind] || (kind === "c" ? r.default : "");
+    if (verdict) return decide([r], verdict, verdict === "blood" ? "" : keep);
+    if (kind === "a" || kind === "r") return;
   }
   if (kind === "a") return decide([r], "accept");
   if (kind === "r") return decide([r], "reject");
@@ -347,7 +410,12 @@ $("grid").addEventListener("keydown", (e) => {
   if (e.key === "Enter") {
     const row = S.shown[S.editing], v = e.target.value.trim();
     S.editing = null;
-    if (v && row) decide([row], "edit", v); else renderGrid();
+    if (row && S.view.id === "spec") {
+      // usual specimens: keep the row's verdict, else the suggested one; a blood row becomes split
+      const d = dec("specimens", row.key);
+      const verdict = [d && d.decision, row.default].find((x) => x && x !== "blood") || "split";
+      decide([row], verdict, v === row.usual_non_blood ? "" : v);
+    } else if (v && row) decide([row], "edit", v); else renderGrid();
   }
   if (e.key === "Escape") { S.editing = null; renderGrid(); }
   e.stopPropagation();
@@ -364,6 +432,13 @@ $("bulk").addEventListener("click", () => {
     for (const rel of RELS) decide(rows.filter((r) => r.suggested_relation === rel), rel);
     return;
   }
+  if (S.view.id === "spec") {
+    const rows = S.shown.filter((r) => r.default && !dec("specimens", r.key));
+    if (!rows.length) { window.alert("No undecided row with a suggestion is shown."); return; }
+    if (!window.confirm(`Take the suggested default for ${rows.length} shown row${rows.length > 1 ? "s" : ""}?`)) return;
+    for (const verdict of Object.values(SPEC)) decide(rows.filter((r) => r.default === verdict), verdict);
+    return;
+  }
   const rows = S.shown.filter((r) => r.confidence === "high" && !dec(S.view.table, r.key));
   if (!rows.length) { window.alert("No undecided high-confidence row is shown."); return; }
   if (window.confirm(`Accept ${rows.length} high-confidence row${rows.length > 1 ? "s" : ""} shown here?`)) decide(rows, "accept");
@@ -375,9 +450,10 @@ document.addEventListener("keydown", (e) => {
   const k = e.key;
   if (k === "ArrowDown" || k === "j") { e.preventDefault(); move(1); }
   else if (k === "ArrowUp" || k === "k") { e.preventDefault(); move(-1); }
-  else if (["a", "r", "e", "c", "n", "u"].includes(k) || (S.view.id === "guard" && ["d", "w", "b", "s"].includes(k))) { e.preventDefault(); act(k); }
+  else if (["a", "r", "e", "c", "n", "u"].includes(k) || (S.view.id === "guard" && ["d", "w", "b", "s"].includes(k))
+           || (S.view.id === "spec" && k in SPEC)) { e.preventDefault(); act(k); }
   else if (k === "/") { e.preventDefault(); $("q").focus(); }
-  else if (/^[1-5]$/.test(k)) setView(+k - 1);
+  else if (/^[1-9]$/.test(k) && VIEWS[+k - 1] && hasRows(VIEWS[+k - 1])) setView(+k - 1);
 });
 
 (async () => {

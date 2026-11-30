@@ -95,3 +95,24 @@ def test_exceptions_apply_only_when_nothing_is_stated():
     assert split.weight("Urine", "Creatinine") == 0.5  # close behind, not pushed down
     stated = sp.rule_prefs("Ketones", "Blood", defaults)  # the fluid says blood
     assert stated.weight("Ser/Plas", "Ketones") == 1.0 and stated.weight("Urine", "Ketones") == 0
+
+
+def test_review_rows_list_exceptions_and_doubtful_blood_verdicts():
+    prof = sp.usage_profile(_usage_table())
+    dev = sp.dev_summary(pd.DataFrame({
+        "label": ["Glucose", "Glucose", "Ketone", "Creatinine", "24 hr Creatinine"],
+        "fluid": ["Urine", "Urine", "Urine", "Blood", "Urine"],
+        "root": ["glucose", "glucose", "ketones", "creatinine", "creatinine"],
+        "gold_system": ["Urine", "Urine", "Urine", "Ser/Plas", "Urine"]}))
+    assert dev.loc["glucose", "examples"] == "Glucose [Urine] → Urine"  # no repeats
+    assert dev.loc["creatinine", "dev_gold_in_blood"] == 0.5
+    rows = sp.review_rows(prof, dev).set_index("analyte")
+    assert set(rows.index) == {"glucose", "creatinine", "ketones", "albumin", "protein"}
+    # glucose is a blood verdict, listed because its dev items are mostly urine
+    assert rows.loc["glucose", "default"] == "blood"
+    assert rows.loc["glucose", "priority"] == "dev items mostly outside blood"
+    assert rows.loc["ketones", "priority"] == "most used"
+    assert rows.loc["creatinine", "codes_non_blood"] == 3
+    assert "3 of 4 ranked codes" in rows.loc["creatinine", "reason"]
+    assert rows["usage_position"].is_monotonic_increasing
+    assert sp.review_rows(prof)["dev_items"].eq(0).all()  # without dev items: LOINC only

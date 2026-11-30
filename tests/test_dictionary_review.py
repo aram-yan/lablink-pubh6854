@@ -78,6 +78,33 @@ def test_earlier_two_way_guard_answers_are_kept(tmp_path):
     assert rv.approved().set_index("other")["kind"]["lithium.plasma"] == "narrower analyte"
 
 
+def _write_specimens(folder):
+    pd.DataFrame({"analyte": ["creatinine", "ketones", "sodium"],
+                  "default": ["split", "not blood", "blood"],
+                  "usual_non_blood": ["Urine, Body fld", "Urine", "Urine"],
+                  "priority": ["most used", "most used", "near the line"]}) \
+        .to_csv(folder / "specimen_defaults.tsv", sep="\t", index=False)
+    return folder
+
+
+def test_specimen_defaults_are_optional_and_approved(tmp_path):
+    folder = _write(tmp_path / "d")
+    assert dr.DictionaryReview(folder).tables["specimens"] == []  # older folders still open
+    rv = dr.DictionaryReview(_write_specimens(folder))
+    rv.decide("specimens", ["creatinine"], "split")
+    rv.decide("specimens", ["ketones"], "not blood", "Urine, Stool", note="stool ketones too")
+    rv.decide("specimens", ["sodium"], "blood", "Urine")  # blood ignores a specimen list
+    approved = pd.read_csv(folder / "approved.tsv", sep="\t", keep_default_na=False)
+    spec = approved[approved["kind"].eq("specimen default")]
+    assert spec[["term", "meaning", "other", "source"]].values.tolist() == [
+        ["creatinine", "split", "Urine, Body fld", "LOINC usage: split"],
+        ["ketones", "not blood", "Urine, Stool", "LOINC usage: not blood"],
+        ["sodium", "blood", "", "LOINC usage: blood"],
+    ]
+    with pytest.raises(ValueError):
+        rv.decide("specimens", ["creatinine"], "accept")
+
+
 def test_bad_decisions_are_refused(tmp_path):
     rv = dr.DictionaryReview(_write(tmp_path / "d"))
     with pytest.raises(ValueError):

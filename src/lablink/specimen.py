@@ -269,3 +269,82 @@ def analyte_defaults(profile: pd.DataFrame) -> dict[str, tuple[str, tuple[str, .
     rows = profile[profile["default"].isin(["not blood", "split"])]
     return {a: (r["default"], tuple(x for x in r["usual_non_blood"].split(", ") if x))
             for a, r in rows.iterrows()}
+
+
+# ---- rows for the specimen-defaults review (lablink dictionary-review)
+REVIEW_MOST_USED = 300  # "most used": among this many analytes, by their best-ranked code
+REVIEW_TOP = 1000  # other rows come from this many most used analytes, or from dev items
+NEAR_USAGE = 0.10  # a blood verdict is near the line from this usage share outside blood ...
+NEAR_CODE_SHARE = 0.5  # ... or this share of its codes outside blood (with MIN_CODES codes)
+REVIEW_COLUMNS = ["analyte", "default", "reason", "usual_non_blood", "priority", "usage_position",
+                  "best_code", "best_rank", "best_system", "usage_non_blood", "codes_non_blood",
+                  "codes_any_role", "dev_items", "dev_gold_in_blood", "examples"]
+
+
+def _reason(r) -> str:
+    use = r["usage_non_blood"]
+    use = "no blood or other-specimen usage" if pd.isna(use) else \
+        f"{use:.0%} of usage outside blood"
+    return (f"{use}; {int(r['codes_non_blood'])} of {int(r['codes_any_role'])} ranked codes "
+            f"that involve it are outside blood (any role)")
+
+
+def review_rows(profile: pd.DataFrame, dev: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Analytes whose specimen default is worth a look, most used first.
+
+    profile: usage_profile(). dev (optional): per analyte root, the dev items whose label names
+    no specimen, with columns dev_items, dev_gold_in_blood and examples. Rows: "not blood" and
+    "split" verdicts among the REVIEW_TOP most used analytes or with dev items; "blood" verdicts
+    near the line (in the REVIEW_TOP) or whose dev items are mostly outside blood. `priority`
+    says which.
+    """
+    p = profile.copy()
+    ranked = p["best_rank"].dropna().sort_values(kind="stable")
+    p["usage_position"] = pd.Series(range(1, len(ranked) + 1), index=ranked.index)
+    p["codes_non_blood"] = (p["code_share_non_blood"].fillna(0) * p["codes_any_role"]).round()
+    for col, empty in (("dev_items", 0), ("dev_gold_in_blood", float("nan")), ("examples", "")):
+        p[col] = dev[col].reindex(p.index) if dev is not None and col in dev else empty
+    p["dev_items"] = p["dev_items"].fillna(0).astype(int)
+    p["examples"] = p["examples"].fillna("")
+    top = p["usage_position"].le(REVIEW_TOP)
+    exception = p["default"].isin(["not blood", "split"])
+    near = p["default"].eq("blood") & top & (
+        p["usage_non_blood"].ge(NEAR_USAGE)
+        | (p["code_share_non_blood"].ge(NEAR_CODE_SHARE) & p["codes_any_role"].ge(MIN_CODES)))
+    dev_disagree = p["default"].eq("blood") & p["dev_items"].ge(2) & p["dev_gold_in_blood"].lt(0.5)
+    p = p[(exception & (top | p["dev_items"].gt(0))) | near | dev_disagree].copy()
+    p["priority"] = "less used"
+    p.loc[p["dev_items"].gt(0), "priority"] = "dev items"
+    p.loc[p["usage_position"].le(REVIEW_MOST_USED), "priority"] = "most used"
+    p.loc[p["default"].eq("blood") & p["dev_items"].ge(2)
+          & p["dev_gold_in_blood"].lt(0.5), "priority"] = "dev items mostly outside blood"
+    p.loc[p["default"].eq("blood") & near.reindex(p.index), "priority"] = "near the line"
+    p["reason"] = [_reason(r) for _, r in p.iterrows()]
+    p["usage_non_blood"] = p["usage_non_blood"].round(3)
+    p["dev_gold_in_blood"] = p["dev_gold_in_blood"].round(3)
+    p = p.sort_values("usage_position", kind="stable", na_position="last")
+    out = p.rename_axis("analyte").reset_index()
+    for col in ("usage_position", "best_rank", "codes_non_blood"):
+        out[col] = out[col].astype("Int64")
+    return out[REVIEW_COLUMNS]
+
+
+def dev_summary(items: pd.DataFrame, n_examples: int = 4) -> pd.DataFrame:
+    """Per analyte root of the gold code: dev items, share whose gold is a blood code, examples.
+
+    items: one row per dev item whose label names no specimen, with label, fluid, root
+    (analyte root of the gold code) and gold_system.
+    """
+    d = items.assign(in_blood=items["gold_system"].map(specimen_class).eq("blood"),
+                     ex=[f"{lab} [{fl}] → {s}" for lab, fl, s in
+                         zip(items["label"], items["fluid"], items["gold_system"], strict=True)])
+    # one example per gold specimen first, the specimen most items have first
+    d["nth"] = d.groupby(["root", "gold_system"]).cumcount()
+    d["n_sys"] = d.groupby(["root", "gold_system"])["ex"].transform("size")
+    d = d.sort_values(["root", "nth", "n_sys", "ex"], ascending=[True, True, False, True])
+    g = d.groupby("root", sort=True)
+    return pd.DataFrame({
+        "dev_items": g.size(),
+        "dev_gold_in_blood": g["in_blood"].mean(),
+        "examples": g["ex"].agg(lambda s: "; ".join(s.drop_duplicates().head(n_examples))),
+    })

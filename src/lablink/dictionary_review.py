@@ -2,10 +2,13 @@
 
 `lablink dictionary-review` serves one page on 127.0.0.1 over the TSVs that
 tools/dictionary/build_proposals.py writes (abbreviations.tsv, synonyms.tsv,
-not_synonyms.tsv). Each decision (accept, reject, or an edited meaning, with
-an optional note) is saved at once to decisions.json in the same folder, and
-approved.tsv is rewritten with every accepted or edited entry: the file
-retrieval will read once the review is done. The proposals quote LOINC text,
+not_synonyms.tsv) and, when present, the specimen_defaults.tsv that
+tools/loinc_families/specimen_exceptions.py writes (which specimen to assume
+for an analyte when nothing states one). Each decision (accept, reject, an
+edited meaning, a relation or a specimen default, with an optional note) is
+saved at once to decisions.json in the same folder, and approved.tsv is
+rewritten with every approved entry: the file retrieval will read once the
+review is done. The proposals quote LOINC text,
 so the server answers localhost only and the page loads nothing from outside.
 """
 from __future__ import annotations
@@ -31,12 +34,16 @@ TABLES = {  # table -> (file, key column(s))
     "abbreviations": ("abbreviations.tsv", ("token",)),
     "synonyms": ("synonyms.tsv", ("phrase",)),
     "guards": ("not_synonyms.tsv", ("base", "not")),
+    "specimens": ("specimen_defaults.tsv", ("analyte",)),
 }
+OPTIONAL = {"specimens"}  # an older folder without the file still opens
 DECISIONS = {  # per table; "undecided" clears a decision
     "abbreviations": ("accept", "reject", "edit", "undecided"),
     "synonyms": ("accept", "reject", "edit", "undecided"),
     # how the code's analyte relates to the label's; accept/reject are earlier two-way answers
     "guards": ("different", "narrower", "broader", "same", "undecided"),
+    # the specimen to assume when neither label nor fluid states one; value = usual specimens
+    "specimens": ("blood", "split", "not blood", "undecided"),
 }
 GUARD_KIND = {"different": "not a synonym", "narrower": "narrower analyte",
               "broader": "broader analyte", "same": "synonym",
@@ -63,6 +70,9 @@ class DictionaryReview:
         self.tables: dict[str, list[dict]] = {}
         for table, (fname, _) in TABLES.items():
             path = self.folder / fname
+            if not path.exists() and table in OPTIONAL:
+                self.tables[table] = []
+                continue
             if not path.exists():
                 raise FileNotFoundError(f"{path} is missing; run tools/dictionary/"
                                         "build_proposals.py first")
@@ -118,6 +128,15 @@ class DictionaryReview:
             for r in entries:
                 d = self.decisions[table].get(r["key"])
                 if not d:
+                    continue
+                if table == "specimens":
+                    usual = "" if d["decision"] == "blood" else (d["value"]
+                                                                 or r.get("usual_non_blood", ""))
+                    rows.append({"kind": "specimen default", "term": r["analyte"],
+                                 "meaning": d["decision"], "other": usual, "extra": ""})
+                    rows[-1].update({"decision": d["decision"],
+                                     "source": f"LOINC usage: {r.get('default', '')}",
+                                     "note": d["note"], "decided_at": d["decided_at"]})
                     continue
                 if table == "guards":
                     if d["decision"] not in GUARD_KIND:
