@@ -11,7 +11,9 @@ The output is a candidate table with one row per query at rank 1, so
 abstention is a rank-1 row whose loinc is the string ABSTAIN and therefore
 counts as a miss. `outcome` says what happened to each query: `chosen`,
 `abstain`, `out_of_set` (a code that was not a candidate), `unparsed` (no
-JSON with a loinc field), `refusal`, `truncated` or `error`.
+JSON with a loinc field), `refusal`, `truncated` or `error`; with a
+`keep_first_from` threshold, also `kept_first` (the list's first code, kept
+without asking the model because its score reached the threshold).
 """
 from __future__ import annotations
 
@@ -439,6 +441,7 @@ def adjudicate(
     usage: Usage | None = None,
     cache: AnswerCache | None = None,
     system: str = SYSTEM_PROMPT,
+    keep_first_from: float | None = None,
 ) -> pd.DataFrame:
     """One row per query at rank 1: the chosen candidate code or ABSTAIN.
 
@@ -455,6 +458,10 @@ def adjudicate(
     defaults to the real client built from ANTHROPIC_API_KEY. `usage`, when
     given, accumulates the token counts of every call. system: the system
     prompt, SYSTEM_PROMPT or PIPELINE_SYSTEM_PROMPT (see PROMPTS).
+    keep_first_from: when given, an item whose first candidate's `score` is at
+    least this keeps that code (outcome `kept_first`) and is not sent to the
+    model. Meant for scores that read as probabilities, such as the learned
+    reranker's; off by default.
     """
     missing = set(CANDIDATE_COLUMNS) - set(candidates.columns)
     if missing:
@@ -470,7 +477,12 @@ def adjudicate(
 
     shown = candidates[candidates["rank"] <= top_n].sort_values(["query_idx", "rank"])
     jobs: list[tuple[int, str, dict[str, int]]] = []
+    kept = []
     for q, group in shown.groupby("query_idx", sort=True):
+        if keep_first_from is not None and group["score"].iloc[0] >= keep_first_from:
+            kept.append((int(q), 1, group["loinc"].iloc[0], float(group["rank"].iloc[0]),
+                         "kept_first", "", ""))
+            continue
         row = items.iloc[int(q)]
         codes = group["loinc"].tolist()
         # a table prepared by `lablink family-prep` may carry its own candidate text
@@ -495,7 +507,8 @@ def adjudicate(
         code, input_rank, outcome, rationale = _decide(text, stop_reason, allowed)
         raw = error if outcome == "error" else text
         rows.append((q, 1, code, input_rank, outcome, rationale, raw))
-    out = pd.DataFrame(rows, columns=ADJUDICATE_COLUMNS)
+    out = pd.DataFrame(rows + kept, columns=ADJUDICATE_COLUMNS)
+    out = out.sort_values("query_idx", kind="stable").reset_index(drop=True)
     out["input_rank"] = out["input_rank"].astype("float")
     return out
 

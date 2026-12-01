@@ -161,6 +161,28 @@ def test_adjudicate_picks_candidates_abstains_and_records_input_rank():
     }
 
 
+def test_adjudicate_keeps_a_confident_first_code_without_asking():
+    client = FakeClient(_by_label({"Glucose": _reply("2-2")}))
+    out = adj.adjudicate(_candidates(), _items(), _catalog(), client=client, workers=1,
+                         keep_first_from=0.85)
+    assert len(client.calls) == 1 and "Glucose" in client.calls[0]["messages"][0]["content"]
+    assert list(out.columns) == adj.ADJUDICATE_COLUMNS
+    assert out["query_idx"].tolist() == [0, 1, 2] and out["rank"].tolist() == [1, 1, 1]
+    assert out["loinc"].tolist() == ["1-1", "2-2", "4-4"]
+    assert out["outcome"].tolist() == ["kept_first", "chosen", "kept_first"]
+    assert out["input_rank"].tolist() == [1.0, 2.0, 1.0]
+
+
+def test_adjudicate_needs_no_model_when_every_first_code_is_kept(monkeypatch):
+    def no_client():
+        raise AssertionError("no model should be needed")
+
+    monkeypatch.setattr(adj, "make_client", no_client)
+    out = adj.adjudicate(_candidates(), _items(), _catalog(), keep_first_from=0.0)
+    assert out["loinc"].tolist() == ["1-1", "3-3", "4-4"]
+    assert set(out["outcome"]) == {"kept_first"}
+
+
 def test_adjudicate_never_returns_a_code_outside_the_candidates():
     # 9-9 does not exist; 2-2 exists in the catalog but is not a candidate of query 0 or 2
     client = FakeClient(_by_label({
@@ -406,6 +428,30 @@ def test_adjudicate_command_pipeline_prompt_needs_note_columns(tmp_path, monkeyp
         text = client.calls[0]["messages"][0]["content"]
         assert client.calls[0]["system"] == adj.SYSTEM_PROMPT
         assert ("Searched as: x" in text) is shown and ("(score 0.50)" in text) is shown
+
+
+def test_adjudicate_command_keeps_confident_first_codes(tmp_path, monkeypatch):
+    data_dir, cat_path, results = _write_inputs(tmp_path)
+    cands = results / "candidates_final.parquet"
+    _candidates().to_parquet(cands, index=False)
+    client = FakeClient(_by_label({"Glucose": _reply("2-2")}))
+    monkeypatch.setattr(adj, "make_client", lambda: client)
+    args = ["--candidates", str(cands), "--data-dir", str(data_dir), "--catalog",
+            str(cat_path), "--out-dir", str(results), "--workers", "1"]
+
+    result = _invoke([*args, "--keep-first-from", "0.85"])
+    assert result.exit_code == 0, result.output
+    assert len(client.calls) == 1  # Hemoglobin (0.9) and Sodium (0.9) keep their first code
+    m = json.loads((results / "metrics_adjudicate.json").read_text())
+    assert m["keep_first_from"] == 0.85
+    assert m["outcomes"] == {"chosen": 1, "kept_first": 1}  # Sodium has no gold code
+    assert m["recall_at_1"] == pytest.approx(1.0)
+
+    # a cross-encoder's raw scores are not probabilities
+    _candidates().assign(score=3.2).to_parquet(cands, index=False)
+    result = _invoke([*args, "--keep-first-from", "0.85"])
+    assert result.exit_code != 0 and "between 0 and 1" in result.output
+    assert _invoke([*args, "--keep-first-from", "1.5"]).exit_code != 0
 
 
 def test_adjudicate_command_restricts_to_a_split_part(tmp_path, monkeypatch):

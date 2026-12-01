@@ -830,12 +830,18 @@ def dictionary_review_cmd(folder: Path, port: int, open_browser: bool) -> None:
     help="show the table's `note` and `item_note` columns in the prompt "
     "(default: with --prompt pipeline only)",
 )
+@click.option(
+    "--keep-first-from", type=click.FloatRange(0, 1), default=None,
+    help="keep the list's first code, without asking the model, where its score is at "
+    "least this; for a table scored by the learned reranker (probabilities). Off by default",
+)
 def adjudicate_cmd(
     candidates_path: Path | None, data_dir: Path, catalog_path: Path, out_dir: Path,
     run_name: str, top_n: int | None, model: str | None, effort: str | None,
     backend: str, base_url: str | None, think: bool, json_schema: bool,
     sample: int | None, seed: int, split_path: Path | None, part: str | None,
     workers: int | None, prompt_name: str, notes: bool | None,
+    keep_first_from: float | None,
 ) -> None:
     """Let an LLM pick one of the top candidates per item, or abstain. Costs API money.
 
@@ -882,6 +888,12 @@ def adjudicate_cmd(
         candidates = candidates.drop(columns=["note", "item_note"], errors="ignore")
     if prompt_name == "pipeline":
         queries = None  # the item notes say what the search ran with
+    if keep_first_from is not None:
+        scores = candidates["score"].dropna()
+        if len(scores) and not scores.between(0, 1).all():
+            raise click.UsageError(
+                f"--keep-first-from needs scores between 0 and 1 (the learned reranker's "
+                f"probabilities); {candidates_path} has {scores.min():.3g} to {scores.max():.3g}")
     model_name = model or adj.DEFAULT_MODEL
     top_n = top_n or adj.DEFAULT_TOP_N
     effort = effort or adj.DEFAULT_EFFORT
@@ -903,7 +915,7 @@ def adjudicate_cmd(
         adjudicated = adj.adjudicate(
             candidates, items, catalog, queries=queries, model_name=model_name, top_n=top_n,
             effort=effort, client=client, workers=workers, progress=True, usage=usage,
-            cache=cache, system=adj.PROMPTS[prompt_name],
+            cache=cache, system=adj.PROMPTS[prompt_name], keep_first_from=keep_first_from,
         )
     except RuntimeError as exc:
         raise click.ClickException(f"{exc}\nanswers so far are kept in {cache.path}") from exc
@@ -923,6 +935,7 @@ def adjudicate_cmd(
         "top_n": top_n,
         "prompt": prompt_name,
         "notes": notes,
+        "keep_first_from": keep_first_from,
         "n_queries": n_items,
         "n_scorable": int(scored_gold.notna().sum()),
         "seconds": round(seconds, 1),
