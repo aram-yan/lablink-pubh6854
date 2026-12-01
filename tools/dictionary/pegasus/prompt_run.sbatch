@@ -10,15 +10,28 @@
 #   cd ~/lablink-llm/logs && sbatch -p gpu --gres=gpu:v100:2 -t 4:00:00 \
 #       ~/lablink-llm/code-near/tools/dictionary/pegasus/prompt_run.sbatch plain gemma4:31b
 #
+# A third argument, --notes or --no-notes, says whether the lists' notes (scores, the
+# search query, label cues, specimen) are shown; it is passed on and named in the run.
+# CODE (environment, with sbatch --export=ALL,CODE=...) picks another copy of the code
+# than ~/lablink-llm/code-near, so a new push never changes the code of a running job.
+#
 #SBATCH -J lablink-run
 #SBATCH -c 4
 #SBATCH --mem=48G
 #SBATCH -o lablink-run-%j.out
 set -euo pipefail
 source "$HOME/lablink-llm/code/tools/personal/pegasus/common.sh"   # W, start_server, stop_server
-[ "$#" -eq 2 ] || { echo "usage: prompt_run.sbatch plain|pipeline MODEL" >&2; exit 2; }
-prompt="$1"; model="$2"
-CODE="$W/code-near"; IN="$W/inputs/near"; OUT="$W/results-near"
+[ "$#" -ge 2 ] || { echo "usage: prompt_run.sbatch plain|pipeline MODEL [--notes|--no-notes]" >&2
+                   exit 2; }
+prompt="$1"; model="$2"; notes=("${@:3}")
+case "${notes[*]:-}" in
+  "") tag="" ;;
+  --notes) tag="_notes" ;;
+  --no-notes) tag="_nonotes" ;;
+  *) echo "third argument: --notes or --no-notes" >&2; exit 2 ;;
+esac
+CODE="${CODE:-$W/code-near}"; IN="$W/inputs/near"; OUT="$W/results-near"
+echo "== code $CODE"
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
 
 start_server --nv
@@ -27,7 +40,7 @@ gpus=$(nvidia-smi --query-gpu=name --format=csv,noheader | wc -l)
 gpu=$(nvidia-smi --query-gpu=name --format=csv,noheader | head -1 | awk '{print $2}' | cut -d- -f1)
 where="pegasus-${gpu,,}x${gpus}"
 slug=$(printf '%s' "$model" | tr ':./' '---')
-run="adjudicate_local_${slug}_dev_final_${prompt}_${where}"
+run="adjudicate_local_${slug}_dev_final_${prompt}${tag}_${where}"
 mkdir -p "$OUT"
 export PYTHONPATH="$CODE/src"
 status=0
@@ -36,7 +49,7 @@ status=0
   --catalog "$IN/catalog_final_dev.parquet" \
   --candidates "$IN/candidates_final_dict_crossfit_dev.parquet" \
   --split "$CODE/tools/evaluation/split.json" --part dev --out-dir "$OUT" --run "$run" \
-  || status=$?
+  ${notes[@]+"${notes[@]}"} || status=$?
 if [ "$status" -eq 0 ]; then
   "$W/env/bin/python" - "$OUT/metrics_${run}.json" "$where" <<'PY'
 import json, sys
