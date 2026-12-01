@@ -396,7 +396,16 @@ def test_adjudicate_command_pipeline_prompt_needs_note_columns(tmp_path, monkeyp
     text = client.calls[0]["messages"][0]["content"]
     assert "Searched as: x" in text and "Normalised:" not in text
     m = json.loads((results / "metrics_adjudicate.json").read_text())
-    assert m["prompt"] == "pipeline"
+    assert m["prompt"] == "pipeline" and m["notes"] is True
+
+    # the plain prompt leaves the notes out unless asked: the usual prompt, unchanged
+    for flag, shown in (([], False), (["--notes"], True)):
+        client.calls.clear()
+        result = _invoke([*args[:-1], "plain", *flag])
+        assert result.exit_code == 0, result.output
+        text = client.calls[0]["messages"][0]["content"]
+        assert client.calls[0]["system"] == adj.SYSTEM_PROMPT
+        assert ("Searched as: x" in text) is shown and ("(score 0.50)" in text) is shown
 
 
 def test_adjudicate_command_restricts_to_a_split_part(tmp_path, monkeypatch):
