@@ -9,7 +9,9 @@ method), abstained, another code; overall and split by whether the right code wa
 among the 20 shown. Then every two runs paired: items only one of them gets right,
 and an exact two-sided sign test on those. Last, every run by the learned reranker's
 score for its first code, and what each run gets if that first code is kept wherever
-its score reaches 0.5 or 0.75 (thresholds read off these dev runs, not tuned by fold).
+its score reaches 0.5 or 0.75 (read off these dev runs), and with the threshold chosen
+on the other folds of the learned reranker's folds (by gold code), which also joins the
+pairs.
 
 Writes prompt_runs.tsv, prompt_runs_pairs.tsv and prompt_runs_by_score.tsv to --out.
 
@@ -28,6 +30,7 @@ from pathlib import Path
 import pandas as pd
 
 from lablink import family_eval as fe
+from lablink import learned_rerank as lr
 from lablink import split as split_mod
 from lablink.adjudicate import ABSTAIN, DEFAULT_TOP_N
 from lablink.cli import _load_items_and_queries
@@ -37,6 +40,33 @@ NEAR = {"equivalent", "broader", "narrower", "convertible", "other_specimen_or_m
 BASELINE = "learned reranker + cues, no LLM"
 SCORE_BINS = [0.0, 0.1, 0.25, 0.5, 0.75, 1.0001]  # as in llm_prompt_inputs.py
 KEEP_FIRST = (0.5, 0.75)
+# thresholds the fold-wise choice may pick: 0 keeps every first code (no LLM), 1.01 none
+GRID = [i / 20 for i in range(20)] + [1.01]
+FOLDS = 5  # the learned reranker's folds (llm_prompt_inputs.py --folds)
+
+
+def keep_first_by_fold(pick: pd.Series, first: pd.DataFrame, gold: pd.Series,
+                       fold_of: dict[int, int]) -> tuple[pd.Series, dict[int, float]]:
+    """Keep the learned reranker's first code where its score reaches a threshold, and
+    the run's answer elsewhere. Each fold gets the threshold (of GRID) that gets the most
+    items right on the other folds (ties: fewer wrong answers, then the higher one)."""
+    fold = pd.Series({q: fold_of[int(q)] for q in gold.index})
+
+    def combine(th: float, idx) -> pd.Series:
+        return pick[idx].where(first.loc[idx, "score"].lt(th), first.loc[idx, "loinc"])
+
+    def merit(th: float, idx) -> tuple:
+        c = combine(th, idx)
+        right = c.eq(gold[idx])
+        answered = c.notna() & c.ne(ABSTAIN)
+        return int(right.sum()), -int((answered & ~right).sum()), th
+
+    out, chosen = pd.Series(index=gold.index, dtype=object), {}
+    for k in sorted(set(fold)):
+        train, test = fold.index[fold.ne(k)], fold.index[fold.eq(k)]
+        chosen[k] = max(GRID, key=lambda th: merit(th, train))
+        out[test] = combine(chosen[k], test)
+    return out, chosen
 
 
 def sign_test(a: int, b: int) -> float:
@@ -111,7 +141,8 @@ def main() -> None:
     # first code wherever its score reaches a threshold (the LLM answers the rest)
     first = lists[lists["rank"].eq(1)].set_index("query_idx").reindex(dev.index)
     bins = pd.cut(first["score"], SCORE_BINS, right=False)
-    by_score = []
+    fold_of = lr.grouped_folds(dev, folds=FOLDS)
+    by_score, combined = [], {}
     for name, pick in picks.items():
         pick = pick.reindex(dev.index)
         ab = pick.isna() | pick.eq(ABSTAIN)
@@ -123,6 +154,16 @@ def main() -> None:
                              "abstained share": round(float(ab[idx].mean()), 4)})
         if name == BASELINE:
             continue
+        comb, chosen = keep_first_by_fold(pick, first, dev, fold_of)
+        ab = comb.isna() | comb.eq(ABSTAIN)
+        by_score.append({"run": name, "first code's score": "keep the first code from a "
+                         "threshold chosen on the other folds: "
+                         + ", ".join(f"{th:g}" for th in chosen.values()),
+                         "n": len(dev), "right": int(comb.eq(dev).sum()),
+                         "right share": round(float(comb.eq(dev).mean()), 4),
+                         "abstained share": round(float(ab.mean()), 4),
+                         "precision when answering": round(float(comb.eq(dev)[~ab].mean()), 4)})
+        combined[f"{name}, reranker's first code when confident (by fold)"] = comb.eq(dev)
         for th in KEEP_FIRST:
             comb = pick.where(first["score"].lt(th), first["loinc"])
             ab = comb.isna() | comb.eq(ABSTAIN)
@@ -132,6 +173,7 @@ def main() -> None:
                              "abstained share": round(float(ab.mean()), 4),
                              "precision when answering": round(float(comb.eq(dev)[~ab].mean()), 4)})
     by_score = pd.DataFrame(by_score)
+    right.update(combined)
     pairs = []
     for a, b in combinations(right, 2):
         only_a = int((right[a] & ~right[b]).sum())
