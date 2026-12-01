@@ -54,6 +54,8 @@ from lablink.cli import _load_items_and_queries
 from lablink.loinc_index import LoincIndex
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "family_retrieval"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import pipeline_lists as pl  # noqa: E402
 from specimen_rule_experiment import result_type_parts  # noqa: E402
 
 TEMPLATE = Path(__file__).with_name("error_browser.html")
@@ -175,19 +177,12 @@ def main() -> None:
     prefs = lr.prefs_by_fold(dev, groups, system_of, fold_of)
     usage = sp.analyte_defaults(sp.usage_profile(table.reset_index()))
 
+    fluids = {q: items.at[q, "fluid"] for q in labels}
+
     def stage_lists(hybrid: pd.DataFrame, reranked: pd.DataFrame, defaults, drop) -> dict:
-        rule = {q: sp.rule_prefs(labels[q], items.at[q, "fluid"], defaults) for q in labels}
-        reordered = rt.reorder_result_type(
-            fr.reorder_within_concepts(reranked, parts, lambda q: {}, rule=rule.get),
-            rt_parts, labels, drop_cues=drop)
-        learned = lr.cross_fitted_rerank(
-            lr.build_features(reranked, labels, groups, table, prefs), dev, fold_of)
-        # the label's cues win over the learned order (cue first; otherwise the learned order)
-        cued = rt.reorder_result_type(learned, rt_parts, labels, use_rank=False, drop_cues=drop)
-        return {"1. hybrid search": hybrid, "2. cross-encoder rerank": reranked,
-                "3. reorder (specimen rule) + result type": reordered,
-                "4. learned reranker": learned,
-                "5. learned reranker, then the label's cues": cued}
+        return pl.stage_lists(hybrid, reranked, labels=labels, fluids=fluids, groups=groups,
+                              table=table, prefs=prefs, dev=dev, fold_of=fold_of, parts=parts,
+                              rt_parts=rt_parts, defaults=defaults, drop=drop)
 
     settings = {
         "usual queries": stage_lists(

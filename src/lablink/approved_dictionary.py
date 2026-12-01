@@ -111,6 +111,23 @@ def terms_in(label: str, terms: Mapping[str, str]) -> set[str]:
                                  else re.search(rf"\b{re.escape(t)}\b", text))}
 
 
+def held_out_terms(labels: Mapping[int, str], terms: Mapping[str, str],
+                   fold_of: Mapping[int, int]) -> dict[int, dict[str, str]]:
+    """Per item, only the approved terms that labels of other folds use (the fair estimate).
+
+    labels: every item of the part (dev), scorable or not. An item without a fold
+    (no gold code) counts as another fold for every item, and may itself use any
+    term another item's label uses.
+    """
+    used = {q: terms_in(label, terms) for q, label in labels.items()}
+    out: dict[int, dict[str, str]] = {}
+    for q in labels:
+        seen = set().union(*(u for k, u in used.items()
+                             if k != q and fold_of.get(k) != fold_of.get(q, -1)))
+        out[q] = {t: m for t, m in terms.items() if t in seen}
+    return out
+
+
 def label_words(label: str, terms: Mapping[str, str] | None = None) -> set[str]:
     """Words a label names, raw and after the dictionary, for the guards' extra-word test."""
     words = set(ld.tokens(label)) | set(ld.tokens(normalize_label(label, terms or {})))

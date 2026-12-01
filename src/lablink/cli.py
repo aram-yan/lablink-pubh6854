@@ -818,12 +818,19 @@ def dictionary_review_cmd(folder: Path, port: int, open_browser: bool) -> None:
     "--workers", type=int, default=None,
     help="parallel calls (default: 4 for the API, 1 for --backend local)",
 )
+@click.option(
+    "--prompt", "prompt_name", type=click.Choice(["plain", "pipeline"]), default="plain",
+    show_default=True,
+    help="plain: the usual system prompt. pipeline: one that explains the retrieval steps, "
+    "for a candidate table with `note` and `item_note` columns "
+    "(tools/dictionary/llm_prompt_inputs.py); its notes replace the Normalised line",
+)
 def adjudicate_cmd(
     candidates_path: Path | None, data_dir: Path, catalog_path: Path, out_dir: Path,
     run_name: str, top_n: int | None, model: str | None, effort: str | None,
     backend: str, base_url: str | None, think: bool, json_schema: bool,
     sample: int | None, seed: int, split_path: Path | None, part: str | None,
-    workers: int | None,
+    workers: int | None, prompt_name: str,
 ) -> None:
     """Let an LLM pick one of the top candidates per item, or abstain. Costs API money.
 
@@ -860,6 +867,12 @@ def adjudicate_cmd(
     items, _, gold, queries = _load_items_and_queries(data_dir)
     catalog = pd.read_parquet(catalog_path)
     candidates = pd.read_parquet(candidates_path)
+    if prompt_name == "pipeline":
+        lacking = {"note", "item_note"} - set(candidates.columns)
+        if lacking:
+            raise click.UsageError(f"--prompt pipeline needs columns {sorted(lacking)} in "
+                                   f"{candidates_path}")
+        queries = None  # the item notes say what the search ran with
     model_name = model or adj.DEFAULT_MODEL
     top_n = top_n or adj.DEFAULT_TOP_N
     effort = effort or adj.DEFAULT_EFFORT
@@ -881,7 +894,7 @@ def adjudicate_cmd(
         adjudicated = adj.adjudicate(
             candidates, items, catalog, queries=queries, model_name=model_name, top_n=top_n,
             effort=effort, client=client, workers=workers, progress=True, usage=usage,
-            cache=cache,
+            cache=cache, system=adj.PROMPTS[prompt_name],
         )
     except RuntimeError as exc:
         raise click.ClickException(f"{exc}\nanswers so far are kept in {cache.path}") from exc
@@ -899,6 +912,7 @@ def adjudicate_cmd(
         "input": str(candidates_path),
         "k": 1,
         "top_n": top_n,
+        "prompt": prompt_name,
         "n_queries": n_items,
         "n_scorable": int(scored_gold.notna().sum()),
         "seconds": round(seconds, 1),

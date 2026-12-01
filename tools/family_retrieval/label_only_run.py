@@ -66,11 +66,9 @@ def main() -> None:
         term_of = [terms] * len(items)
         if args.crossfit:
             fold_of = lr.grouped_folds(dev.dropna(), folds=args.folds)
-            used = {q: ad.terms_in(items.at[q, "label"], terms) for q in dev_idx}
-            for q in dev_idx:  # unscorable dev items have no fold: they may use any term
-                seen = set().union(*(u for k, u in used.items()
-                                     if k != q and fold_of.get(k) != fold_of.get(q, -1)))
-                term_of[q] = {t: m for t, m in terms.items() if t in seen}
+            labels = {q: items.at[q, "label"] for q in dev_idx}
+            for q, held in ad.held_out_terms(labels, terms, fold_of).items():
+                term_of[q] = held
 
     def query(q: int) -> str:
         label, fluid, cat = items.at[q, "label"], items.at[q, "fluid"], items.at[q, "category"]

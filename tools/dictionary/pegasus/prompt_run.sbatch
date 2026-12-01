@@ -1,0 +1,54 @@
+#!/bin/bash
+# One LLM-stage run on the improved lists (tools/dictionary/llm_prompt_inputs.py) on
+# Pegasus GPUs, with the usual prompt or the one that explains the retrieval steps.
+# Dev items only. The model server runs in the Apptainer container of the
+# Sonnet-parity runs (common.sh in ~/lablink-llm/code: --contain --cleanenv, only
+# the models folder bound in), on a loopback port of the node; the client next to
+# it. Results in ~/lablink-llm/results-near. V100s first (Aram, 2026-11-23); one
+# GPU job at a time, chained with --dependency=afterany.
+#
+#   cd ~/lablink-llm/logs && sbatch -p gpu --gres=gpu:v100:2 -t 4:00:00 \
+#       ~/lablink-llm/code-near/tools/dictionary/pegasus/prompt_run.sbatch plain gemma4:31b
+#
+#SBATCH -J lablink-run
+#SBATCH -c 4
+#SBATCH --mem=48G
+#SBATCH -o lablink-run-%j.out
+set -euo pipefail
+source "$HOME/lablink-llm/code/tools/personal/pegasus/common.sh"   # W, start_server, stop_server
+[ "$#" -eq 2 ] || { echo "usage: prompt_run.sbatch plain|pipeline MODEL" >&2; exit 2; }
+prompt="$1"; model="$2"
+CODE="$W/code-near"; IN="$W/inputs/near"; OUT="$W/results-near"
+nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
+
+start_server --nv
+echo "== server $OLLAMA_URL  $(date '+%F %T')"
+gpus=$(nvidia-smi --query-gpu=name --format=csv,noheader | wc -l)
+gpu=$(nvidia-smi --query-gpu=name --format=csv,noheader | head -1 | awk '{print $2}' | cut -d- -f1)
+where="pegasus-${gpu,,}x${gpus}"
+slug=$(printf '%s' "$model" | tr ':./' '---')
+run="adjudicate_local_${slug}_dev_final_${prompt}_${where}"
+mkdir -p "$OUT"
+export PYTHONPATH="$CODE/src"
+status=0
+"$W/env/bin/python" -m lablink.cli adjudicate --backend local --base-url "$OLLAMA_URL" \
+  --model "$model" --prompt "$prompt" --data-dir "$W/inputs/data" \
+  --catalog "$IN/catalog_final_dev.parquet" \
+  --candidates "$IN/candidates_final_dict_crossfit_dev.parquet" \
+  --split "$CODE/tools/evaluation/split.json" --part dev --out-dir "$OUT" --run "$run" \
+  || status=$?
+if [ "$status" -eq 0 ]; then
+  "$W/env/bin/python" - "$OUT/metrics_${run}.json" "$where" <<'PY'
+import json, sys
+path, where = sys.argv[1], sys.argv[2]
+metrics = json.load(open(path))
+metrics["where"] = where
+json.dump(metrics, open(path, "w"), indent=2)
+PY
+fi
+# where the layers went: GPU or CPU, from the server's own log
+grep -E "offloaded|layers to GPU|library=|total memory|inference compute" \
+  "$W/logs/ollama-serve-$SLURM_JOB_ID.log" | head -20 || true
+stop_server
+echo "== done ($status)  $(date '+%F %T')"
+exit "$status"

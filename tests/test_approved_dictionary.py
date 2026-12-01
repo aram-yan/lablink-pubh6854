@@ -104,3 +104,13 @@ def test_reranker_gets_guard_features(tmp_path):
     assert f.set_index("loinc").loc["C", lr.GUARD_FEATURES].sum() == 0
     assert "guard_different" not in lr.build_features(cands, {0: "Chloride"}, groups, table,
                                                       {}).columns
+
+
+def test_held_out_terms_come_only_from_other_folds():
+    terms = {"monos": "monocytes", "hgb": "hemoglobin", "plt": "platelets"}
+    labels = {1: "Monos", 2: "Monos #", 3: "Hgb", 4: "Plt"}
+    fold_of = {1: 0, 2: 0, 3: 1}  # item 4 has no gold code, so no fold
+    held = ad.held_out_terms(labels, terms, fold_of)
+    assert held[1] == {"hgb": "hemoglobin", "plt": "platelets"}  # item 2 shares its fold
+    assert held[3] == {"monos": "monocytes", "plt": "platelets"}
+    assert held[4] == {"monos": "monocytes", "hgb": "hemoglobin"}  # any other item's terms
