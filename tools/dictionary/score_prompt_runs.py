@@ -1,5 +1,5 @@
 """Score LLM runs on the improved lists: the usual prompt against the one that explains
-the retrieval steps (dev items only, no new calls).
+the retrieval steps (dev items; --part test: the test items, once; no new calls).
 
 Every run here was shown the same lists (tools/dictionary/llm_prompt_inputs.py, top
 20), so the runs differ only in the prompt or the model. The learned reranker with
@@ -14,6 +14,20 @@ on the other folds of the learned reranker's folds (by gold code), which also jo
 pairs.
 
 Writes prompt_runs.tsv, prompt_runs_pairs.tsv and prompt_runs_by_score.tsv to --out.
+
+--part test scores the test items, once, by a protocol fixed on dev before any test
+item was scored (2026-11-30):
+- lists: llm_prompt_inputs.py --part test (dictionary queries with every approved term,
+  learned reranker trained on all 961 dev items, then the label's cues); top 20 shown;
+- runs: gemma4:31b without thinking, on every test item, with the three dev prompts:
+  usual prompt without notes, usual prompt with notes, pipeline prompt with notes;
+- the reranker's first code is kept where its score reaches --keep-first-from (0.4,
+  the threshold every dev fold chose for the usual prompt without notes), the LLM's
+  answer elsewhere; the same 0.4 for the other two prompts;
+- main result: the usual prompt without notes with that rule. Everything else (the
+  reranker alone, each run alone, the other two with the rule, the pairs) is
+  secondary. Nothing is changed after these numbers are seen.
+Writes the same three tables with a _test suffix; --runs defaults to runs_test.
 
     PYTHONPATH=src python tools/dictionary/score_prompt_runs.py \
         --data-dir /path/to/lablink/data --release /path/to/Loinc_2.83 \
@@ -82,23 +96,35 @@ def main() -> None:
     ap.add_argument("--data-dir", type=Path, default=Path("data"))
     ap.add_argument("--release", type=Path, required=True)
     ap.add_argument("--split", type=Path, default=Path("tools/evaluation/split.json"))
-    ap.add_argument("--lists", type=Path, default=Path(
-        "results/dictionary_apply/llm_prompt/candidates_final_dict_crossfit_dev.parquet"))
-    ap.add_argument("--runs", type=Path, default=Path("results/dictionary_apply/llm_prompt/runs"))
+    ap.add_argument("--part", choices=["dev", "test"], default="dev")
+    ap.add_argument("--lists", type=Path, default=None,
+                    help="default: candidates_final_dict_crossfit_dev.parquet or "
+                    "candidates_final_dict_test.parquet in --out")
+    ap.add_argument("--runs", type=Path, default=None,
+                    help="default: runs (dev) or runs_test (test) in --out")
     ap.add_argument("--out", type=Path, default=Path("results/dictionary_apply/llm_prompt"))
+    ap.add_argument("--keep-first-from", type=float, default=0.4,
+                    help="test only: the threshold fixed on dev")
     args = ap.parse_args()
+    test = args.part == "test"
+    lists_path = args.lists or args.out / ("candidates_final_dict_test.parquet" if test
+                                           else "candidates_final_dict_crossfit_dev.parquet")
+    runs_dir = args.runs or args.out / ("runs_test" if test else "runs")
+    suffix = "_test" if test else ""
 
     items, _, gold, _ = _load_items_and_queries(args.data_dir)
-    dev = split_mod.gold_by_part(gold, items, split_mod.read_split(args.split))["dev"].dropna()
+    # `dev` is the gold of the part scored here: dev items, or the test items
+    dev = split_mod.gold_by_part(gold, items, split_mod.read_split(args.split))[args.part] \
+        .dropna()
     idx = LoincIndex.from_release(args.release)
-    lists = pd.read_parquet(args.lists)
+    lists = pd.read_parquet(lists_path)
     lists = lists[lists["query_idx"].isin(dev.index)]
     shown = lists[lists["rank"].le(DEFAULT_TOP_N)].groupby("query_idx")["loinc"].agg(set)
     in20 = pd.Series([dev[q] in shown.get(q, set()) for q in dev.index], index=dev.index)
 
     picks = {BASELINE: lists[lists["rank"].eq(1)].set_index("query_idx")["loinc"]}
     meta = {BASELINE: {}}
-    for path in sorted(args.runs.glob("candidates_adjudicate_*.parquet")):
+    for path in sorted(runs_dir.glob("candidates_adjudicate_*.parquet")):
         mpath = path.with_name(path.name.replace("candidates_", "metrics_", 1)).with_suffix(".json")
         m = json.loads(mpath.read_text()) if mpath.exists() else {}
         # runs made before `--notes` existed showed the lists' notes whenever the table
@@ -146,13 +172,24 @@ def main() -> None:
     for name, pick in picks.items():
         pick = pick.reindex(dev.index)
         ab = pick.isna() | pick.eq(ABSTAIN)
-        for b, idx in bins.groupby(bins, observed=True).groups.items():
+        for b, members in bins.groupby(bins, observed=True).groups.items():
             by_score.append({"run": name,
                              "first code's score": f"{b.left:.2f} to {min(b.right, 1):.2f}",
-                             "n": len(idx),
-                             "right share": round(float(pick[idx].eq(dev[idx]).mean()), 4),
-                             "abstained share": round(float(ab[idx].mean()), 4)})
+                             "n": len(members),
+                             "right share": round(float(pick[members].eq(dev[members]).mean()), 4),
+                             "abstained share": round(float(ab[members].mean()), 4)})
         if name == BASELINE:
+            continue
+        if test:  # the one rule fixed on dev
+            th = args.keep_first_from
+            comb = pick.where(first["score"].lt(th), first["loinc"])
+            ab = comb.isna() | comb.eq(ABSTAIN)
+            by_score.append({"run": name, "first code's score": f"keep the first code from {th}",
+                             "n": len(dev), "right": int(comb.eq(dev).sum()),
+                             "right share": round(float(comb.eq(dev).mean()), 4),
+                             "abstained share": round(float(ab.mean()), 4),
+                             "precision when answering": round(float(comb.eq(dev)[~ab].mean()), 4)})
+            combined[f"{name}, reranker's first code from {th:g}"] = comb.eq(dev)
             continue
         comb, chosen = keep_first_by_fold(pick, first, dev, fold_of)
         ab = comb.isna() | comb.eq(ABSTAIN)
@@ -183,9 +220,9 @@ def main() -> None:
                       "only B right": only_b, "both right": int((right[a] & right[b]).sum()),
                       "p (exact sign test)": round(sign_test(only_a, only_b), 4)})
     args.out.mkdir(parents=True, exist_ok=True)
-    res.to_csv(args.out / "prompt_runs.tsv", sep="\t", index=False)
-    pd.DataFrame(pairs).to_csv(args.out / "prompt_runs_pairs.tsv", sep="\t", index=False)
-    by_score.to_csv(args.out / "prompt_runs_by_score.tsv", sep="\t", index=False)
+    res.to_csv(args.out / f"prompt_runs{suffix}.tsv", sep="\t", index=False)
+    pd.DataFrame(pairs).to_csv(args.out / f"prompt_runs_pairs{suffix}.tsv", sep="\t", index=False)
+    by_score.to_csv(args.out / f"prompt_runs_by_score{suffix}.tsv", sep="\t", index=False)
     pd.set_option("display.width", 250)
     pd.set_option("display.max_columns", 20)
     print(res.drop(columns=["outcomes"]).to_string(index=False))

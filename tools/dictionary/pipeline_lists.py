@@ -1,4 +1,4 @@
-"""The candidate list after each stage of the pipeline, dev items only.
+"""The candidate list after each stage of the pipeline (dev items; test_list: test).
 
 Shared by error_analysis.py and llm_prompt_inputs.py, so the lists they
 describe and the lists sent to the LLM are the same ones:
@@ -41,3 +41,19 @@ def stage_lists(hybrid: pd.DataFrame, reranked: pd.DataFrame, *, labels: Mapping
     # the label's cues win over the learned order (cue first; otherwise the learned order)
     cued = rt.reorder_result_type(learned, rt_parts, labels, use_rank=False, drop_cues=drop)
     return dict(zip(STAGES, (hybrid, reranked, reordered, learned, cued), strict=True))
+
+
+def test_list(dev_reranked: pd.DataFrame, test_reranked: pd.DataFrame, *,
+              labels: Mapping[int, str], groups: pd.Series, table: pd.DataFrame,
+              dev_prefs: Mapping[int, dict], test_prefs: Mapping[int, dict], dev: pd.Series,
+              rt_parts: pd.DataFrame, drop: Collection[str] = ()) -> pd.DataFrame:
+    """Stage 5 for test items: the learned reranker trained on every dev item (as
+    `lablink learned-rerank --part test`), then the label's cues. No test gold is read.
+
+    dev_prefs: each dev item's specimen preferences learned without its own gold
+    (lr.prefs_by_fold); test_prefs: those learned on all dev items.
+    """
+    model = lr.train(lr.build_features(dev_reranked, labels, groups, table, dev_prefs), dev)
+    learned = lr.rank_with(model, lr.build_features(test_reranked, labels, groups, table,
+                                                    test_prefs))
+    return rt.reorder_result_type(learned, rt_parts, labels, use_rank=False, drop_cues=drop)

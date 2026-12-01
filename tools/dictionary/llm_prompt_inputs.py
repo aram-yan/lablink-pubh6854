@@ -18,6 +18,12 @@ Writes to --out:
       quotes no figures, so it carries over to another hospital's items)
 Both parquet files hold LOINC codes and names: git-ignored, never committed.
 
+--part test writes the same for the test items instead (candidates_final_dict_test.parquet,
+catalog_final_test.parquet; no figures): lists from label_only_run.py --part test in
+--lists/test, ranked by a learned reranker trained on every dev item, queries with every
+approved term (the dictionary was built from dev labels only). Their gold codes are not
+read.
+
     PYTHONPATH=src python tools/dictionary/llm_prompt_inputs.py \
         --data-dir /path/to/lablink/data --runs-dir /path/to/lablink/results \
         --release /path/to/Loinc_2.83 --out results/dictionary_apply/llm_prompt
@@ -89,13 +95,16 @@ def main() -> None:
     ap.add_argument("--lists", type=Path, default=Path("results/dictionary_apply"))
     ap.add_argument("--out", type=Path, default=Path("results/dictionary_apply/llm_prompt"))
     ap.add_argument("--folds", type=int, default=5)
+    ap.add_argument("--part", choices=["dev", "test"], default="dev")
     args = ap.parse_args()
 
     items, _, gold, _ = _load_items_and_queries(args.data_dir)
-    dev_all = split_mod.gold_by_part(gold, items, split_mod.read_split(args.split))["dev"]
+    by_part = split_mod.gold_by_part(gold, items, split_mod.read_split(args.split))
+    dev_all = by_part["dev"]
     dev = dev_all.dropna()
-    labels = {int(q): items.at[q, "label"] for q in dev.index}
-    fluids = {int(q): items.at[q, "fluid"] for q in dev.index}
+    targets = [int(q) for q in (dev.index if args.part == "dev" else by_part["test"].index)]
+    labels = {int(q): items.at[q, "label"] for q in [*dev.index, *targets]}
+    fluids = {int(q): items.at[q, "fluid"] for q in [*dev.index, *targets]}
     groups = fr.item_groups(items)
     parts = fr.read_parts(args.release)
     system_of = parts.set_index("loinc")["SYSTEM"].to_dict()
@@ -105,26 +114,41 @@ def main() -> None:
     prefs = lr.prefs_by_fold(dev, groups, system_of, fold_of)
     usage = sp.analyte_defaults(sp.usage_profile(table.reset_index()))
 
-    def dev_only(path: Path) -> pd.DataFrame:
+    def only(path: Path, keep) -> pd.DataFrame:
         t = pd.read_parquet(path)
-        return t[t["query_idx"].isin(dev.index)]
+        return t[t["query_idx"].isin(keep)]
 
-    stages = pl.stage_lists(
-        dev_only(args.lists / "candidates_hybrid_with_fluid_dict_crossfit_dev.parquet"),
-        dev_only(args.lists / "candidates_rerank_hybrid_with_fluid_dict_crossfit_dev.parquet"),
-        labels=labels, fluids=fluids, groups=groups, table=table, prefs=prefs, dev=dev,
-        fold_of=fold_of, parts=parts, rt_parts=result_type_parts(args.release),
-        defaults=ad.specimen_defaults(usage, book.specimens), drop=book.rejected_cues)
-    final = stages[FINAL].sort_values(["query_idx", "rank"]).reset_index(drop=True)
+    dev_reranked = only(
+        args.lists / "candidates_rerank_hybrid_with_fluid_dict_crossfit_dev.parquet", dev.index)
+    if args.part == "dev":
+        stages = pl.stage_lists(
+            only(args.lists / "candidates_hybrid_with_fluid_dict_crossfit_dev.parquet", dev.index),
+            dev_reranked, labels=labels, fluids=fluids, groups=groups, table=table, prefs=prefs,
+            dev=dev, fold_of=fold_of, parts=parts, rt_parts=result_type_parts(args.release),
+            defaults=ad.specimen_defaults(usage, book.specimens), drop=book.rejected_cues)
+        final = stages[FINAL]
+        # the query each item was searched with (label_only_run.py --queries with-fluid
+        # --dictionary --crossfit): only the terms that labels of other folds use
+        terms_of = ad.held_out_terms({int(q): items.at[q, "label"] for q in dev_all.index},
+                                     book.terms, fold_of)
+    else:
+        learned = fr.learn_specimen_prefs(dev, groups, system_of)
+        final = pl.test_list(
+            dev_reranked,
+            only(args.lists / "test" / "candidates_rerank_hybrid_with_fluid_dict_test.parquet",
+                 targets),
+            labels=labels, groups=groups, table=table, dev_prefs=prefs,
+            test_prefs={q: learned for q in targets}, dev=dev,
+            rt_parts=result_type_parts(args.release), drop=book.rejected_cues)
+        # label_only_run.py --queries with-fluid --dictionary --part test: every term
+        terms_of = {q: book.terms for q in targets}
+    final = final.sort_values(["query_idx", "rank"]).reset_index(drop=True)
+    if sorted(final["query_idx"].unique()) != sorted(targets):
+        raise SystemExit(f"lists cover {final['query_idx'].nunique()} of {len(targets)} items")
 
-    # the query each item was searched with (label_only_run.py --queries with-fluid
-    # --dictionary --crossfit): only the terms that labels of other folds use
-    held = ad.held_out_terms({int(q): items.at[q, "label"] for q in dev_all.index},
-                             book.terms, fold_of)
     item_note = {}
-    for q in dev.index:
-        q = int(q)
-        query = ad.build_query(labels[q], fluids[q], items.at[q, "category"], held[q])
+    for q in targets:
+        query = ad.build_query(labels[q], fluids[q], items.at[q, "category"], terms_of[q])
         item_note[q] = "\n".join([f"Searched as: {query}", cue_note(labels[q], book.rejected_cues),
                                   specimen_note(labels[q], fluids[q])])
     final["note"] = [f"score {s:.2f}" for s in final["score"]]
@@ -132,11 +156,18 @@ def main() -> None:
     final = final[["query_idx", "rank", "loinc", "score", "note", "item_note"]]
 
     args.out.mkdir(parents=True, exist_ok=True)
-    final.to_parquet(args.out / "candidates_final_dict_crossfit_dev.parquet", index=False)
+    lists_name = ("candidates_final_dict_crossfit_dev.parquet" if args.part == "dev"
+                  else "candidates_final_dict_test.parquet")
+    final.to_parquet(args.out / lists_name, index=False)
     names = table["LONG_COMMON_NAME"].rename("LONG_COMMON_NAME")
     codes = sorted(set(final["loinc"]))
     pd.DataFrame({"loinc": codes, "LONG_COMMON_NAME": names.reindex(codes).fillna("").values}) \
-        .to_parquet(args.out / "catalog_final_dev.parquet", index=False)
+        .to_parquet(args.out / f"catalog_final_{args.part}.parquet", index=False)
+    q0 = targets[0]
+    if args.part == "test":  # no figures: the test items are scored once, elsewhere
+        print(f"{len(targets)} test items, {len(final)} rows\nexample item note "
+              f"({labels[q0]!r}):\n{item_note[q0]}\nwrote {args.out}")
+        return
 
     # where the right code sits, overall and by the first code's score (not in the prompt)
     pos = final[final["loinc"].eq(final["query_idx"].map(dev))].groupby("query_idx")["rank"] \
@@ -158,7 +189,6 @@ def main() -> None:
     figures.to_csv(args.out / "prompt_figures.tsv", sep="\t", index=False)
     pd.set_option("display.width", 200)
     print(figures.to_string(index=False))
-    q0 = int(dev.index[0])
     print(f"\nexample item note ({labels[q0]!r}):\n{item_note[q0]}")
     print(f"wrote {args.out}")
 

@@ -1,4 +1,4 @@
-"""Retrieve and rerank dev items from the label alone: no fluid, no category in the query.
+"""Retrieve and rerank dev (or test) items from the label alone: no fluid, no category in the query.
 
 For a hospital that sends lab labels only. Same models and settings as the
 saved pipeline (MiniLM-L6 dense + BM25 fused by RRF, k=50, then the
@@ -11,7 +11,9 @@ queries, to check that this script reproduces the saved candidate lists.
 `lablink dictionary-review` (lablink.approved_dictionary) in any of these
 settings; --crossfit then gives an item only the terms that labels of dev
 items in other folds also use (folds grouped by gold code), a fairer guess
-at what the dictionary does for labels it was not built from.
+at what the dictionary does for labels it was not built from. --part test runs the
+test items instead, with every approved term (the dictionary was built from dev
+labels only), and scores nothing: their lists are written for one later scoring.
 
     PYTHONPATH=src python tools/family_retrieval/label_only_run.py \
         --data-dir /path/to/lablink/data --catalog /path/to/loinc_catalog.parquet \
@@ -51,13 +53,19 @@ def main() -> None:
     ap.add_argument("--crossfit", action="store_true",
                     help="with --dictionary: only terms used by dev labels in other folds")
     ap.add_argument("--folds", type=int, default=5)
+    ap.add_argument("--part", choices=["dev", "test"], default="dev",
+                    help="test: the test items, unscored (their gold codes are not read)")
     ap.add_argument("-k", type=int, default=50)
     ap.add_argument("--out", type=Path, default=Path("results/label_only"))
     args = ap.parse_args()
+    if args.crossfit and args.part != "dev":
+        ap.error("--crossfit is for dev items; test items get every approved term")
 
     items, _, gold, usual = _load_items_and_queries(args.data_dir)
-    dev = split_mod.gold_by_part(gold, items, split_mod.read_split(args.split))["dev"]
+    by_part = split_mod.gold_by_part(gold, items, split_mod.read_split(args.split))
+    dev = by_part["dev"]
     dev_idx = [int(q) for q in dev.index]
+    idx = [int(q) for q in by_part[args.part].index]  # the items searched here
     term_of: list = [None] * len(items)  # per item: the approved terms it may use
     if args.dictionary:
         from lablink import learned_rerank as lr
@@ -81,41 +89,47 @@ def main() -> None:
             return normalize.build_query(label, fluid, cat)
         return ad.build_query(label, fluid, cat, term_of[q])
 
-    in_dev = set(dev_idx)
-    queries = [query(q) if q in in_dev else usual[q] for q in range(len(items))]
+    here = set(idx)
+    queries = [query(q) if q in here else usual[q] for q in range(len(items))]
     tag = args.queries.replace("-", "_") + ("_dict" if args.dictionary else "") \
         + ("_crossfit" if args.crossfit else "")
     catalog = pd.read_parquet(args.catalog)
     args.out.mkdir(parents=True, exist_ok=True)
     metrics: dict = {"queries": args.queries, "dictionary": str(args.dictionary or ""),
-                     "crossfit": args.crossfit, "n_dev_items": len(dev_idx),
-                     "n_queries_unlike_usual": sum(queries[q] != usual[q] for q in dev_idx),
-                     "n_scorable": int(dev.notna().sum()), "k": args.k,
-                     "example_queries": [queries[q] for q in dev_idx[:5]]}
+                     "crossfit": args.crossfit, "part": args.part, "n_items": len(idx),
+                     "n_queries_unlike_usual": sum(queries[q] != usual[q] for q in idx),
+                     "k": args.k, "example_queries": [queries[q] for q in idx[:5]]}
+    if args.part == "dev":  # test items are scored once, later, from the saved lists
+        metrics["n_scorable"] = int(dev.notna().sum())
 
-    def back(t: pd.DataFrame) -> pd.DataFrame:  # positions in the dev list -> item positions
-        return t.assign(query_idx=t["query_idx"].map(dict(enumerate(dev_idx))))
+    def scored(name: str, t: pd.DataFrame) -> None:
+        if args.part == "dev":
+            metrics[name] = recall(t, dev)
+
+    def back(t: pd.DataFrame) -> pd.DataFrame:  # positions in the item list -> item positions
+        return t.assign(query_idx=t["query_idx"].map(dict(enumerate(idx))))
 
     start = time.perf_counter()
     retriever = retrieve.Retriever(retrieve.DEFAULT_MODEL)
     retriever.load(catalog, args.faiss)
-    dense = back(retriever.search([queries[q] for q in dev_idx], k=args.k))
-    lex = back(lexical.BM25Index(catalog).search([queries[q] for q in dev_idx], k=args.k))
+    dense = back(retriever.search([queries[q] for q in idx], k=args.k))
+    lex = back(lexical.BM25Index(catalog).search([queries[q] for q in idx], k=args.k))
     fused = lexical.reciprocal_rank_fusion(dense, lex, k=args.k)
-    metrics["retrieval"] = recall(dense, dev)
-    metrics["hybrid"] = recall(fused, dev)
+    scored("retrieval", dense)
+    scored("hybrid", fused)
     metrics["retrieval_seconds"] = round(time.perf_counter() - start, 1)
-    dense.to_parquet(args.out / f"candidates_retrieval_{tag}_dev.parquet", index=False)
-    fused.to_parquet(args.out / f"candidates_hybrid_{tag}_dev.parquet", index=False)
+    dense.to_parquet(args.out / f"candidates_retrieval_{tag}_{args.part}.parquet", index=False)
+    fused.to_parquet(args.out / f"candidates_hybrid_{tag}_{args.part}.parquet", index=False)
     print(json.dumps(metrics, indent=2), flush=True)
 
     if not args.no_rerank:
         start = time.perf_counter()
         ranked = rerank.rerank(fused, queries, catalog, batch_size=64, progress=True)
-        metrics["rerank_hybrid"] = recall(ranked, dev)
+        scored("rerank_hybrid", ranked)
         metrics["rerank_seconds"] = round(time.perf_counter() - start, 1)
-        ranked.to_parquet(args.out / f"candidates_rerank_hybrid_{tag}_dev.parquet", index=False)
-    (args.out / f"metrics_{tag}_dev.json").write_text(json.dumps(metrics, indent=2) + "\n")
+        ranked.to_parquet(args.out / f"candidates_rerank_hybrid_{tag}_{args.part}.parquet",
+                          index=False)
+    (args.out / f"metrics_{tag}_{args.part}.json").write_text(json.dumps(metrics, indent=2) + "\n")
     print(json.dumps(metrics, indent=2))
 
 

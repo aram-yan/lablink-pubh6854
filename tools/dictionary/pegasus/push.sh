@@ -5,7 +5,8 @@
 # sshfs mounts use; it never prompts). The lists hold LOINC names: home folder, 0700.
 #   bash tools/dictionary/pegasus/push.sh [LISTS_DIR] [CODE_FOLDER]
 # LISTS_DIR (default results/dictionary_apply/llm_prompt) holds the output of
-# tools/dictionary/llm_prompt_inputs.py. CODE_FOLDER (default code-near) is the folder
+# tools/dictionary/llm_prompt_inputs.py (--part dev, and --part test when made).
+# CODE_FOLDER (default code-near) is the folder
 # under ~/lablink-llm the code goes to; use another one while a job runs from it.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
@@ -19,8 +20,11 @@ tarc() { tar --no-xattrs --no-mac-metadata --exclude __pycache__ --exclude '._*'
 peg "umask 077; rm -rf ~/lablink-llm/$dest; mkdir -p ~/lablink-llm/$dest ~/lablink-llm/inputs/near"
 tarc src tools/dictionary/pegasus tools/evaluation/split.json \
   | peg "umask 077; tar -C ~/lablink-llm/$dest -xf -"
-tarc -C "$lists" candidates_final_dict_crossfit_dev.parquet catalog_final_dev.parquet \
-  | peg 'umask 077; tar -C ~/lablink-llm/inputs/near -xf -'
+# the dev lists, and the test lists once llm_prompt_inputs.py --part test made them
+files=(candidates_final_dict_crossfit_dev.parquet catalog_final_dev.parquet)
+[ -f "$lists/candidates_final_dict_test.parquet" ] \
+  && files+=(candidates_final_dict_test.parquet catalog_final_test.parquet)
+tarc -C "$lists" "${files[@]}" | peg 'umask 077; tar -C ~/lablink-llm/inputs/near -xf -'
 peg "chmod -R go-rwx ~/lablink-llm/$dest ~/lablink-llm/inputs/near
      PYTHONPATH=~/lablink-llm/$dest/src ~/lablink-llm/env/bin/python -c 'import lablink.cli' \
        && echo 'code imports'
