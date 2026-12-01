@@ -67,7 +67,11 @@ def main() -> None:
     for path in sorted(args.runs.glob("candidates_adjudicate_*.parquet")):
         mpath = path.with_name(path.name.replace("candidates_", "metrics_", 1)).with_suffix(".json")
         m = json.loads(mpath.read_text()) if mpath.exists() else {}
-        name = f"{m.get('model', path.stem)}, {m.get('prompt', '?')} prompt"
+        # runs made before `--notes` existed showed the lists' notes whenever the table
+        # carried them, as every table here does
+        notes = m.get("notes", True)
+        name = (f"{m.get('model', path.stem)}, {m.get('prompt', '?')} prompt, "
+                f"{'with' if notes else 'no'} notes")
         t = pd.read_parquet(path)
         picks[name] = t[t["rank"].eq(1)].set_index("query_idx")["loinc"]
         meta[name] = m
