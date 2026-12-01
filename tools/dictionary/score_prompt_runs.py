@@ -7,9 +7,11 @@ the label's cues, without an LLM, is scored on the same items as the baseline. P
 run: right, near code (equivalent, umbrella, mass vs moles, other specimen or
 method), abstained, another code; overall and split by whether the right code was
 among the 20 shown. Then every two runs paired: items only one of them gets right,
-and an exact two-sided sign test on those.
+and an exact two-sided sign test on those. Last, every run by the learned reranker's
+score for its first code, and what each run gets if that first code is kept wherever
+its score reaches 0.5 or 0.75 (thresholds read off these dev runs, not tuned by fold).
 
-Writes prompt_runs.tsv and prompt_runs_pairs.tsv to --out.
+Writes prompt_runs.tsv, prompt_runs_pairs.tsv and prompt_runs_by_score.tsv to --out.
 
     PYTHONPATH=src python tools/dictionary/score_prompt_runs.py \
         --data-dir /path/to/lablink/data --release /path/to/Loinc_2.83 \
@@ -33,6 +35,8 @@ from lablink.loinc_index import LoincIndex
 
 NEAR = {"equivalent", "broader", "narrower", "convertible", "other_specimen_or_method"}
 BASELINE = "learned reranker + cues, no LLM"
+SCORE_BINS = [0.0, 0.1, 0.25, 0.5, 0.75, 1.0001]  # as in llm_prompt_inputs.py
+KEEP_FIRST = (0.5, 0.75)
 
 
 def sign_test(a: int, b: int) -> float:
@@ -102,6 +106,32 @@ def main() -> None:
                 "outcomes": json.dumps(m.get("outcomes", {})) if part == "all items" else "",
             })
     res = pd.DataFrame(rows)
+
+    # by the learned reranker's score for its first code; and, per run, keeping that
+    # first code wherever its score reaches a threshold (the LLM answers the rest)
+    first = lists[lists["rank"].eq(1)].set_index("query_idx").reindex(dev.index)
+    bins = pd.cut(first["score"], SCORE_BINS, right=False)
+    by_score = []
+    for name, pick in picks.items():
+        pick = pick.reindex(dev.index)
+        ab = pick.isna() | pick.eq(ABSTAIN)
+        for b, idx in bins.groupby(bins, observed=True).groups.items():
+            by_score.append({"run": name,
+                             "first code's score": f"{b.left:.2f} to {min(b.right, 1):.2f}",
+                             "n": len(idx),
+                             "right share": round(float(pick[idx].eq(dev[idx]).mean()), 4),
+                             "abstained share": round(float(ab[idx].mean()), 4)})
+        if name == BASELINE:
+            continue
+        for th in KEEP_FIRST:
+            comb = pick.where(first["score"].lt(th), first["loinc"])
+            ab = comb.isna() | comb.eq(ABSTAIN)
+            by_score.append({"run": name, "first code's score": f"keep the first code from {th}",
+                             "n": len(dev), "right": int(comb.eq(dev).sum()),
+                             "right share": round(float(comb.eq(dev).mean()), 4),
+                             "abstained share": round(float(ab.mean()), 4),
+                             "precision when answering": round(float(comb.eq(dev)[~ab].mean()), 4)})
+    by_score = pd.DataFrame(by_score)
     pairs = []
     for a, b in combinations(right, 2):
         only_a = int((right[a] & ~right[b]).sum())
@@ -113,11 +143,14 @@ def main() -> None:
     args.out.mkdir(parents=True, exist_ok=True)
     res.to_csv(args.out / "prompt_runs.tsv", sep="\t", index=False)
     pd.DataFrame(pairs).to_csv(args.out / "prompt_runs_pairs.tsv", sep="\t", index=False)
+    by_score.to_csv(args.out / "prompt_runs_by_score.tsv", sep="\t", index=False)
     pd.set_option("display.width", 250)
     pd.set_option("display.max_columns", 20)
     print(res.drop(columns=["outcomes"]).to_string(index=False))
     print()
     print(pd.DataFrame(pairs).to_string(index=False))
+    print()
+    print(by_score.to_string(index=False))
 
 
 if __name__ == "__main__":
