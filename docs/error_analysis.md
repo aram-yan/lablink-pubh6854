@@ -112,3 +112,5 @@ Examples:
 Synonym, specimen, and axis errors together account for 554 of 673 misses (82.32%), suggesting that terminology standardization and metadata ranking are the top priorities. 
 The categories are reviewer-assigned and can overlap, and be susceptible to human error. For example, 35 rows have `gold_in_catalog=False`, but only 31 were assigned `not_in_catalog` (two were labeled `synonym`, one `specimen`, and one `unclear`). 
 Counts preserve the recorded annotations rather than overriding these decisions. These shares describe the annotated misses, not the error rate across all queries, and the proposed fixes need evaluation before their impact can be quantified.
+
+Reviewer agreement was low, with agreement on only 7 of the 50 calibration items (14%) and a Cohen's kappa of −0.014, indicating agreement below what would be expected by chance. This highlights the subjectivity and overlap between error categories, and a real world issue pertaining to LOINC codes. To ensure consistency, this analysis uses Isabel's annotations throughout.
