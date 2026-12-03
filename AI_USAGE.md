@@ -1706,35 +1706,36 @@ The APT test relies on a chemical trait of Hemoglobin F. When sodium hydroxide (
 **Prompt / ask:** Can you give me a pseudo code outline for identifying thresholds for determing if a lab item can skip human review?
 
 
-**Result** # Load dataset and filter to development items
+**Result** 
+###  Load dataset and filter to development items
 
-# Generate margin thresholds in increments of 0.05
+###  Generate margin thresholds in increments of 0.05
 
-# For each threshold:
-    # Select items eligible to skip human review
-    # Calculate number of automatically accepted items
-    # Calculate automatic acceptance rate
-    # Calculate precision among accepted items
-    # Calculate proportion of incorrect items caught by review
-    # Store results
+###  For each threshold:
+    ####  Select items eligible to skip human review
+    ####  Calculate number of automatically accepted items
+    ####  Calculate automatic acceptance rate
+    ####  Calculate precision among accepted items
+    ####  Calculate proportion of incorrect items caught by review
+    ####  Store results
 
-# Convert results into a dataframe
-# Export threshold table as TSV
+###  Convert results into a dataframe
+###  Export threshold table as TSV
 
-# Plotting:
-    # Plot precision against threshold
-    # Plot automatic acceptance rate against threshold
-    # Add axis labels, title, and legend
-    # Save figure as PNG
+###  Plotting:
+    ####  Plot precision against threshold
+    ####  Plot automatic acceptance rate against threshold
+    ####  Add axis labels, title, and legend
+    ####  Save figure as PNG
 
-# For each target precision (0.95, 0.90, 0.80):
-    # Filter thresholds with at least 50 accepted items
-    # Find smallest threshold meeting target precision
-    # Record None if no threshold qualifies
+###  For each target precision (0.95, 0.90, 0.80):
+    ####  Filter thresholds with at least 50 accepted items
+    ####  Find smallest threshold meeting target precision
+    ####  Record None if no threshold qualifies
 
-# Identify highest achievable precision with at least 50 items
+###  Identify highest achievable precision with at least 50 items
 
-# Export final results as JSON
+###  Export final results as JSON
 
 **Verification + Limits:**  Ran the notebook locally and verified that only the 961 development items were included. Compared with instructions given by Aram. 
 
@@ -1748,44 +1749,44 @@ The APT test relies on a chemical trait of Hemoglobin F. When sodium hydroxide (
 
 
 **Result**
-# Load retrieval misses, reranking misses, hand labels,
-# and reranker movement statistics
+###  Load retrieval misses, reranking misses, hand labels,
+###  and reranker movement statistics
 
-# Join error category labels onto both miss tables by itemid
+###  Join error category labels onto both miss tables by itemid
 
-# Identify original retrieval misses that:
+###  Identify original retrieval misses that:
     # Were fixed by reranking
     # Remain missing after reranking
 
-# Identify new misses introduced by reranking
-# Keep newly introduced misses separate from labeled misses
+###  Identify new misses introduced by reranking
+###  Keep newly introduced misses separate from labeled misses
 
-# For each error category:
-    # Count misses after retrieval
-    # Count labeled misses after reranking
-    # Count misses fixed by reranking
-    # Count unresolved misses
-    # Calculate fix rate
+###  For each error category:
+    ####  Count misses after retrieval
+    #### Count labeled misses after reranking
+    ####  Count misses fixed by reranking
+    ####  Count unresolved misses
+    ####  Calculate fix rate
 
-# Convert results into a summary dataframe
-# Export summary table as TSV
+###  Convert results into a summary dataframe
+###  Export summary table as TSV
 
-# Plotting:
+### Plotting:
     # Create grouped bar chart comparing retrieval and rerank misses
     # Add axis labels, title, and legend
     # Save figure as PNG
 
-# For each category of remaining misses:
-    # Count items with gold code within the top 50
-    # Count items with gold code outside the top 50
+###  For each category of remaining misses:
+    ####  Count items with gold code within the top 50
+    ####  Count items with gold code outside the top 50
 
-# Identify unresolved cryptic items
-# Determine how many cannot be fixed using the existing candidate set
+###  Identify unresolved cryptic items
+###  Determine how many cannot be fixed using the existing candidate set
 
-# Verify totals against reranker movement statistics
+### Verify totals against reranker movement statistics
 
-# Interpret which categories benefit from reranking
-# Identify potential retrieval, LLM adjudication, and human review cases
+###  Interpret which categories benefit from reranking
+### Identify potential retrieval, LLM adjudication, and human review cases
 
 
 **Verification + Limits:**  Ran the notebook locally and verified that the category counts matched the 673 original retrieval misses and the reranker movement statistics (178 fixed, 495 remaining, and 79 newly introduced misses). Compared pseudocode to Arams instructions and went back and forth with ChatGPT as needed.
