@@ -113,4 +113,44 @@ Synonym, specimen, and axis errors together account for 554 of 673 misses (82.32
 The categories are reviewer-assigned and can overlap, and be susceptible to human error. For example, 35 rows have `gold_in_catalog=False`, but only 31 were assigned `not_in_catalog` (two were labeled `synonym`, one `specimen`, and one `unclear`). 
 Counts preserve the recorded annotations rather than overriding these decisions. These shares describe the annotated misses, not the error rate across all queries, and the proposed fixes need evaluation before their impact can be quantified.
 
+## Review Agreement
 Reviewer agreement was low, with agreement on only 7 of the 50 calibration items (14%) and a Cohen's kappa of −0.014, indicating agreement below what would be expected by chance. This highlights the subjectivity and overlap between error categories, and a real world issue pertaining to LOINC codes. To ensure consistency, this analysis uses Isabel's annotations throughout.
+
+## Error categories in retrieval and reranking 
+
+The reranker resolved 178/673 retrieval misses (26.45%), with 495 unsolved. Reranking also did introduced 79 new misses, which resulted in 574 total misses after reranking and a net reduction of 99 misses. The new misses are excluded from the category specific analysis because they were not part of the original retrieval misses.
+
+| Category | Retrieval misses | Rerank misses (labeled) | Fixed | Still missing | Fix rate |
+|---|---:|---:|---:|---:|---:|
+| synonym | 344 | 255 | 89 | 255 | 25.87% |
+| specimen | 133 | 99 | 34 | 99 | 25.56% |
+| axis | 77 | 44 | 33 | 44 | 42.86% |
+| cryptic | 50 | 42 | 8 | 42 | 16.00% |
+| not_in_catalog | 31 | 31 | 0 | 31 | 0.00% |
+| gold_doubtful | 19 | 18 | 1 | 18 | 5.26% |
+| unclear | 19 | 6 | 13 | 6 | 68.42% |
+| **Total** | **673** | **495** | **178** | **495** | **26.45%** |
+
+### synonym
+
+Reranking resolved 89/344 synonym misses (25.87%), and had the largest absolute reduction. Out of the 255 remaining misses, 153 did not have the gold code within the top 50. This suggests that improved synonym recognition is needed. 
+
+### specimen
+
+Reranking resolved 34/133 specimen misses (25.56%), which suggests that it may help distinguish between specimen types. 
+
+### axis
+
+Reranking resolved 33/77 axis misses (42.86%), which is relatively strong improvement in this category. Of the 44 remaining misses, 34 have the gold code within the top 50.
+
+### cryptic
+
+Reranking resolved 8/50 cryptic misses (16%). Out of the unresolved, 34 lack the gold code within the top 50 and  could not be resolved by reranking. The remaining 42 unresolved cryptic items support keeping a human-in-the-loop step when hospital labels provide insufficient context.
+
+### not_in_catalog
+
+Reranking resolved 0/31 misses labeled not_in_catalog because the reference codes are absent from the retrieval catalog. 
+
+### unclear
+
+Reranking resolved 13/19 unclear misses (68.42%), which is the highest proportional improvement. Out of the 6 remaining misses, 5 lack the gold code.
