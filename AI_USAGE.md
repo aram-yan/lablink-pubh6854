@@ -1740,4 +1740,55 @@ The APT test relies on a chemical trait of Hemoglobin F. When sodium hydroxide (
 
 **What was kept** This was actually a very helpful outline for my problem. It was a little vague, but for the most part helped establish a skeleton for the threshold code. 
 
+2026-12-2: Help with coding for Issue 4 - Rerank Resuls
+
+**Model:** ChatGPT 
+
+**Prompt / ask:** Can you give me a pseudo code outline for identifying which errors the reranker successfully resolves? I need a TSV and a bar chart with the results, with how man missing per category before and after ranking. 
+
+
+**Result**
+# Load retrieval misses, reranking misses, hand labels,
+# and reranker movement statistics
+
+# Join error category labels onto both miss tables by itemid
+
+# Identify original retrieval misses that:
+    # Were fixed by reranking
+    # Remain missing after reranking
+
+# Identify new misses introduced by reranking
+# Keep newly introduced misses separate from labeled misses
+
+# For each error category:
+    # Count misses after retrieval
+    # Count labeled misses after reranking
+    # Count misses fixed by reranking
+    # Count unresolved misses
+    # Calculate fix rate
+
+# Convert results into a summary dataframe
+# Export summary table as TSV
+
+# Plotting:
+    # Create grouped bar chart comparing retrieval and rerank misses
+    # Add axis labels, title, and legend
+    # Save figure as PNG
+
+# For each category of remaining misses:
+    # Count items with gold code within the top 50
+    # Count items with gold code outside the top 50
+
+# Identify unresolved cryptic items
+# Determine how many cannot be fixed using the existing candidate set
+
+# Verify totals against reranker movement statistics
+
+# Interpret which categories benefit from reranking
+# Identify potential retrieval, LLM adjudication, and human review cases
+
+
+**Verification + Limits:**  Ran the notebook locally and verified that the category counts matched the 673 original retrieval misses and the reranker movement statistics (178 fixed, 495 remaining, and 79 newly introduced misses). Compared pseudocode to Arams instructions and went back and forth with ChatGPT as needed.
+
+**What was kept** Similar to code for issue 3, this was actually a very helpful outline for my problem. 
 
