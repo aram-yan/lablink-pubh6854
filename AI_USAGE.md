@@ -1699,4 +1699,45 @@ The APT test relies on a chemical trait of Hemoglobin F. When sodium hydroxide (
 
 **Verification + Limits:** Generally unfamiliar with these tests, so in order to verify if google was correct I followed the citation links. 26 out of 26 tests were correctly catergoized as eihther the same or different tests. The verification took a substantial amount of time. 
 
+## 2026-12-2: Help with coding for Issue 3 - Threshold & Plotting
+
+**Model:** ChatGPT 
+
+**Prompt / ask:** Can you give me a pseudo code outline for identifying thresholds for determing if a lab item can skip human review?
+
+
+**Result** # Load dataset and filter to development items
+
+# Generate margin thresholds in increments of 0.05
+
+# For each threshold:
+    # Select items eligible to skip human review
+    # Calculate number of automatically accepted items
+    # Calculate automatic acceptance rate
+    # Calculate precision among accepted items
+    # Calculate proportion of incorrect items caught by review
+    # Store results
+
+# Convert results into a dataframe
+# Export threshold table as TSV
+
+# Plotting:
+    # Plot precision against threshold
+    # Plot automatic acceptance rate against threshold
+    # Add axis labels, title, and legend
+    # Save figure as PNG
+
+# For each target precision (0.95, 0.90, 0.80):
+    # Filter thresholds with at least 50 accepted items
+    # Find smallest threshold meeting target precision
+    # Record None if no threshold qualifies
+
+# Identify highest achievable precision with at least 50 items
+
+# Export final results as JSON
+
+**Verification + Limits:**  Ran the notebook locally and verified that only the 961 development items were included. Compared with instructions given by Aram. 
+
+**What was kept** This was actually a very helpful outline for my problem. It was a little vague, but for the most part helped establish a skeleton for the threshold code. 
+
 
