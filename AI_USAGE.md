@@ -1679,6 +1679,196 @@ stage, so the table has no LLM row there yet. Retrieval v2, the reranker
 and the hybrid were developed before the split existed, so their test rows
 are not a clean held-out estimate (README).
 
+## 2026-11-24 - 2026-11-28: near-equivalent LOINC codes and LOINC's own structure (Aram)
+
+**Model:** Claude Opus 5.5 via Claude Code, branch `claude/near-codes-71df70`
+(the entries from here to Dec 2 are one session on that branch; it was kept
+out of the assignment until Dec 2 and is logged now that it goes in).
+
+**Prompt / ask:** why many of the adjudicator's wrong dev answers look nearly
+right. On Nov 28 Aram redirected it: analyse the LOINC codes themselves (how
+a code is built from parts, near-equivalents such as the same test with and
+without a named specimen, umbrella codes), not MIMIC item names.
+
+**AI-generated:** `src/lablink/near_codes.py` (kind of difference between an
+answer and the gold code), `src/lablink/loinc_families.py` (umbrella and
+near-equivalent rules), `src/lablink/loinc_index.py` (`lablink loinc-index`,
+one row per code), `lablink loinc-browser` (a page on 127.0.0.1 to look a
+code up), the drivers in `tools/near_codes/` and `tools/loinc_families/`, and
+their tests.
+
+**Error quoted:**
+```text
+ValueError: Usecols do not match columns, columns expected but not found: ['COMMON_SI_TEST_RANK']
+```
+**What the AI said it meant:** the code asked LOINC 2.83's `Loinc.csv` for a
+column the release does not have (it has `COMMON_TEST_RANK` and
+`COMMON_ORDER_RANK`). **Fix and check:** read `COMMON_TEST_RANK` only;
+checked against the header of `Loinc.csv`.
+
+**Rejected or corrected:** the first, MIMIC-based analysis was redirected as
+above. Two tools built on Aram's request the same day, `lablink prep` (retrieval
+options with dev scores) and a page for it, `lablink prep-gui`, were dropped
+at his request and removed from the branch. The classes of `near_codes.py`
+are not validated against Isabel's hand labels, so they are diagnostics, not
+the report's error analysis (hand labels outrank rules).
+
+**How verified:** unit tests on small hand-made tables; the umbrella rule
+agrees with LOINC's own group archetypes in 2,398 of 2,456 pairs
+(`results/loinc_families/STRATEGY.md`, from `tools/loinc_families/analyse.py`).
+
+## 2026-11-28 - 2026-11-29: specimen, result type and code families in retrieval; the learned reranker (Aram)
+
+**Model:** Claude Opus 5.5 via Claude Code.
+
+**Prompt / ask:** "build and test all" (use the code families in retrieval);
+no paid API calls from Nov 28 on, so every idea is judged on saved runs.
+Aram's points of Nov 29: no `labevents` download ("closer to a real-life
+setup"), the embedder and cross-encoder downloaded to the Mac, a larger
+cross-encoder only inside the Lima VM, and his review of the dictionary
+before retrieval uses it. His specimen rule: "anytime hospital lab test is
+not specifying the specimen, we can go with blood/serum or plasma". For the
+learned reranker: "build it in".
+
+**AI-generated:** `lablink family-prep`; `src/lablink/{family_retrieval,
+family_eval,specimen,result_type,query_parts,learned_rerank}.py`;
+`lablink learned-rerank` (stage `learned_rerank`, a gradient-boosted model on
+the candidates' scores and LOINC features, trained on dev gold with folds
+grouped by gold code); the experiment drivers in `tools/family_retrieval/`.
+
+**Result** (dev, no LLM, `results/family_retrieval/FINDINGS.md` and
+`results/label_only/label_only_breakdown.tsv`): the label's result-type cues
+and the most-used default lift recall@1 from 0.290 to 0.407; the learned
+reranker reaches 0.502 held out by fold; retrieval by LOINC parts adds under a
+point. From the label alone, without the fluid, top-1 is 0.343 against 0.502:
+the blood default only helps where the test is a blood test.
+
+**Rejected or corrected:** a per-concept cap on a deeper candidate pool did
+not help and was dropped. Aram's specimen rule replaced learned
+fluid-and-category preferences (0.431 against 0.434, with no training); it
+gave nothing inside the learned reranker, so it is not one of its features.
+
+**How verified:** each number recomputed from saved candidate tables; the
+reranker's folds keep every gold code inside one fold; its test option was
+not run until the protocol of Nov 30 was fixed.
+
+## 2026-11-29 - 2026-11-30: the label dictionary, reviewed by hand (Aram)
+
+**Model:** Claude Opus 5.5 via Claude Code.
+
+**Prompt / ask:** a dictionary of the hospital's abbreviations, spellings and
+phrase synonyms, proposed from the dev labels and LOINC's related names, that
+Aram reviews before retrieval uses it; then guards (a code analyte that is not
+the label's) and the specimen to assume per analyte.
+
+**AI-generated:** `src/lablink/lab_dictionary.py` and
+`tools/dictionary/build_proposals.py` (proposals from the 961 dev labels
+only), `lablink dictionary-review` (a page on 127.0.0.1; each decision saved
+at once), `src/lablink/approved_dictionary.py`, and
+`tools/dictionary/apply_dictionary_experiment.py`.
+
+**Human review:** Aram decided every proposal: 193 abbreviations (25 meanings
+typed by him, 14 rejected), 39 phrase synonyms (3 rejected), 935 guards and
+563 specimen defaults; 1,713 entries are approved
+(`tools/dictionary/decisions.json`).
+
+**Corrected by Aram:** the guards were first a yes/no "not a synonym". He
+asked for the relation instead ("one is a broader term of the other:
+creatinine vs creatinine.plr fld"), so they became different, narrower,
+broader or same.
+
+**Result** (dev, `results/dictionary_apply/FINDINGS.md`): with the dictionary,
+top-1 after the reorder and result type goes from 0.431 to 0.448 held out by
+fold (18 items gained, 2 lost); the guards give no held-out gain.
+
+**How verified:** held out by fold (an item gets only the terms and guards
+that other folds' labels also produced; folds grouped by gold code); tests
+for the review page, the approved file and the loader.
+
+## 2026-11-30: the LLM stage on the new lists, on Pegasus, and the test set scored once (Aram)
+
+**Model:** Claude Opus 5.5 via Claude Code for the code and the prompt draft.
+The product's LLM is gemma4:31b via Ollama in an Apptainer container on two
+V100s on GW's Pegasus, without thinking; that is in-product use, scored below.
+
+**Prompt / ask:** rerun the adjudicator on the new lists with a prompt that
+explains the retrieval steps; every model run on Pegasus only; show the prompt
+before running; the prompt must not be directive or overfitted ("we're just
+creating a tool that should work with other hospital's data too"). Then
+"Yes, check it" and "Yes, add it" (keep the reranker's first code when its
+score is high), "add it to the sbatch script too. then, it's time to start
+testning on our test dataset we separeted", and "all 3 but parallel".
+
+**AI-generated:** `PIPELINE_SYSTEM_PROMPT` and the options `--prompt`,
+`--notes` and `--keep-first-from` of `lablink adjudicate` (the default prompt,
+cache key and output are unchanged); `tools/dictionary/{llm_prompt_inputs,
+pipeline_lists,score_prompt_runs}.py`; `tools/dictionary/pegasus/`.
+
+**Errors quoted:** `StopIteration` from a replay script whose glob found no
+answer cache (the pattern was wrong; fixed to
+`llm_cache_*_final_{key}_pegasus-v100x2.jsonl`); ruff
+`E501 Line too long (101 > 100)` and four like it, fixed by wrapping.
+
+**Test protocol, committed before any test item was scored** (commit 2810c55,
+in `score_prompt_runs.py`): the lists, the model, the three dev prompts,
+keep-first from 0.4 (the threshold every dev fold chose for the usual prompt
+without notes), and the main result named in advance. Nothing changed after.
+
+**Result** (`results/dictionary_apply/ablation/ablation_by_split.tsv`, from
+`tools/dictionary/ablation_runs.py` and `lablink ablation-by-split`; dev
+keep-first rows use the threshold chosen on the other folds, test rows the
+fixed 0.4):
+
+| Run | dev recall@1 | dev no answer | dev precision answering | test recall@1 | test no answer | test precision answering |
+|---|---|---|---|---|---|---|
+| learned reranker + label cues, no LLM | 0.510 | 0.000 | 0.510 | 0.510 | 0.000 | 0.510 |
+| usual prompt, no notes | 0.518 | 0.124 | 0.591 | 0.510 | 0.133 | 0.588 |
+| usual prompt, with notes | 0.537 | 0.135 | 0.621 | 0.532 | 0.136 | 0.615 |
+| pipeline prompt, with notes | 0.523 | 0.182 | 0.640 | 0.539 | 0.177 | 0.655 |
+| **usual prompt, no notes, keep first (main)** | 0.553 | 0.103 | 0.616 | 0.563 | 0.109 | 0.632 |
+| usual prompt, with notes, keep first | 0.546 | 0.124 | 0.624 | 0.568 | 0.107 | 0.636 |
+| pipeline prompt, with notes, keep first | 0.533 | 0.169 | 0.641 | 0.568 | 0.138 | 0.659 |
+
+On test the main result is right on 38 items the reranker alone misses and
+misses 16 it gets (exact sign test p = 0.0038,
+`results/dictionary_apply/llm_prompt/prompt_runs_pairs_test.tsv`).
+
+**What the AI got wrong:** a share range in the write-up was mistyped and
+corrected to "31.7% to 33.3%".
+
+**How verified:** the keep-first option, replayed on the saved dev answers,
+reproduced the scorer's what-ifs exactly with no model call; the shared
+evaluator gives the same counts as `score_prompt_runs.py` (main test result
+232 of 412); `pytest` and `ruff` clean.
+
+**Limits:** one model and one run per prompt. Retrieval v2, the rerank and
+the hybrid were developed before the split existed while looking at every
+item, test items included. The test numbers are spent.
+
+## 2026-12-02: preparing the branch for main (Aram)
+
+**Model:** Claude Opus 5.5 via Claude Code.
+
+**Prompt / ask:** "which part can create a conflict with the assignment?",
+then "Yes, prepare it". For the dictionary: "we don't want anything to
+conflict with work Isabel has already done. if this is not the case, commit,
+otherwise, keep it private". For the overlap with her role: draft an issue
+for her.
+
+**What the AI checked:** main merges cleanly (after Isabel's PR #13); the
+branch changes none of her files and no branch code reads `annotations/`;
+the commands her labels come from are unchanged, and `lablink annotations
+check` passes on the merged branch; the dictionary carries out the fixes her
+error analysis recommends and changes none of her counts. So the decisions
+were committed.
+
+**Kept:** `tools/dictionary/decisions.json` and `lablink dictionary-review
+--write-approved` (the proposals and `approved.tsv` are rebuilt from the
+LOINC release; a rebuild loads to the same dictionary as the reviewed one);
+`tools/dictionary/ablation_runs.py`, so the test runs are reported through
+`lablink ablation-by-split` as CLAUDE.md asks; CLAUDE.md and README updated;
+this log.
+
 # Isabel
 
 ## 2026-11-20 - 2026-11-25: Verifying if two tests were the the same for error analysis
