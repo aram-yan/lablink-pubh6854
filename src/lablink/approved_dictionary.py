@@ -14,7 +14,10 @@ were rejected) from the review folder and offers four uses:
   LOINC usage (specimen_defaults);
 - rejected cue words: result-type cues Aram turned down (drop_cues).
 
-Experimental, near-codes branch; the folder holds LOINC text and stays out of git.
+The folder holds LOINC text and stays out of git. It is rebuilt from the LOINC
+release and the committed decisions (tools/dictionary/decisions.json):
+build_proposals.py, specimen_exceptions.py --review-out, then
+`lablink dictionary-review --write-approved` (see README).
 """
 from __future__ import annotations
 

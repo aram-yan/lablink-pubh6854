@@ -6,10 +6,15 @@ not_synonyms.tsv) and, when present, the specimen_defaults.tsv that
 tools/loinc_families/specimen_exceptions.py writes (which specimen to assume
 for an analyte when nothing states one). Each decision (accept, reject, an
 edited meaning, a relation or a specimen default, with an optional note) is
-saved at once to decisions.json in the same folder, and approved.tsv is
-rewritten with every approved entry: the file retrieval will read once the
-review is done. The proposals quote LOINC text,
-so the server answers localhost only and the page loads nothing from outside.
+saved at once to the decisions file, and approved.tsv in the folder is
+rewritten with every approved entry: the file retrieval reads. The proposals
+quote LOINC text, so the server answers localhost only and the page loads
+nothing from outside.
+
+The decisions file holds no LOINC text beyond analyte names (keys are label
+words, analyte names and analyte pairs; values are the reviewer's own words),
+so it is committed (tools/dictionary/decisions.json); the proposals and
+approved.tsv are rebuilt from the LOINC release and stay out of git.
 """
 from __future__ import annotations
 
@@ -65,7 +70,7 @@ def _clean(value):
 class DictionaryReview:
     """The proposals of one folder and the decisions taken on them."""
 
-    def __init__(self, folder: Path) -> None:
+    def __init__(self, folder: Path, decisions_path: Path | None = None) -> None:
         self.folder = Path(folder)
         self.tables: dict[str, list[dict]] = {}
         for table, (fname, _) in TABLES.items():
@@ -81,7 +86,7 @@ class DictionaryReview:
             for r in rows:
                 r["key"] = row_key(table, r)
             self.tables[table] = rows
-        self.decisions_path = self.folder / "decisions.json"
+        self.decisions_path = Path(decisions_path or self.folder / "decisions.json")
         self.approved_path = self.folder / "approved.tsv"
         self._lock = threading.Lock()
         self.decisions: dict[str, dict[str, dict]] = {t: {} for t in TABLES}
@@ -161,6 +166,24 @@ class DictionaryReview:
                 rows[-1].update({"decision": d["decision"], "source": r.get("source", ""),
                                  "note": d["note"], "decided_at": d["decided_at"]})
         return pd.DataFrame(rows, columns=APPROVED_COLUMNS)
+
+    def unmatched(self) -> dict[str, int]:
+        """Per table, decisions whose proposal is not in the folder (they are left out of
+        approved.tsv): a sign that the proposals were rebuilt from other inputs."""
+        out = {}
+        for table, entries in self.tables.items():
+            keys = {r["key"] for r in entries}
+            n = sum(k not in keys for k in self.decisions[table])
+            if n:
+                out[table] = n
+        return out
+
+    def write_approved(self) -> pd.DataFrame:
+        """Rewrite approved.tsv from the proposals and the decisions file, which is left as
+        it is."""
+        table = self.approved()
+        _atomic_write(self.approved_path, table.to_csv(sep="\t", index=False))
+        return table
 
     def _save(self) -> None:
         doc = {"version": 1, "updated_at": datetime.now(UTC).isoformat(timespec="seconds"),

@@ -724,18 +724,39 @@ def learned_rerank_cmd(
               help="port on 127.0.0.1 (the proposals quote LOINC text: localhost only)")
 @click.option("--open/--no-open", "open_browser", default=True,
               help="open the page in the default browser")
-def dictionary_review_cmd(folder: Path, port: int, open_browser: bool) -> None:
+@click.option("--decisions", "decisions_path", type=click.Path(path_type=Path),
+              default=Path("tools/dictionary/decisions.json"), show_default=True,
+              help="the reviewer's decisions (committed; no LOINC text beyond analyte names)")
+@click.option("--write-approved", is_flag=True,
+              help="no page: rebuild DIR/approved.tsv from the proposals and the decisions")
+def dictionary_review_cmd(folder: Path, port: int, open_browser: bool, decisions_path: Path,
+                          write_approved: bool) -> None:
     """A local page to accept, reject or edit the label-dictionary proposals.
 
-    Decisions are saved at once to DIR/decisions.json; DIR/approved.tsv is
-    rewritten with every accepted or edited entry. Ctrl-C stops it.
+    Decisions are saved at once to the decisions file; DIR/approved.tsv is
+    rewritten with every accepted or edited entry. Ctrl-C stops it. With
+    --write-approved, approved.tsv is rebuilt from proposals made again from
+    the LOINC release (tools/dictionary/build_proposals.py and
+    tools/loinc_families/specimen_exceptions.py --review-out DIR) and the
+    committed decisions, without opening the page.
     """
     from lablink import dictionary_review as dr
 
+    if write_approved and not decisions_path.exists():
+        raise click.ClickException(f"{decisions_path} is missing")
     try:
-        review = dr.DictionaryReview(folder)
+        review = dr.DictionaryReview(folder, decisions_path)
     except FileNotFoundError as exc:
         raise click.ClickException(str(exc)) from exc
+    if write_approved:
+        unmatched = review.unmatched()
+        if unmatched:
+            raise click.ClickException(
+                f"decisions without a proposal in {folder} (rebuilt from other inputs?): "
+                + ", ".join(f"{t} {n}" for t, n in unmatched.items()))
+        table = review.write_approved()
+        click.echo(f"{len(table)} approved entries -> {review.approved_path}")
+        return
     try:
         server = dr.make_server(review, port)
     except OSError as exc:

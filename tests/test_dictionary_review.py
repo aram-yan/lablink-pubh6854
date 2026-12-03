@@ -121,6 +121,48 @@ def test_bad_decisions_are_refused(tmp_path):
         dr.DictionaryReview(tmp_path / "empty")
 
 
+def test_committed_decisions_rebuild_the_approved_file(tmp_path):
+    reviewed = _write(tmp_path / "reviewed")
+    decisions = tmp_path / "tools" / "decisions.json"
+    decisions.parent.mkdir()
+    rv = dr.DictionaryReview(reviewed, decisions)
+    rv.decide("abbreviations", ["polys"], "edit", "neutrophils")
+    rv.decide("guards", ["creatinine ≠ creatinine.plr fld"], "narrower")
+    assert not (reviewed / "decisions.json").exists()  # saved to the file named
+    saved = decisions.read_text()
+
+    rebuilt = _write(tmp_path / "rebuilt")  # proposals made again, no approved.tsv yet
+    again = dr.DictionaryReview(rebuilt, decisions)
+    assert again.unmatched() == {}
+    again.write_approved()
+    assert (rebuilt / "approved.tsv").read_text() == (reviewed / "approved.tsv").read_text()
+    assert decisions.read_text() == saved  # the decisions file is left as it is
+
+    pd.DataFrame({"phrase": ["growth hormone"], "proposal": ["somatotropin"]}) \
+        .to_csv(rebuilt / "synonyms.tsv", sep="\t", index=False)
+    pd.read_csv(rebuilt / "abbreviations.tsv", sep="\t").query("token != 'polys'") \
+        .to_csv(rebuilt / "abbreviations.tsv", sep="\t", index=False)
+    assert dr.DictionaryReview(rebuilt, decisions).unmatched() == {"abbreviations": 1}
+
+
+def test_write_approved_command(tmp_path, monkeypatch):
+    from click.testing import CliRunner
+
+    from lablink.cli import main
+
+    folder = _write(tmp_path / "d")
+    decisions = tmp_path / "decisions.json"
+    dr.DictionaryReview(folder, decisions).decide("synonyms", ["growth hormone"], "accept")
+    (folder / "approved.tsv").unlink()
+    args = ["dictionary-review", "--dir", str(folder), "--decisions", str(decisions),
+            "--write-approved"]
+    res = CliRunner().invoke(main, args)
+    assert res.exit_code == 0, res.output
+    assert "1 approved entries" in res.output and (folder / "approved.tsv").exists()
+    res = CliRunner().invoke(main, args[:-2] + [str(tmp_path / "none.json"), "--write-approved"])
+    assert res.exit_code != 0 and "missing" in res.output
+
+
 def _request(port, method, path, body=None, host=None):
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
     headers = {"Host": host or f"127.0.0.1:{port}"}
