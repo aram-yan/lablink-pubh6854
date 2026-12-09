@@ -31,8 +31,10 @@ presentation and the notebooks with the project's own code, and compares each
 result file with the reference copy in `reproduction/expected/`. It ends with
 `N of N reference files reproduced` and exit status 0; the per-file verdicts
 are in `results/reproduction_check.json`. It needs internet access for the
-downloads (PhysioNet, GitHub, and Hugging Face models with `--loinc`) and runs on
-macOS and Linux; on Windows run it from Git Bash or WSL.
+downloads (PhysioNet, GitHub, and Hugging Face models with `--loinc`). It was
+tested from a fresh clone and a new environment on macOS (Apple silicon); it
+needs only bash, so Linux works the same way, and on Windows run it from Git
+Bash or WSL.
 
 **Run the whole pipeline on your own LOINC download.** The LOINC table cannot
 be redistributed, so the repository does not contain it. Register (free) at
@@ -179,7 +181,7 @@ they are rebuilt from your release:
 ```bash
 lablink loinc-index --release data/raw/Loinc_2.83.zip   # one row per code -> results/loinc_families/
 python tools/dictionary/build_proposals.py --release data/raw/Loinc_2.83.zip --out results/dictionary
-python tools/loinc_families/specimen_exceptions.py --review-out results/dictionary
+python tools/loinc_families/specimen_exceptions.py --data-dir data --review-out results/dictionary
 lablink dictionary-review --write-approved   # approved.tsv from the committed decisions
                                              # (without --write-approved: the review page)
 python tools/family_retrieval/label_only_run.py --queries with-fluid \

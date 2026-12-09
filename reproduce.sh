@@ -131,7 +131,7 @@ if [ "$MODE" = full ]; then
   # the reviewed label dictionary (only the decisions are committed) and the final lists
   lablink loinc-index --release "$LOINC_ZIP"
   python tools/dictionary/build_proposals.py --release "$LOINC_ZIP" --out results/dictionary
-  python tools/loinc_families/specimen_exceptions.py --review-out results/dictionary
+  python tools/loinc_families/specimen_exceptions.py --data-dir data --review-out results/dictionary
   lablink dictionary-review --write-approved
   python tools/family_retrieval/label_only_run.py --queries with-fluid \
       --dictionary results/dictionary --crossfit --out results/dictionary_apply
