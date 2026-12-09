@@ -3,18 +3,33 @@ channels:
   - conda-forge
 dependencies:
   - python=3.12
-  - pandas
+  # data and evaluation
+  - numpy
+  - pandas>=3
   - pyarrow
   - duckdb
+  - scipy
+  - scikit-learn
+  - joblib
+  # retrieval and reranking (CPU is enough)
   - faiss-cpu
   - pytorch-cpu
   - sentence-transformers
-  - scikit-learn
+  # LLM stage (optional: Anthropic API or a local Ollama server)
+  - anthropic
   - requests
+  # command line and utilities
+  - click
   - tqdm
   - pyyaml
-  - click
-  - anthropic
+  # notebooks (Isabel's analyses) and figures
+  - matplotlib
+  - jupyterlab
+  - nbconvert
+  - ipykernel
+  # rebuilding the proposal PDF (docs/proposal/build_proposal_pdf.py)
+  - reportlab
+  # tests and style
   - pytest
   - ruff
   - pip
