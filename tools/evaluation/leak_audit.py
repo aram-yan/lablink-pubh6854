@@ -32,6 +32,32 @@ from lablink import adjudicate as adj
 from lablink.cli import _load_items_and_queries, _restrict_items
 
 
+def _prompt_check(results_dir: Path, items: pd.DataFrame, gold: pd.Series, queries: list[str],
+                  split_path: Path, dev: set, names: pd.DataFrame) -> dict:
+    """Rebuild the dev prompts and check they name no itemid and no gold code outside the list."""
+    candidates = pd.read_parquet(results_dir / "candidates_rerank_hybrid.parquet")
+    candidates, _, _ = _restrict_items(items, gold, candidates, split_path, "dev", None, 0)
+    shown = candidates[candidates["rank"] <= adj.DEFAULT_TOP_N].sort_values(["query_idx", "rank"])
+    asked, with_itemid, gold_outside, gold_listed = set(), 0, 0, 0
+    for q, group in shown.groupby("query_idx", sort=True):
+        row, codes = items.iloc[int(q)], group["loinc"].tolist()
+        prompt = adj.build_prompt(
+            row["label"], row.get("fluid"), row.get("category"), queries[int(q)],
+            list(zip(codes, names.loc[codes, "LONG_COMMON_NAME"].tolist(), strict=True)),
+        )
+        fields, _, listed = prompt.partition("Candidates:")
+        asked.add(int(row["itemid"]))
+        with_itemid += bool(re.search(rf"\b{int(row['itemid'])}\b", fields))
+        gold_outside += str(gold[int(q)]) in fields
+        gold_listed += f" {gold[int(q)]}: " in listed
+    return {
+        "n": len(asked), "items_not_in_dev": len(asked - dev), "itemid_among_fields": with_itemid,
+        "gold_outside_candidate_list": gold_outside, "gold_among_candidates": gold_listed,
+        "system_prompt_names_a_code_or_itemid": bool(
+            re.search(r"itemid|mimic|\d{3,5}-\d", adj.SYSTEM_PROMPT, re.IGNORECASE)),
+    }
+
+
 def audit(results_dir: Path, data_dir: Path, split_path: Path) -> dict:
     items, _, gold, queries = _load_items_and_queries(data_dir)
     split = json.loads(split_path.read_text())
@@ -58,28 +84,12 @@ def audit(results_dir: Path, data_dir: Path, split_path: Path) -> dict:
     report["runs"] = {"checked": len(runs), "runs_on_test": on_test,
                       "with_items_outside_their_part": [r for r in runs if r["outside_part"]]}
 
-    candidates = pd.read_parquet(results_dir / "candidates_rerank_hybrid.parquet")
-    candidates, _, _ = _restrict_items(items, gold, candidates, split_path, "dev", None, 0)
-    names = pd.read_parquet(data_dir / "processed/loinc_catalog.parquet").set_index("loinc")
-    shown = candidates[candidates["rank"] <= adj.DEFAULT_TOP_N].sort_values(["query_idx", "rank"])
-    asked, with_itemid, gold_outside, gold_listed = set(), 0, 0, 0
-    for q, group in shown.groupby("query_idx", sort=True):
-        row, codes = items.iloc[int(q)], group["loinc"].tolist()
-        prompt = adj.build_prompt(
-            row["label"], row.get("fluid"), row.get("category"), queries[int(q)],
-            list(zip(codes, names.loc[codes, "LONG_COMMON_NAME"].tolist(), strict=True)),
-        )
-        fields, _, listed = prompt.partition("Candidates:")
-        asked.add(int(row["itemid"]))
-        with_itemid += bool(re.search(rf"\b{int(row['itemid'])}\b", fields))
-        gold_outside += str(gold[int(q)]) in fields
-        gold_listed += f" {gold[int(q)]}: " in listed
-    report["prompts"] = {
-        "n": len(asked), "items_not_in_dev": len(asked - dev), "itemid_among_fields": with_itemid,
-        "gold_outside_candidate_list": gold_outside, "gold_among_candidates": gold_listed,
-        "system_prompt_names_a_code_or_itemid": bool(
-            re.search(r"itemid|mimic|\d{3,5}-\d", adj.SYSTEM_PROMPT, re.IGNORECASE)),
-    }
+    catalog_path = data_dir / "processed/loinc_catalog.parquet"
+    if catalog_path.exists():
+        report["prompts"] = _prompt_check(results_dir, items, gold, queries, split_path, dev,
+                                          pd.read_parquet(catalog_path).set_index("loinc"))
+    else:  # reproduce.sh without the LOINC release: the prompts quote LOINC names
+        report["prompts"] = {"skipped": f"needs {catalog_path}, built from the LOINC release"}
 
     frame = items.assign(gold=gold.to_numpy(), query=queries)
     frame["fields"] = (frame["label"].astype(str).str.strip().str.lower() + "|"
@@ -103,7 +113,7 @@ def audit(results_dir: Path, data_dir: Path, split_path: Path) -> dict:
     report["ok"] = (
         report["split"]["overlap"] == 0 and report["split"]["covers_scorable_exactly"]
         and not report["runs"]["with_items_outside_their_part"]
-        and not any(report["prompts"][k] for k in (
+        and not any(report["prompts"].get(k) for k in (
             "items_not_in_dev", "itemid_among_fields", "gold_outside_candidate_list",
             "system_prompt_names_a_code_or_itemid"))
     )

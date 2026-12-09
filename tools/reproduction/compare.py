@@ -8,9 +8,9 @@ results/reproduction_check.json and exits with status 1 when a file differs
 or is missing.
 
 Some parts need the LOINC release and are left out of the check when the run
-had no LOINC zip (`--no-loinc`): leak_audit.json (it rebuilds the LLM prompts,
-which quote LOINC names) and the recall ceiling's breakdown of absent codes by
-LOINC status.
+had no LOINC zip (`--no-loinc`): the prompt check of leak_audit.json (it rebuilds
+the LLM prompts, which quote LOINC names) and the recall ceiling's breakdown of
+absent codes by LOINC status.
 
     python tools/reproduction/compare.py [--no-loinc]
 """
@@ -25,8 +25,8 @@ from pathlib import Path
 import pandas as pd
 
 REL_TOL = 1e-6
-NEEDS_LOINC_FILES = {"leak_audit.json"}
-NEEDS_LOINC_KEYS = {"absent_by_status_classtype", "n_absent_not_in_loinc_release"}
+NEEDS_LOINC_FILES: set[str] = set()
+NEEDS_LOINC_KEYS = {"absent_by_status_classtype", "n_absent_not_in_loinc_release", "prompts"}
 # where the run looked things up on the authors' machines, not a result
 IGNORED_KEYS = {"catalog", "loinc_table", "input", "split", "candidates", "sources"}
 

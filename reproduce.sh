@@ -2,9 +2,10 @@
 # Reproduce every reported LabLink result and check it against the reference copies.
 #
 #   conda env create -f environment.yml && conda activate lablink
-#   bash reproduce.sh            # no LOINC licence, no GPU, no API key needed (about 5 minutes)
-#   bash reproduce.sh --full     # also rebuild the stage outputs from the LOINC release
-#                                # (needs data/raw/Loinc_*.zip; about 1-2 hours on a laptop CPU)
+#   bash reproduce.sh                      # no LOINC licence, GPU or API key needed (~5 min)
+#   bash reproduce.sh --loinc PATH.zip     # also rebuild every stage from your own LOINC download
+#                                          # (~1-2 h on a laptop CPU); --full finds the zip
+#                                          # in data/raw/ instead
 #
 # What each mode does is in README.md, "Reproducing the results". In short:
 #   default  fetch the two public inputs (pinned, hash-checked), run the tests,
@@ -12,23 +13,32 @@
 #            LOINC codes only), recompute every metric, table and notebook output
 #            from them with the project's own code, and compare with
 #            reproduction/expected/.
-#   --full   the same, but the catalog, retrieval, hybrid, reranker, dictionary
-#            and learned-reranker lists are rebuilt from the LOINC release first
-#            and compared with the committed tables. The LLM answers are always
-#            the saved ones: re-asking gemma4:31b needs a GPU server (README).
-# Exit status 0 means every reference file was reproduced.
+#   --loinc  the same, but first the catalog, retrieval, hybrid search, both
+#            rerankers, the label dictionary and the learned reranker's lists are
+#            rebuilt from the LOINC release you downloaded (free registration at
+#            https://loinc.org/downloads/) and compared with the committed ones.
+#            The results used LOINC 2.83; another release runs too, and the
+#            comparison then shows what the release changed instead of failing.
+#            The LLM answers are always the saved ones: asking gemma4:31b again
+#            needs a GPU server (README, "The LLM stage").
+# Exit status 0 means every reference file was reproduced (or, with another
+# LOINC release, that the pipeline ran through).
 set -euo pipefail
 cd "$(dirname "$0")"
 
 MODE=check
 RUN_TESTS=1
-for arg in "$@"; do
-  case "$arg" in
+LOINC_ZIP=""
+while [ $# -gt 0 ]; do
+  case "$1" in
     --full) MODE=full ;;
+    --loinc) MODE=full; LOINC_ZIP="${2:?--loinc needs the path of the LOINC zip}"; shift ;;
+    --loinc=*) MODE=full; LOINC_ZIP="${1#--loinc=}" ;;
     --skip-tests) RUN_TESTS=0 ;;
-    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
-    *) echo "unknown option: $arg (see --help)" >&2; exit 2 ;;
+    -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
+    *) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
   esac
+  shift
 done
 
 STEP=0
@@ -41,19 +51,36 @@ if ! python -c "import lablink, pandas, sklearn, faiss, sentence_transformers, n
   echo "  conda env create -f environment.yml && conda activate lablink" >&2
   exit 2
 fi
-python -c "import lablink, sys; print('python', sys.version.split()[0], '| lablink from', lablink.__file__)"
-LOINC_ZIP=""
+INSTALLED=$(python -c "import lablink, pathlib; print(pathlib.Path(lablink.__file__).resolve().parents[1])")
+if [ "$INSTALLED" != "$(pwd -P)/src" ]; then
+  echo "The active environment runs lablink from $INSTALLED, not from this checkout." >&2
+  echo "Run  pip install -e .  here (or create the environment from this folder) and retry." >&2
+  exit 2
+fi
+python -c "import sys; print('python', sys.version.split()[0])"
+REF_RELEASE=$(basename reproduction/catalog_codes_Loinc_*.parquet .parquet | sed 's/^catalog_codes_//')
+SAME_RELEASE=1
 if [ "$MODE" = full ]; then
-  LOINC_ZIP=$(ls data/raw/Loinc_*.zip 2>/dev/null | sort | tail -n 1 || true)
   if [ -z "$LOINC_ZIP" ]; then
-    echo "--full needs the LOINC release zip in data/raw/ (free registration at" >&2
-    echo "https://loinc.org/downloads/; the results used LOINC 2.83). Without it run" >&2
-    echo "  bash reproduce.sh" >&2
+    LOINC_ZIP=$(ls data/raw/Loinc_*.zip 2>/dev/null | sort | tail -n 1 || true)
+  fi
+  if [ -z "$LOINC_ZIP" ] || [ ! -f "$LOINC_ZIP" ]; then
+    echo "No LOINC release zip found${LOINC_ZIP:+ at $LOINC_ZIP}. Download it from" >&2
+    echo "https://loinc.org/downloads/ (free registration; the results used ${REF_RELEASE#Loinc_})," >&2
+    echo "then run  bash reproduce.sh --loinc /path/to/Loinc_<version>.zip" >&2
+    echo "or, without LOINC,  bash reproduce.sh" >&2
     exit 2
   fi
+  RELEASE=$(basename "$LOINC_ZIP" .zip)
   echo "mode: full, LOINC release $LOINC_ZIP"
+  if [ "$RELEASE" != "$REF_RELEASE" ]; then
+    SAME_RELEASE=0
+    echo "NOTE: the reported results used $REF_RELEASE. With $RELEASE the catalog can gain or"
+    echo "lose codes, so some numbers may differ; the comparison at the end lists them"
+    echo "without failing. ${REF_RELEASE#Loinc_} is in the LOINC archive for identical numbers."
+  fi
 else
-  echo "mode: check (no LOINC release needed)"
+  echo "mode: check (no LOINC release needed; add --loinc PATH to rebuild from LOINC)"
 fi
 
 if [ "$RUN_TESTS" = 1 ]; then
@@ -78,7 +105,7 @@ PY
 if [ "$MODE" = full ]; then
   step "Rebuild the stage outputs from the LOINC release"
   lablink build-catalog --loinc "$LOINC_ZIP"
-  lablink retrieve                                   # dense retrieval (MiniLM + FAISS), top 50
+  lablink retrieve --rebuild                         # dense retrieval (MiniLM + FAISS), top 50
   lablink hybrid                                     # + BM25, reciprocal rank fusion
   lablink rerank                                     # cross-encoder over dense retrieval
   lablink rerank --candidates results/candidates_hybrid.parquet \
@@ -96,10 +123,12 @@ if [ "$MODE" = full ]; then
       --dictionary results/dictionary --part test --out results/dictionary_apply/test
   python tools/dictionary/llm_prompt_inputs.py --release "$LOINC_ZIP"
   python tools/dictionary/llm_prompt_inputs.py --release "$LOINC_ZIP" --part test
-  python tools/reproduction/compare_tables.py
+  python tools/reproduction/compare_tables.py || [ "$SAME_RELEASE" = 0 ]
   CATALOG=data/processed/loinc_catalog.parquet
+  ERRORS_LOINC=(--loinc "$LOINC_ZIP")
 else
   CATALOG=$(ls reproduction/catalog_codes_Loinc_*.parquet | head -n 1)
+  ERRORS_LOINC=()
 fi
 
 step "Restore the saved stage outputs that were not rebuilt (all of them in check mode)"
@@ -124,8 +153,9 @@ PY
 step "Metrics and tables of the main pipeline"
 lablink ablation                                    # -> results/ablation.tsv
 lablink ablation-by-split                           # -> results/ablation_by_split.tsv
-lablink errors --stage retrieval --catalog "$CATALOG"   # -> errors_retrieval.tsv, recall_ceiling.json
-lablink errors --stage rerank --catalog "$CATALOG"      # -> errors_rerank.tsv
+lablink errors --stage retrieval --catalog "$CATALOG" ${ERRORS_LOINC[@]+"${ERRORS_LOINC[@]}"}
+lablink errors --stage rerank --catalog "$CATALOG" ${ERRORS_LOINC[@]+"${ERRORS_LOINC[@]}"}
+                                                    # -> errors_{retrieval,rerank}.tsv, recall_ceiling.json
 lablink movement                                    # -> results/rerank_movement.json
 if [ "$MODE" = check ]; then                        # --full: written by lablink rerank
   lablink confidence --candidates results/candidates_rerank.parquet
@@ -134,9 +164,7 @@ fi
 lablink annotations check --queue results/errors_retrieval.tsv   # -> results/annotation_check.json
 python tools/checkpoints/route_dev.py               # -> results/checkpoint_routing_dev.tsv
 python tools/local_llm/compare_sample.py            # -> results/local_sample_{comparison,pairs}.tsv
-if [ "$MODE" = full ]; then
-  python tools/evaluation/leak_audit.py             # -> results/leak_audit.json
-fi
+python tools/evaluation/leak_audit.py               # -> results/leak_audit.json (prompt check: --loinc)
 
 step "Final pipeline: learned reranker and the gemma4:31b runs, dev and test"
 python tools/dictionary/ablation_runs.py            # keep-first thresholds re-chosen by fold
@@ -153,8 +181,13 @@ step "Report draft with every number filled from results/"
 python tools/report/build_report.py                 # -> docs/report/build/report.md
 
 step "Compare with the reference results"
-if [ "$MODE" = full ]; then
+if [ "$MODE" = check ]; then
+  python tools/reproduction/compare.py --no-loinc
+elif [ "$SAME_RELEASE" = 1 ]; then
   python tools/reproduction/compare.py
 else
-  python tools/reproduction/compare.py --no-loinc
+  python tools/reproduction/compare.py || {
+    echo "The differences above come from $RELEASE versus $REF_RELEASE (see the NOTE at the top)."
+    echo "The pipeline itself ran through; your own numbers are in results/."
+  }
 fi

@@ -316,8 +316,8 @@ def table_routing_dev(r: Results) -> str:
 
 def table_ceiling_absent(r: Results) -> str:
     ceiling = r.json("recall_ceiling.json")
-    if "absent_by_status_classtype" not in ceiling:  # `lablink errors` ran without the LOINC table
-        raise Pending("needs the LOINC release (reproduce.sh --full) for the status of absent codes")
+    if "absent_by_status_classtype" not in ceiling:  # `lablink errors` had no LOINC table
+        raise Pending("needs the LOINC release (reproduce.sh --full): status of the absent codes")
     rows = [[row["status"], str(row["classtype"]), count(row["n"])]
             for row in ceiling["absent_by_status_classtype"]]
     missing = r.json("recall_ceiling.json").get("n_absent_not_in_loinc_release", 0)
