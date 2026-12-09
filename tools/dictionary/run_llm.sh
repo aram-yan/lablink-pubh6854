@@ -56,6 +56,10 @@ for part in dev test; do
   done
 done
 
+if [ -n "${SAMPLE:-}" ]; then
+  echo "SAMPLE=$SAMPLE: smoke test done, runs in $OUT (scoring needs every item of each part)"
+  exit 0
+fi
 # the keep-first runs and the dev/test table, exactly as for the saved runs
 python tools/dictionary/ablation_runs.py --lists "$OUT" --out results/dictionary_apply/ablation_rerun
 lablink ablation-by-split --results-dir results/dictionary_apply/ablation_rerun
