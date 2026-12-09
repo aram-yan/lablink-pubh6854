@@ -1,278 +1,331 @@
 # LabLink
 
-Retrieval-augmented mapping of free-text laboratory items to LOINC, with
-human-in-the-loop review. Final project for PUBH 6854 Applied Computing in
-Health Data Science (GWU, Fall 2026). Team: Aram Ghulijanyan, Isabel Berdecio.
+Mapping free-text hospital lab items to LOINC codes: search, rerank, let an LLM
+pick a code from the list or abstain, and have a person check every code, the
+unsure ones first. Scored against the expert-curated MIMIC-IV to LOINC mapping.
+
+Final project for PUBH 6854 Applied Computing in Health Data Science (George
+Washington University, Fall 2026). Team: Aram Ghulijanyan and Isabel Berdecio.
 Proposal: [docs/proposal/LabLink_proposal.pdf](docs/proposal/LabLink_proposal.pdf).
+Class presentation: https://claude.ai/artifact/8ZMD1BZTBPT1rnzC5GeuHX.
+Report draft: [docs/report/report.md](docs/report/report.md) (built with its
+numbers by `tools/report/build_report.py`).
 
 **Question.** How accurately can a retrieval pipeline with an LLM assign LOINC
-codes to free-text lab items, scored against the expert-curated MIMIC mapping,
-and which pipeline stages actually earn their place?
+codes to free-text lab items, scored against the curated MIMIC mapping, and
+which pipeline stages earn their place?
 
-## Pipeline
-
-```
-d_labitems (label, fluid, category)
-   -> normalize   regex + abbreviation expansion
-   -> retrieve    sentence-transformers embeddings, FAISS top-k over the LOINC catalog
-   -> rerank      cross-encoder
-   -> learned_rerank  gradient-boosted reranker trained on dev gold, then the
-                  label's result-type cues (queries rewritten with the reviewed
-                  label dictionary)
-   -> adjudicate  LLM chooses among the retrieved candidates only, or abstains;
-                  optionally keeps the reranker's first code when it is confident
-   -> evaluate    precision@1 / precision@5 per stage vs. the gold mapping
-   -> review      CLI for low-confidence items; decisions stored in DuckDB
-```
-
-## Getting started
+## For graders: reproduce the results
 
 ```bash
-git clone https://github.com/aram-yan/lablink.git
-cd lablink
-conda env create -f environment.yml      # also pip-installs this package in editable mode
+git clone https://github.com/aram-yan/lablink-pubh6854.git
+cd lablink-pubh6854
+conda env create -f environment.yml    # conda-forge only; installs this package too
 conda activate lablink
-lablink --help
-pytest                                   # offline unit tests
+bash reproduce.sh                      # a few minutes; no LOINC account, GPU or API key
 ```
 
-### Data (not committed)
+`reproduce.sh` runs the unit tests, downloads the two public inputs (pinned
+versions, SHA-256 checked), recomputes every number in the report, the class
+presentation and the notebooks with the project's own code, and compares each
+result file with the reference copy in `reproduction/expected/`. It ends with
+`N of N reference files reproduced` and exit status 0; the per-file verdicts
+are in `results/reproduction_check.json`. It needs internet access for the
+downloads (PhysioNet, GitHub, and Hugging Face models with `--loinc`) and runs on
+macOS and Linux; on Windows run it from Git Bash or WSL.
+
+**Run the whole pipeline on your own LOINC download.** The LOINC table cannot
+be redistributed, so the repository does not contain it. Register (free) at
+https://loinc.org/downloads/, download the release zip, and run
+
+```bash
+bash reproduce.sh --loinc /path/to/Loinc_2.83.zip   # or put the zip in data/raw/ and use --full
+```
+
+This rebuilds the LOINC catalog, dense and BM25 retrieval, both rerankers, the
+label dictionary and the learned reranker's final lists from your file, checks
+them against the committed outputs (`tools/reproduction/compare_tables.py`),
+and then runs every step of the default mode on them. It takes about 1-2 hours
+on a laptop CPU, most of it encoding the catalog and reranking. The reported
+results used LOINC 2.83 (in LOINC's archive of past releases); a newer release
+runs too, and the final comparison then lists what the release changed
+instead of failing.
+
+**Ask the LLM again.** The LLM answers are the saved ones in both modes.
+`tools/dictionary/run_llm.sh` repeats the six `gemma4:31b` runs (three prompts,
+dev and test) against an [Ollama](https://ollama.com) server you start
+yourself, after a `--loinc` run; see "The LLM stage" below.
+
+### What a grader can and cannot reproduce
+
+| | Without LOINC (`bash reproduce.sh`) | With your LOINC zip (`--loinc`) |
+|---|---|---|
+| Unit tests, public inputs, the fixed dev/test split (redrawn and compared) | yes | yes |
+| Every metric, ablation table, error table, threshold curve, notebook output and report number | yes, recomputed from the committed per-item stage outputs | yes, from the stage outputs rebuilt from your file |
+| Catalog, retrieval, hybrid search, rerankers, dictionary, learned reranker | not re-run: their saved per-item outputs are used | re-run and compared with the saved ones |
+| LOINC names in the error tables | blank (codes only) | filled in |
+| Leak audit of the LLM prompts; absent gold codes by LOINC status | skipped (they quote LOINC) | yes |
+| LLM answers (gemma4:31b, and the earlier Claude and local runs) | saved answers | saved answers; `run_llm.sh` asks again with a GPU server |
+
+Limitations a grader should know:
+
+- **Without LOINC, the stage outputs are not recomputed from raw data.** The
+  default mode shows that every reported number follows from the committed
+  per-item outputs (`reproduction/tables/`: for each item and stage, the
+  ranked LOINC codes with scores, no names), not that the retrieval code
+  produces those outputs. The `--loinc` mode shows the latter, and needs the
+  free LOINC registration.
+- **The repository holds LOINC codes, and a few LOINC names.**
+  `reproduction/` holds codes only. The hand labels in `annotations/` carry
+  the LOINC long names of the gold code and the first candidate of each
+  labelled item, as they were shown to the labeller.
+- **LLM runs are not repeated exactly**, even at temperature 0, and the
+  reported `gemma4:31b` runs used GPUs of GW's Pegasus cluster. A rerun
+  gives close, not identical, numbers. The Claude Sonnet and Haiku runs of
+  November used the paid Anthropic API and are not re-run.
+- **The gold file is pinned.** Every result was scored against the curated
+  mapping at mimic-code commit `9d2d4dc`; upstream corrected three
+  spreadsheet-mangled codes on 2026-11-23 (commit `33b7cf4`). `lablink fetch`
+  downloads the pinned version and refuses any other.
+- **The first stages saw every item.** Dense retrieval, the cross-encoder
+  and the BM25 hybrid were developed before the dev/test split existed, so
+  their test numbers are not a clean held-out estimate. Everything built
+  later (dictionary, learned reranker, prompts, keep-first threshold) was
+  developed on dev items only.
+
+## The pipeline
+
+```
+d_labitems (label, fluid, category)                      MIMIC-IV demo, 1 row per lab item
+  -> normalize        abbreviations, spelling; queries rewritten with the reviewed label dictionary
+  -> retrieve         MiniLM embeddings + FAISS over the LOINC lab catalog, top 50
+  -> hybrid           BM25 word search fused with the embeddings (reciprocal rank fusion)
+  -> rerank           cross-encoder (ms-marco MiniLM) re-scores the 50 candidates
+  -> learned rerank   gradient-boosted reranker trained on dev gold (held out by fold),
+                      then the label's result-type cues (# count, % ratio, titer, ...)
+  -> adjudicate       an LLM picks one of the top 20 or ABSTAINs; it cannot return a
+                      code outside the list; optionally the reranker's first code is
+                      kept without asking where its score reaches a threshold
+  -> evaluate         recall@k per stage on dev and test (the ablation), error analysis
+  -> review           CLI: a person accepts or changes each code, unsure ones first; DuckDB
+```
+
+## What was shown in class, and where it is
+
+| Scene in the presentation | Code | Command | Result file |
+|---|---|---|---|
+| Task and data | `src/lablink/data.py` | `lablink fetch`, `lablink coverage` | `results/coverage.json` |
+| Fair testing: dev/test split, leak audit | `src/lablink/split.py`, `tools/evaluation/leak_audit.py` | `lablink split` (drawn once, committed), `python tools/evaluation/leak_audit.py` | `tools/evaluation/split.json`, `results/leak_audit.json` |
+| Clean the label; the reviewed dictionary | `normalize.py`, `lab_dictionary.py`, `approved_dictionary.py`, `dictionary_review.py`, `tools/dictionary/decisions.json` | `lablink dictionary-review` | `results/dictionary/approved.tsv` (rebuilt from LOINC) |
+| Find candidates: embeddings + word search | `retrieve.py`, `lexical.py` | `lablink retrieve`, `lablink hybrid` | `results/candidates_{retrieval,hybrid}.parquet` |
+| Rerank: cross-encoder, learned reranker, result-type cues | `rerank.py`, `learned_rerank.py`, `result_type.py`, `specimen.py` | `lablink rerank`; final lists: `tools/family_retrieval/label_only_run.py`, `tools/dictionary/llm_prompt_inputs.py` | `results/dictionary_apply/llm_prompt/candidates_final_dict_*.parquet` |
+| The LLM picks from the list or abstains; keep-first | `adjudicate.py` (`enforce_candidate_set`), `local_llm.py` | `lablink adjudicate`, `tools/dictionary/run_llm.sh`, `tools/dictionary/ablation_runs.py` | `results/dictionary_apply/ablation/` |
+| Results by stage (ablation) | `evaluate.py`, `cli.py` | `lablink ablation-by-split` | `results/ablation_by_split.tsv`, `results/dictionary_apply/ablation/ablation_by_split.tsv` |
+| Held-out test, scored once | `tools/dictionary/score_prompt_runs.py` (protocol committed before scoring) | `score_prompt_runs.py --part test` | `results/dictionary_apply/llm_prompt/prompt_runs_test.tsv` |
+| Error analysis: hand labels of the retrieval misses (Isabel) | `annotations/`, `tools/labeling/`, `labeling.py`, `annotations.py`, `docs/error_analysis.md` | `lablink errors`, `lablink export-queue`, `lablink annotations check` | `results/errors_retrieval.tsv`, `results/annotation_check.json` |
+| Human review | `review.py`, `db.py` | `lablink load-predictions`, `lablink review` | `results/lablink.duckdb` |
+| Review threshold (Isabel, issue #3) | `notebooks/review_threshold.ipynb` | `lablink confidence`, the notebook | `results/threshold_curve.tsv`, `results/threshold_rerank_hybrid.json` |
+| Errors by stage (Isabel, issue #4) | `notebooks/error_categories_by_stage.ipynb` | `lablink movement`, the notebook | `results/error_categories_by_stage.tsv`, `results/rerank_movement.json` |
+
+Every `src/lablink/` module and every script under `tools/` starts with a
+docstring saying what it does, what it reads and what it writes.
+
+## Running the stages yourself
+
+`reproduce.sh` runs all of this in order; the commands below are for running
+one stage at a time. Data:
 
 | File | Source | How |
 |---|---|---|
 | `data/raw/d_labitems.csv.gz` | MIMIC-IV Clinical Database Demo v2.2 (PhysioNet, ODbL) | `lablink fetch` |
-| `data/raw/d_labitems_to_loinc.csv` | MIT-LCP `mimic-code`, `mimic-iv/mapping/` (gold standard) | `lablink fetch` |
-| `data/raw/Loinc_*.zip` | https://loinc.org/downloads/ (free registration; licence forbids redistribution) | download manually, place in `data/raw/` |
+| `data/raw/d_labitems_to_loinc.csv` | MIT-LCP `mimic-code`, `mimic-iv/mapping/`, at commit `9d2d4dc` (MIT licence) | `lablink fetch` |
+| `data/raw/Loinc_2.83.zip` | https://loinc.org/downloads/ (free registration; not redistributable) | download yourself |
+
+Nothing under `data/` or `results/` is committed.
+
+### Main pipeline
 
 ```bash
-lablink fetch                       # the two public files
-lablink coverage                    # how many demo items are scorable -> results/coverage.json
-lablink build-catalog --loinc data/raw/Loinc_2.80.zip   # adjust to the zip you downloaded
-lablink retrieve                    # MiniLM + FAISS top-k candidates -> results/candidates_retrieval.parquet,
-                                    # recall@1/5/20/50 vs gold -> results/metrics_retrieval.json
-lablink rerank                      # cross-encoder re-scores the 50 candidates -> results/candidates_rerank.parquet,
-                                    # results/metrics_rerank.json, results/confidence_rerank.tsv (top1 - top2 margin)
-lablink errors [--stage rerank]     # misses at top-5 with the gold code's rank -> results/errors_<stage>.tsv,
-                                    # share of gold codes present in the catalog -> results/recall_ceiling.json
-lablink ablation                    # every results/metrics_*.json as one table, each run on the items it was
-                                    # made on (part, sample and n_scorable say which) -> results/ablation.tsv
-lablink split                       # fixed dev/test split of the scorable items -> tools/evaluation/split.json (committed)
-lablink ablation-by-split           # the stages side by side on the same items: recall@k on dev and test for
-                                    # every results/candidates_*.parquet that covers the whole part, so an LLM
-                                    # run made on dev gets a dev row; abstention rate and precision when
-                                    # answering next to recall@k -> results/ablation_by_split.tsv
-python tools/evaluation/leak_audit.py   # split disjoint, saved runs inside their part, no gold or itemid in
-                                    # the dev prompts, test items with a dev twin -> results/leak_audit.json
-python tools/report/build_report.py # the report draft with every number filled from results/
-                                    # -> docs/report/build/report.md (source: docs/report/report.md)
+lablink fetch                       # the two public files, pinned and hash-checked
+lablink coverage                    # scorable items -> results/coverage.json
+lablink build-catalog --loinc data/raw/Loinc_2.83.zip   # active lab codes -> data/processed/
+lablink retrieve                    # MiniLM + FAISS top 50 -> results/candidates_retrieval.parquet
+lablink hybrid                      # + BM25 -> results/candidates_hybrid.parquet
+lablink rerank                      # cross-encoder over dense retrieval -> candidates_rerank.parquet
+lablink rerank --candidates results/candidates_hybrid.parquet \
+    --out results/candidates_rerank_hybrid.parquet --metrics results/metrics_rerank_hybrid.json \
+    --confidence results/confidence_rerank_hybrid.tsv
+lablink errors --stage rerank       # misses at top 5 -> errors_rerank.tsv; recall_ceiling.json
+lablink movement                    # where the reranker moved the gold code -> rerank_movement.json
+lablink ablation-by-split           # every stage on the same dev and test items -> ablation_by_split.tsv
+python tools/evaluation/leak_audit.py   # split, runs and prompts checked for leakage -> leak_audit.json
 ```
 
 `tools/evaluation/split.json` holds itemids only: 30% of the scorable items
-are held out as test, stratified by fluid and category, seed 6854, drawn
-once and never redrawn. Rules, prompts and thresholds are tuned on the dev
-part; test numbers are reported once in the final report. Retrieval v2, the
-reranker and the BM25 hybrid were developed before the split existed, while
-looking at every item, so their test rows in `results/ablation_by_split.tsv`
-are not a clean held-out estimate; stages developed after the split are.
+held out as test, stratified by fluid and category, seed 6854, drawn once and
+never redrawn (`reproduce.sh` redraws it and checks it is the same). Because
+every item has exactly one gold code, "gold in the top k" is reported as
+recall@k; precision@1 equals recall@1.
 
-`lablink retrieve` encodes the catalog once into `data/processed/retrieval.faiss`
-and reuses it (`--rebuild` to re-encode after `build-catalog`). Because every
-item has exactly one gold code, "gold in the top-k" is reported as recall@k.
-The reranker only reorders the retrieved candidates and carries their
-`retrieval_rank` and `retrieval_score` along, so the error table shows what
-moved. Commands for LLM adjudication are added as the stages land; see
-`docs/milestones.md`.
-
-### Review (human in the loop)
-
-```bash
-lablink load-predictions results/candidates_rerank_hybrid.parquet \
-    --confidence results/confidence_rerank_hybrid.tsv \
-    --split tools/evaluation/split.json --part dev    # candidates + margins -> results/lablink.duckdb
-lablink load-predictions results/candidates_adjudicate_dev.parquet \
-    --input-run rerank_hybrid                         # the LLM's choices, tied to the candidates it saw
-lablink review --run rerank_hybrid --reviewer NAME --threshold T    # items with margin below T
-lablink review --run adjudicate_dev --reviewer NAME \
-    --agree-with rerank_hybrid                        # every LLM choice, disagreements first
-lablink review --run adjudicate_dev --summary         # counts: accepted, changed, skipped, queued
-```
-
-`lablink review` shows one item at a time: its label, fluid and category,
-then its candidates with LOINC long name and axes from the local catalog.
-The reviewer accepts the proposed code (`a`), picks another candidate by its
-number, or skips (`s`); a skipped item stays unmapped and is counted. Each
-decision is saved at once with reviewer, time and note, and decided items
-are not shown again, so `q` stops a session and the same command resumes
-it. Run it after `conda activate lablink`, or through `conda run
---no-capture-output -n lablink`: a plain `conda run` does not pass the
-keyboard on.
-
-`--threshold` has no default value: GitHub issue #3 chooses it. Items
-without a confidence, which is every item of an adjudication run, are
-always queued. The curated mapping is never loaded into the database or
-shown. What the step must check and record is in `CHECKPOINTS.md`.
-
-### Local model for the LLM stage (experimental)
-
-`lablink adjudicate --backend local --model <ollama tag>` sends the same
-prompt to a model served by [Ollama](https://ollama.com) on this computer
-instead of the API: no key, no API cost, and the prompts are answered on this
-computer. The candidate-set rule is unchanged. What differs from the API
-runs: temperature 0, thinking off unless `--think`, and the reply held to the
-answer's JSON schema unless `--no-json-schema`.
-
-The runtime and the model weights stay out of the conda environment and out
-of the repository. For the trial of 2026-11-20 they lived only inside a Linux
-virtual machine (Lima, Ubuntu 24.04, 6 CPUs, 10 GiB, no host folder mounted)
-that serves the Ollama port on `127.0.0.1:11434`. A Linux VM on a Mac has no
-GPU, so the speeds measured there are CPU speeds. The VM keeps its internet
-access (model downloads, Ubuntu updates); what it sends was not inspected.
-
-Two memory limits showed up in that trial. Ollama's runner keeps finished
-prompts in a RAM cache (limit 8 GiB by default), which filled the 10 GiB VM
-within 25 items and got the runner killed; the service setting below turns
-the cache off. And `gemma4:12b` needs more than 10 GiB just to load, so it
-was run with the VM at 12 GiB (`limactl edit lablink-llm --memory=12` while
-the VM is stopped). The sample results and speeds are in
-`results/local_sample_comparison.tsv`.
-
-A local run is not repeated exactly by another run: asked again in the full
-dev run, the items of the 100-item sample did not all get the same code,
-although the requests were identical and temperature is 0
-(`results/local_consistency.tsv`). `tools/local_llm/repeat_probe.py` traced
-this to the runner, which stores the processed beginning of earlier prompts
-(llama.cpp context checkpoints) and starts later prompts from it. The same
-items in the same order on a freshly loaded model gave the same replies word
-for word; in reverse order they did not; with `LLAMA_ARG_CACHE_PROMPT=0` and
-`LLAMA_ARG_CTX_CHECKPOINTS=0` added to the service settings every call
-processed its whole prompt and the order stopped mattering
-(`results/local_repeat_probe.tsv`). `LLAMA_ARG_CACHE_PROMPT=0` on its own
-changed nothing; `LLAMA_ARG_CTX_CHECKPOINTS=0` on its own was not tried.
-
-A run made with the default settings is therefore one draw. The full dev run
-of `gemma4:12b` was made a second time with the two settings added (run
-`adjudicate_local_gemma4-12b_dev_nocheckpoints`, 2026-11-21). The two full
-runs give the same code on 899 of the 961 items and are right on 446
-(default) and 441 of them (`results/local_consistency.tsv`), a difference
-the paired test in `results/local_sample_pairs.tsv` does not tell from
-chance. The settings changed which items get another answer, not how many
-are right, at 32.5 instead of 28.0 seconds per call
-(`results/local_sample_comparison.tsv`). There is one run per setting, so
-the effect of the settings cannot be told apart from the spread between two
-runs, and whether a second run with them returns the same 961 replies was
-not tested beyond the probe's 12 items.
-
-A run of every dev item takes hours per model on this hardware, long enough
-to meet Ubuntu's daily unattended upgrade, which restarts the Ollama service
-when it replaces a library the service uses. That happened near the end of
-the full dev run of 2026-11-21 and the calls still to come failed. Failed
-calls are not saved, so the same command run again asks only for those.
-
-```bash
-brew install lima
-limactl start --name=lablink-llm --tty=false --vm-type=vz --cpus=6 --memory=10 --disk=50 \
-    --mount-none --containerd=none template:ubuntu-24.04
-limactl shell lablink-llm -- sh -c 'curl -fsSL https://ollama.com/install.sh | OLLAMA_VERSION=0.40.16 sh'
-limactl shell lablink-llm -- sh -c 'sudo mkdir -p /etc/systemd/system/ollama.service.d &&
-    printf "[Service]\nEnvironment=\"LLAMA_ARG_CACHE_RAM=0\"\n" |
-    sudo tee /etc/systemd/system/ollama.service.d/cache.conf >/dev/null &&
-    sudo systemctl daemon-reload && sudo systemctl restart ollama'
-limactl shell lablink-llm -- ollama pull qwen3.5:9b
-bash tools/local_llm/run_samples.sh qwen3.5:9b # the 25-item dev sample -> results/metrics_adjudicate_local_*.json
-                                               # (SAMPLE=100 in front for 100 dev items, SAMPLE=all for all 961)
-python tools/local_llm/compare_sample.py       # next to the API runs on the same items
-                                               # -> results/local_sample_comparison.tsv, and every two
-                                               # models item by item -> results/local_sample_pairs.tsv
-python tools/local_llm/consistency.py          # the same model asked twice (a sample against the full run):
-                                               # how many answers repeat -> results/local_consistency.tsv
-python tools/local_llm/probe_memorization.py qwen3.5:9b   # closed book, no candidates: does the model already
-                                               # know the gold mapping? -> results/local_memorization_probe.tsv
-python tools/local_llm/repeat_probe.py gemma4:12b --condition default   # 12 dev items in order, again, and
-                                               # reversed: does the reply depend on what was asked before?
-                                               # -> results/local_repeat_probe.tsv
-SAMPLE=all RUN_SUFFIX=_nocheckpoints bash tools/local_llm/run_samples.sh gemma4:12b   # every dev item again,
-                                               # after adding LLAMA_ARG_CACHE_PROMPT=0 and
-                                               # LLAMA_ARG_CTX_CHECKPOINTS=0 to the service settings above
-limactl stop lablink-llm                       # `limactl delete lablink-llm` removes the VM and the weights
-```
-
-### Label dictionary, learned reranker and the final LLM runs
+### Label dictionary and the learned reranker's final lists
 
 The label dictionary (abbreviations, spellings, phrase synonyms, analyte
 relations, the specimen to assume per analyte) was proposed from the dev
 labels and LOINC's related names, then reviewed entry by entry. Only the
 review decisions are committed (`tools/dictionary/decisions.json`: label words,
-analyte names and the reviewer's own expansions). The proposals and the
-approved file quote LOINC, so they are rebuilt from your LOINC release:
+analyte names and the reviewer's own expansions); the proposals quote LOINC, so
+they are rebuilt from your release:
 
 ```bash
-lablink loinc-index --release Loinc_2.83     # one row per LOINC code -> results/loinc_families/
-python tools/dictionary/build_proposals.py --release Loinc_2.83 --out results/dictionary
+lablink loinc-index --release data/raw/Loinc_2.83.zip   # one row per code -> results/loinc_families/
+python tools/dictionary/build_proposals.py --release data/raw/Loinc_2.83.zip --out results/dictionary
 python tools/loinc_families/specimen_exceptions.py --review-out results/dictionary
-lablink dictionary-review --write-approved   # results/dictionary/approved.tsv from the committed decisions
-                                             # (without --write-approved: the review page on 127.0.0.1)
-```
-
-The final lists: dictionary queries, hybrid search and cross-encoder, then the
-learned reranker and the label's result-type cues. Dev lists are held out by
-fold (an item gets only the dictionary terms other folds' labels also use, and
-a reranker trained on the other folds); test lists use every approved term and a
-reranker trained on all dev items.
-
-```bash
+lablink dictionary-review --write-approved   # approved.tsv from the committed decisions
+                                             # (without --write-approved: the review page)
 python tools/family_retrieval/label_only_run.py --queries with-fluid \
     --dictionary results/dictionary --crossfit --out results/dictionary_apply
 python tools/family_retrieval/label_only_run.py --queries with-fluid \
     --dictionary results/dictionary --part test --out results/dictionary_apply/test
-python tools/dictionary/llm_prompt_inputs.py --release Loinc_2.83              # dev
-python tools/dictionary/llm_prompt_inputs.py --release Loinc_2.83 --part test  # test
+python tools/dictionary/llm_prompt_inputs.py --release data/raw/Loinc_2.83.zip              # dev
+python tools/dictionary/llm_prompt_inputs.py --release data/raw/Loinc_2.83.zip --part test  # test
 ```
 
-The LLM runs used `gemma4:31b` without thinking, on two V100 GPUs of GW's
-Pegasus cluster, in an Apptainer container with Ollama:
-`tools/dictionary/pegasus/push.sh` copies the code and lists there, and
-`tools/dictionary/pegasus/prompt_run.sbatch plain|pipeline MODEL
-[--notes|--no-notes] [--keep-first-from X]` runs one prompt (`PART=test` for the
-test lists). `lablink adjudicate --prompt pipeline` uses the prompt that
-explains the retrieval steps; `--keep-first-from 0.4` keeps the learned
-reranker's first code wherever its score reaches 0.4 and asks the model about
-the rest (0.4 is the threshold every dev fold chose).
+Dev lists are held out by fold (an item gets only dictionary terms other
+folds' labels also use, and a reranker trained on the other folds); test lists
+use every approved term and a reranker trained on all dev items.
+
+### The LLM stage
+
+`lablink adjudicate` shows the model an item's label, fluid and category and
+the top 20 candidates with their LOINC names, and accepts one of those codes
+or `ABSTAIN`; any other answer becomes `ABSTAIN`
+(`adjudicate.enforce_candidate_set`, unit-tested). Backends: the Anthropic API
+(`ANTHROPIC_API_KEY` from a git-ignored `.env`, template `.env.example`) or a
+local [Ollama](https://ollama.com) server (`--backend local`, no key).
+
+The reported runs used `gemma4:31b` without thinking, on two V100 GPUs of GW's
+Pegasus cluster, with three prompts: the usual one, the same without the lists'
+notes, and one that explains the retrieval steps (`--prompt pipeline`).
+`tools/dictionary/pegasus/` holds the Slurm scripts as they were used (they
+need the authors' container setup). Anywhere else, after `reproduce.sh --loinc`:
 
 ```bash
-python tools/dictionary/score_prompt_runs.py --release Loinc_2.83              # dev: runs, pairs, by score
-python tools/dictionary/score_prompt_runs.py --release Loinc_2.83 --part test  # test, scored once
-python tools/dictionary/ablation_runs.py     # dev + test tables per run -> results/dictionary_apply/ablation/
-lablink ablation-by-split --results-dir results/dictionary_apply/ablation
+# start an Ollama server with the model, e.g.  ollama serve & ollama pull gemma4:31b
+OLLAMA_URL=http://127.0.0.1:11434 bash tools/dictionary/run_llm.sh          # all six runs
+SAMPLE=5 OLLAMA_URL=http://127.0.0.1:11434 bash tools/dictionary/run_llm.sh # a smoke test
 ```
 
-The test protocol (lists, model, the three prompts, the 0.4 threshold, the main
-result) is written in `tools/dictionary/score_prompt_runs.py` and was committed
-before any test item was scored. The test numbers are spent: nothing in these
-steps is tuned on them. The dictionary, the learned reranker, the prompts and the
-threshold were developed on dev items only. In `ablation_by_split.tsv` read the
-dev and test rows: a keep-first run's `all` row mixes the fold-wise dev threshold
-with the fixed test one.
+It writes the runs to `results/dictionary_apply/llm_rerun/` and their dev/test
+table to `results/dictionary_apply/ablation_rerun/ablation_by_split.tsv`, next to
+the saved ones. Keep-first (`--keep-first-from`) keeps the learned reranker's
+first code where its score reaches a threshold and asks the model about the
+rest; `tools/dictionary/ablation_runs.py` applies it to the saved answers, with
+the threshold chosen on the other dev folds for dev items and 0.4 (fixed on dev)
+for test items. The test protocol (lists, model, the three prompts, the 0.4
+threshold, which number is the main result) is in
+`tools/dictionary/score_prompt_runs.py` and was committed before any test item
+was scored; nothing was tuned on test items afterwards.
+
+The first local-model trial on a laptop (`gemma4:12b`, `qwen3.5:9b` and others
+in a Linux VM, dev items) and why local runs do not repeat exactly are in
+[docs/local_llm.md](docs/local_llm.md).
+
+### Human review
+
+```bash
+lablink load-predictions results/candidates_rerank_hybrid.parquet \
+    --confidence results/confidence_rerank_hybrid.tsv \
+    --split tools/evaluation/split.json --part dev    # candidates + margins -> results/lablink.duckdb
+lablink review --run rerank_hybrid --reviewer NAME --threshold T    # items with margin below T
+lablink review --run rerank_hybrid --summary          # counts: accepted, changed, skipped, queued
+```
+
+`lablink review` shows one item at a time with its candidates (LOINC long name
+and axes from the local catalog, so it needs the LOINC release). The reviewer
+accepts the proposed code (`a`), picks another candidate by its number, or
+skips (`s`); each decision is saved at once in DuckDB with reviewer, time and
+note, and `q` stops a session that the same command resumes. Run it after
+`conda activate lablink`: a plain `conda run` does not pass the keyboard on.
+The curated mapping is never loaded into the database or shown. What a person
+checks at this step, and why, is in [CHECKPOINTS.md](CHECKPOINTS.md).
+
+## Checks and oversight
+
+- **Unit tests** (`pytest`, offline; network tests carry `@pytest.mark.network`
+  and are deselected by default; `pytest -m network` runs them) and
+  `ruff check src tests tools` (PEP 8, import order, bugbear).
+- **The LLM cannot invent a code**: only a listed candidate or `ABSTAIN` is
+  accepted, enforced in code and tested.
+- **Fixed split and a committed test protocol**; `tools/evaluation/leak_audit.py`
+  checks that the split is disjoint, every saved run stayed inside its part, and
+  no dev prompt carries an itemid or the gold code outside the candidate list.
+- **Ground truth**: every stage is scored against the curated MIMIC mapping;
+  hand labels in `annotations/` outrank automatic rules, and their reliability
+  (two reviewers on 50 calibration items) is in `results/annotation_check.json`
+  and reported as a limitation.
+- **Numbers come from files**: the report and the presentation read every
+  number from `results/` (`tools/report/build_report.py`), and
+  `reproduce.sh` checks those files against the reference copies.
 
 ## Repository layout
 
 ```
-src/lablink/      package: one module per pipeline stage (see docstrings)
-tests/            pytest, offline by default (`pytest -m network` for live checks)
-data/raw/         inputs (ignored by git)        data/processed/  catalog, indexes (ignored)
-results/          metrics, error tables, figures (ignored; copied into the report)
-docs/proposal/    the approved proposal          docs/milestones.md  timeline + status
-AI_USAGE.md       documented AI assistance (course requirement)
+src/lablink/          the package: one module per stage, CLI in cli.py (`lablink --help`)
+tests/                pytest, offline by default
+tools/                scripts around the package: evaluation/ (split, leak audit),
+                      dictionary/ (final lists, LLM runs, scoring), family_retrieval/,
+                      loinc_families/, near_codes/ (experiments behind the final lists),
+                      labeling/ (the labelling page), local_llm/, checkpoints/,
+                      report/ (report build), reproduction/ (export, compare)
+reproduction/         codes-only stage outputs and reference results for reproduce.sh
+annotations/          hand labels (Isabel; ground truth for the error analysis)
+notebooks/            Isabel's analyses, committed with outputs cleared
+docs/                 proposal, report draft, error analysis, milestones, local LLM notes
+data/, results/       inputs and outputs, rebuilt, never committed
+reproduce.sh          one command to rebuild and check every reported result
+environment.yml       the conda environment (conda-forge)
+AI_USAGE.md           AI assistance, entry by entry (course requirement)
+CHECKPOINTS.md        where a person checks an AI step
+CLAUDE.md             the standing instructions given to Claude Code
 ```
 
-## Reproducibility and oversight
+## AI assistance
 
-Row counts and coverage are computed by code and written to `results/`;
-numbers in the report are copied from those files. The LLM stage is
-structurally prevented from inventing codes: it can only return one of the
-retrieved candidates or `ABSTAIN` (`lablink.adjudicate.enforce_candidate_set`,
-unit-tested). Every stage emits the same candidate table schema so the
-ablation compares like with like.
+Declared in [AI_USAGE.md](AI_USAGE.md), one entry per task: which model, what
+was asked, what was generated and what we wrote, the exact errors, what was
+corrected or rejected, and how each result was verified. Code was drafted with
+Claude (Claude Fable 5.1 and 5.2, Claude Opus 5.5) through Claude Code, under
+the standing instructions in [CLAUDE.md](CLAUDE.md); Isabel used ChatGPT for her
+notebooks and Gemini (through Google Search) for clinical questions, and wrote
+her own entries. The LLMs inside the pipeline (Claude Sonnet 5.5 and Haiku 5.5
+through the API in November, local models, `gemma4:31b` for
+the final runs) are a separate, in-product use, evaluated in the ablation.
+Where a person checks an AI step is in [CHECKPOINTS.md](CHECKPOINTS.md).
 
 ## Contributions
 
-Filled in at submission; see the proposal for planned roles.
+From the commit history; the report's Contributions section is the authors'
+own statement.
+
+- **Aram Ghulijanyan:** architecture and integration; the normalization,
+  catalog, retrieval, hybrid, reranking, learned-reranker, dictionary and LLM
+  stages; the local-model backend and the Pegasus runs; the dev/test split,
+  test protocol and leak audit; the review command and the DuckDB layer; the
+  labelling tool; the report build and this reproduction package.
+- **Isabel Berdecio:** the hand labels of the retrieval misses (issue #1,
+  `annotations/error_labels_retrieval.tsv`) and calibration labels; the error
+  analysis (`docs/error_analysis.md`); the review-threshold analysis (issue
+  #3, `notebooks/review_threshold.ipynb`); the errors-by-stage analysis
+  (issue #4, `notebooks/error_categories_by_stage.ipynb`).
+
+## Data licences and attribution
+
+- MIMIC-IV Clinical Database Demo v2.2 (Johnson et al., PhysioNet), Open Data
+  Commons Open Database License v1.0. Downloaded, not committed.
+- The MIMIC-IV to LOINC mapping from MIT-LCP `mimic-code` (MIT licence).
+  Downloaded, not committed.
+- This material contains content from LOINC (https://loinc.org). LOINC is
+  copyright © Regenstrief Institute, Inc. and the Logical Observation
+  Identifiers Names and Codes (LOINC) Committee and is available at no cost
+  under the license at https://loinc.org/license. The LOINC table itself is
+  not in this repository.
