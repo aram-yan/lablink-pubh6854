@@ -1984,6 +1984,96 @@ on 2026-11-03, so Isabel has not labelled that item herself; no sharper
 category definitions and no second labelling pass (named as future work);
 the item-by-item comparison stays a working file outside the repository.
 
+## 2026-12-09: the submission repository and a one-command reproduction (Aram)
+
+**Model:** Claude Opus 5.5 via Claude Code (a Claude Sonnet subagent for the
+independent grader dry run).
+
+**Prompt / ask:** "check the requirements for the course's Code,
+Documentation & Deliverables. your job is to create a separate github repo
+specifically for the assignment submission which will be based on all the
+features presented in the class and will be aligned with all the
+requirements." Then: "most probably, the grader will use either a script or
+an AI agent that would open the repo and try to reproduce the results. make
+sure it will not face any errors, data access restrictions or etc", and "let
+grader have an opportunity to download the loinc himself and run the pipeline
+on his file". To the AI's question how a grader without LOINC access should
+reproduce the numbers (commit codes-only per-item tables, commit codes-free
+outcomes only, or require the LOINC download): "first option is fine. make
+sure to disclose that limitation in the readme file"; on access: "make it
+public".
+
+**What the AI found** (checked against the course's `requirements.md` and
+`rubrics/code_rubric.md`, the class presentation and this repository):
+- The rubric scores commit history, so the new repository keeps the full
+  history of `main`, merges the near-codes branch (PR #14, shown in class) and
+  the committed report draft, and adds the submission work as new commits.
+- `lablink fetch` downloaded the gold mapping from mimic-code `main`, which
+  changed three codes on 2026-11-23 (commit 33b7cf4): the local file's SHA-256
+  equals the file at commit 9d2d4dc, not at `main`, so a grader would have
+  scored against a different gold file.
+- No code wrote `results/rerank_movement.json`, which the report and Isabel's
+  issue-4 notebook read; `environment.yml` lacked matplotlib and Jupyter for the
+  notebooks (and scipy, joblib, reportlab used by tools).
+- `tools/dictionary/pegasus/prompt_run.sbatch` needs a container helper that is
+  not in this repository, so the LLM runs could not be repeated from it.
+
+**What was generated:** `reproduce.sh` (default mode without LOINC, `--loinc
+ZIP` rebuilds every non-LLM stage from the grader's own download);
+`tools/reproduction/` (`export_tables.py`, `compare.py`,
+`compare_tables.py`); the `reproduction/` package (per-item stage outputs with
+LOINC codes and scores only, the LLM's text replies blanked, run records with
+paths cut to file names, the catalog's codes, and the reference result files);
+`lablink movement` and `lablink confidence` (rebuild their tables from saved
+runs); the pinned and hash-checked `lablink fetch`; the error table on a
+codes-only catalog; the leak audit without LOINC (its prompt check still needs
+the release); `tools/dictionary/run_llm.sh` (the six gemma4:31b runs against
+any Ollama server); the grader README; `docs/local_llm.md` (moved from the
+README, unchanged); `.mailmap`.
+
+**Errors hit, in the fresh clone, and the fixes:**
+- `Error: Invalid value for '--queue': Path 'results/labeling_queue.json' does
+  not exist.` The queue is git-ignored (LOINC names); `annotations check` also
+  accepts the miss table it was made from, so `reproduce.sh` passes that.
+- `TypeError: expected string or bytes-like object, got 'NoneType'` in
+  `build_report.py`: the LOINC version was read from the zip path, which a run
+  without LOINC does not have. The codes file now carries the release in its
+  name (`catalog_codes_Loinc_2.83.parquet`) and the report reads it there.
+- `KeyError: 'absent_by_status_classtype'`: that table needs the LOINC table;
+  it is now a visible `[PENDING]` marker without it, not a crash.
+- `FileNotFoundError: results/candidates_adjudicate_dev.parquet` in
+  `build_proposals.py` during `--loinc`: the saved runs are now restored before
+  the rebuild.
+- `Error: decisions without a proposal in results/dictionary (rebuilt from
+  other inputs?): specimens 36`: the specimen review rows had been built with
+  `--data-dir` (adding the analytes only dev items name); the README omitted
+  it. `reproduce.sh` and the README now pass it.
+
+**How verified:** a fresh clone and a new conda environment built from
+`environment.yml`: `bash reproduce.sh` exits 0 with every reference file
+reproduced. `rerank_movement.json` and both confidence tables rebuilt from the
+saved runs equal the original files exactly. The live network test passes on
+the pinned URLs. A Sonnet subagent, told to follow only the README as a
+grader without LOINC, ran it with no errors and spot-checked three report
+numbers and the ablation table against their files. `bash reproduce.sh
+--loinc` with LOINC 2.83 in the same fresh clone (11 min on an Apple M3) rebuilt
+the six stage tables identical to the committed ones, with the same first code
+on every item. It reproduced every reference file once the comparison ignored
+run times and allowed float32 noise (absolute 1e-5): torch 2.15 against 2.14
+moved cross-encoder scores in the sixth decimal. A scan
+of every blob in the history found no API keys or tokens, no file under
+`data/` or `results/`, and LOINC long names only in
+`annotations/error_labels_retrieval.tsv` (as labelled), a few test fixtures
+and two quotes in this log. `ruff check src tests tools` clean, `pytest` 284
+passed.
+
+**Rejected or not done:** committing the LOINC table or the LLM replies
+(they quote LOINC names); committing the two public inputs (they are fetched,
+pinned and hash-checked instead); rewriting history to drop the commit e-mail
+addresses or the Pegasus login in earlier versions of `push.sh`. The report
+draft was not changed: it still says the repository never stores LOINC
+content and names `aram-yan/lablink` as the code, which the authors settle in
+the final report.
 
 # Isabel
 
