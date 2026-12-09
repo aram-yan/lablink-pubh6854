@@ -25,7 +25,7 @@ git clone https://github.com/aram-yan/lablink-pubh6854.git
 cd lablink-pubh6854
 conda env create -f environment.yml    # conda-forge only; installs this package too
 conda activate lablink                 # (have an env of that name? add -n another-name above)
-bash reproduce.sh                      # a few minutes; no LOINC account, GPU or API key
+bash reproduce.sh                      # about a minute; no LOINC account, GPU or API key
 ```
 
 `reproduce.sh` runs the unit tests, downloads the two public inputs (pinned
@@ -51,8 +51,13 @@ bash reproduce.sh --loinc /path/to/Loinc_2.83.zip   # or put the zip in data/raw
 This rebuilds the LOINC catalog, dense and BM25 retrieval, both rerankers, the
 label dictionary and the learned reranker's final lists from your file, checks
 them against the committed outputs (`tools/reproduction/compare_tables.py`),
-and then runs every step of the default mode on them. It takes about 1-2 hours
-on a laptop CPU, most of it encoding the catalog and reranking. The reported
+and then runs every step of the default mode on them. It took about 12 minutes
+on an Apple M3 laptop (CPU only), most of it encoding the catalog and
+reranking; allow longer on older hardware and for the first download of the
+two Hugging Face models. Rebuilt from LOINC 2.83, every stage table matched the
+committed one item for item, and every reference file was reproduced; the
+cross-encoder's scores moved only in the sixth decimal with another torch
+version, which the comparison allows. The reported
 results used LOINC 2.83 (in LOINC's archive of past releases); a newer release
 runs too, and the final comparison then lists what the release changed
 instead of failing.

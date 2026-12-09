@@ -3,7 +3,10 @@
 Every file under reproduction/expected/ is looked up at the same path under
 results/. JSON values are compared key by key, TSV files cell by cell on the
 columns both files have (rows matched in order, or after sorting when the
-order differs); numbers must agree to a relative 1e-6. Writes
+order differs). Numbers must agree to a relative 1e-6 or an absolute 1e-5:
+model scores are float32 and move in the sixth or seventh digit with another
+torch version, while one item of the 1,373 moves a rate by about 7e-4. Run
+times (`seconds`) are not compared. Writes
 results/reproduction_check.json and exits with status 1 when a file differs
 or is missing.
 
@@ -25,10 +28,12 @@ from pathlib import Path
 import pandas as pd
 
 REL_TOL = 1e-6
+ABS_TOL = 1e-5
 NEEDS_LOINC_FILES: set[str] = set()
 NEEDS_LOINC_KEYS = {"absent_by_status_classtype", "n_absent_not_in_loinc_release", "prompts"}
 # where the run looked things up on the authors' machines, not a result
 IGNORED_KEYS = {"catalog", "loinc_table", "input", "split", "candidates", "sources"}
+IGNORED_COLUMNS = {"seconds"}  # run time, not a result
 
 
 def _same(a, b) -> bool:
@@ -37,7 +42,7 @@ def _same(a, b) -> bool:
     if isinstance(a, (int, float)) and isinstance(b, (int, float)):
         if math.isnan(a) and math.isnan(b):
             return True
-        return math.isclose(a, b, rel_tol=REL_TOL, abs_tol=1e-12)
+        return math.isclose(a, b, rel_tol=REL_TOL, abs_tol=ABS_TOL)
     return a == b
 
 
@@ -66,7 +71,7 @@ def _column_diffs(want: pd.Series, got: pd.Series) -> int:
     w_num, g_num = pd.to_numeric(want, errors="coerce"), pd.to_numeric(got, errors="coerce")
     numeric = want.ne("") & w_num.notna()
     both_blank = want.isin(["", "nan", "NaN", "<NA>"]) & got.isin(["", "nan", "NaN", "<NA>"])
-    close = (w_num - g_num).abs() <= REL_TOL * w_num.abs().clip(lower=1e-6)
+    close = (w_num - g_num).abs() <= (REL_TOL * w_num.abs()).clip(lower=ABS_TOL)
     same = both_blank | (numeric & close) | (~numeric & want.eq(got))
     return int((~same).sum())
 
@@ -77,7 +82,8 @@ def compare_tsv(expected: Path, got: Path) -> list[str]:
     missing = [c for c in want.columns if c not in have.columns]
     if missing:
         return [f"columns missing: {missing}"]
-    have = have[want.columns]
+    keep = [c for c in want.columns if c not in IGNORED_COLUMNS]
+    want, have = want[keep], have[keep]
     if len(want) != len(have):
         return [f"{len(have)} rows, expected {len(want)}"]
 

@@ -2,9 +2,9 @@
 # Reproduce every reported LabLink result and check it against the reference copies.
 #
 #   conda env create -f environment.yml && conda activate lablink
-#   bash reproduce.sh                      # no LOINC licence, GPU or API key needed (~5 min)
+#   bash reproduce.sh                      # no LOINC licence, GPU or API key needed (~1 min)
 #   bash reproduce.sh --loinc PATH.zip     # also rebuild every stage from your own LOINC download
-#                                          # (~1-2 h on a laptop CPU); --full finds the zip
+#                                          # (~12 min on an Apple M3 CPU); --full finds the zip
 #                                          # in data/raw/ instead
 #
 # What each mode does is in README.md, "Reproducing the results". In short:
