@@ -16,7 +16,11 @@ d_labitems (label, fluid, category)
    -> normalize   regex + abbreviation expansion
    -> retrieve    sentence-transformers embeddings, FAISS top-k over the LOINC catalog
    -> rerank      cross-encoder
-   -> adjudicate  LLM chooses among the retrieved candidates only, or abstains
+   -> learned_rerank  gradient-boosted reranker trained on dev gold, then the
+                  label's result-type cues (queries rewritten with the reviewed
+                  label dictionary)
+   -> adjudicate  LLM chooses among the retrieved candidates only, or abstains;
+                  optionally keeps the reranker's first code when it is confident
    -> evaluate    precision@1 / precision@5 per stage vs. the gold mapping
    -> review      CLI for low-confidence items; decisions stored in DuckDB
 ```
@@ -189,6 +193,63 @@ SAMPLE=all RUN_SUFFIX=_nocheckpoints bash tools/local_llm/run_samples.sh gemma4:
                                                # LLAMA_ARG_CTX_CHECKPOINTS=0 to the service settings above
 limactl stop lablink-llm                       # `limactl delete lablink-llm` removes the VM and the weights
 ```
+
+### Label dictionary, learned reranker and the final LLM runs
+
+The label dictionary (abbreviations, spellings, phrase synonyms, analyte
+relations, the specimen to assume per analyte) was proposed from the dev
+labels and LOINC's related names, then reviewed entry by entry. Only the
+review decisions are committed (`tools/dictionary/decisions.json`: label words,
+analyte names and the reviewer's own expansions). The proposals and the
+approved file quote LOINC, so they are rebuilt from your LOINC release:
+
+```bash
+lablink loinc-index --release Loinc_2.83     # one row per LOINC code -> results/loinc_families/
+python tools/dictionary/build_proposals.py --release Loinc_2.83 --out results/dictionary
+python tools/loinc_families/specimen_exceptions.py --review-out results/dictionary
+lablink dictionary-review --write-approved   # results/dictionary/approved.tsv from the committed decisions
+                                             # (without --write-approved: the review page on 127.0.0.1)
+```
+
+The final lists: dictionary queries, hybrid search and cross-encoder, then the
+learned reranker and the label's result-type cues. Dev lists are held out by
+fold (an item gets only the dictionary terms other folds' labels also use, and
+a reranker trained on the other folds); test lists use every approved term and a
+reranker trained on all dev items.
+
+```bash
+python tools/family_retrieval/label_only_run.py --queries with-fluid \
+    --dictionary results/dictionary --crossfit --out results/dictionary_apply
+python tools/family_retrieval/label_only_run.py --queries with-fluid \
+    --dictionary results/dictionary --part test --out results/dictionary_apply/test
+python tools/dictionary/llm_prompt_inputs.py --release Loinc_2.83              # dev
+python tools/dictionary/llm_prompt_inputs.py --release Loinc_2.83 --part test  # test
+```
+
+The LLM runs used `gemma4:31b` without thinking, on two V100 GPUs of GW's
+Pegasus cluster, in an Apptainer container with Ollama:
+`tools/dictionary/pegasus/push.sh` copies the code and lists there, and
+`tools/dictionary/pegasus/prompt_run.sbatch plain|pipeline MODEL
+[--notes|--no-notes] [--keep-first-from X]` runs one prompt (`PART=test` for the
+test lists). `lablink adjudicate --prompt pipeline` uses the prompt that
+explains the retrieval steps; `--keep-first-from 0.4` keeps the learned
+reranker's first code wherever its score reaches 0.4 and asks the model about
+the rest (0.4 is the threshold every dev fold chose).
+
+```bash
+python tools/dictionary/score_prompt_runs.py --release Loinc_2.83              # dev: runs, pairs, by score
+python tools/dictionary/score_prompt_runs.py --release Loinc_2.83 --part test  # test, scored once
+python tools/dictionary/ablation_runs.py     # dev + test tables per run -> results/dictionary_apply/ablation/
+lablink ablation-by-split --results-dir results/dictionary_apply/ablation
+```
+
+The test protocol (lists, model, the three prompts, the 0.4 threshold, the main
+result) is written in `tools/dictionary/score_prompt_runs.py` and was committed
+before any test item was scored. The test numbers are spent: nothing in these
+steps is tuned on them. The dictionary, the learned reranker, the prompts and the
+threshold were developed on dev items only. In `ablation_by_split.tsv` read the
+dev and test rows: a keep-first run's `all` row mixes the fold-wise dev threshold
+with the fixed test one.
 
 ## Repository layout
 

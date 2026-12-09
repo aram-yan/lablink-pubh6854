@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dictionary review</title>
+<style>
+:root {
+  --bg: #f6f6f3; --panel: #ffffff; --text: #1c1c1a; --muted: #6a6a64; --line: #e2e1db;
+  --soft: #f0efea; --accent: #2b59a8; --accent-weak: #e7edf9; --on-accent: #ffffff;
+  --ok: #1d7347; --ok-weak: #e3f3ea; --no: #ad2a20; --no-weak: #fbe7e5; --ed: #2b59a8;
+  --ed-weak: #e7edf9; --cur: #fff4cf; --cur-line: #c99400; --shadow: 0 1px 2px rgba(0,0,0,.05);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141412; --panel: #1d1d1a; --text: #ebeae4; --muted: #9c9b94; --line: #34342f;
+    --soft: #262622; --accent: #82a8ee; --accent-weak: #22304a; --on-accent: #10182a;
+    --ok: #62c393; --ok-weak: #1b3326; --no: #f08b80; --no-weak: #3a1f1c; --ed: #82a8ee;
+    --ed-weak: #22304a; --cur: #3a3110; --cur-line: #d4a523; --shadow: none;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+header { padding: 14px 24px 6px; display: flex; flex-wrap: wrap; gap: 6px 20px; align-items: baseline; }
+h1 { font-size: 20px; margin: 0; font-weight: 650; letter-spacing: -.01em; }
+.sub { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.saved { color: var(--ok); font-size: 13px; }
+.saved.err { color: var(--no); }
+.bar { height: 6px; background: var(--soft); border-radius: 3px; overflow: hidden; width: 180px; display: inline-block; vertical-align: middle; margin-right: 6px; }
+.bar > span { display: block; height: 100%; background: var(--ok); }
+main { padding: 6px 24px 40px; }
+@media (max-width: 800px) { main, header { padding-left: 16px; padding-right: 16px; } }
+.tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+.tabs button { font: inherit; background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 12px; color: var(--muted); cursor: pointer; }
+.tabs button.on { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+.tabs .n { font-size: 12px; background: var(--soft); border-radius: 10px; padding: 0 7px; margin-left: 4px; color: var(--muted); }
+.tabs .n.done { background: var(--ok-weak); color: var(--ok); }
+.tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+input[type=search], select, input[type=text] { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
+input[type=search] { width: 240px; }
+button.btn { font: inherit; color: var(--text); background: var(--soft); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+button.btn:hover { border-color: var(--muted); }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 12px; color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--panel); z-index: 1; }
+td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.ex { color: var(--muted); font-size: 12.5px; min-width: 200px; max-width: 320px; }
+tr.cur td { background: var(--cur); }
+tr.cur td:first-child { box-shadow: inset 3px 0 0 var(--cur-line); }
+tr { cursor: pointer; }
+.term { font-weight: 650; }
+.pill { display: inline-block; font-size: 11.5px; padding: 1px 7px; border-radius: 10px; background: var(--soft); color: var(--muted); white-space: nowrap; }
+.pill.accept { background: var(--ok-weak); color: var(--ok); }
+.pill.reject { background: var(--no-weak); color: var(--no); }
+.pill.edit { background: var(--ed-weak); color: var(--ed); }
+.pill.high { color: var(--ok); }
+.pill.different { background: var(--no-weak); color: var(--no); }
+.pill.narrower, .pill.broader { background: var(--ed-weak); color: var(--ed); }
+.pill.same { background: var(--ok-weak); color: var(--ok); }
+.pill.earlier { border: 1px dashed var(--muted); }
+.pill.sp-blood { background: var(--ok-weak); color: var(--ok); }
+.pill.sp-split { background: var(--ed-weak); color: var(--ed); }
+.pill.sp-not { background: var(--no-weak); color: var(--no); }
+.changed { font-size: 11.5px; color: #9a5b00; display: block; }
+.defs { display: none; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin-bottom: 10px; font-size: 13px; }
+.defs b { font-weight: 650; }
+.sugg { color: var(--accent); text-decoration: underline dotted; cursor: pointer; white-space: nowrap; }
+.pill.check { color: #9a5b00; }
+.acts { white-space: nowrap; }
+.acts button { font: inherit; font-size: 12.5px; border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 5px; padding: 1px 7px; cursor: pointer; margin-right: 3px; }
+.acts button.a:hover { border-color: var(--ok); color: var(--ok); }
+.acts button.r:hover { border-color: var(--no); color: var(--no); }
+.clin { color: var(--accent); text-decoration: underline dotted; cursor: pointer; }
+.val { display: block; font-size: 12.5px; color: var(--ed); margin-top: 2px; }
+.note { display: block; font-size: 12px; color: var(--muted); font-style: italic; }
+.editbox { width: 100%; min-width: 180px; }
+.extra { background: var(--no-weak); color: var(--no); border-radius: 3px; padding: 0 1px; }
+.help { color: var(--muted); font-size: 12.5px; margin: 10px 0 0; }
+kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: var(--panel); }
+.empty { padding: 20px; color: var(--muted); }
+.banner { background: var(--no-weak); color: var(--no); padding: 8px 12px; border-radius: 8px; margin-bottom: 10px; display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Dictionary review</h1>
+  <span class="sub" id="where">Loading…</span>
+  <span><span class="bar"><span id="progress" style="width:0"></span></span><span class="sub" id="progress-text"></span></span>
+  <span class="saved" id="saved"></span>
+</header>
+<main>
+  <div class="banner" id="banner"></div>
+  <div class="tabs" id="tabs"></div>
+  <div class="tools">
+    <input type="search" id="q" placeholder="search term, meaning, label" aria-label="Search">
+    <select id="status" aria-label="Status">
+      <option value="all">All rows</option><option value="undecided" selected>Undecided</option>
+      <option value="accept">Accepted</option><option value="reject">Rejected</option><option value="edit">Edited</option>
+    </select>
+    <select id="source" aria-label="Source"><option value="">Any source</option></select>
+    <label class="sub" id="rare-box" style="display:none"><input type="checkbox" id="rare"> <span id="rare-text">include rare guards</span></label>
+    <button class="btn" id="bulk" title="Accept every shown, undecided row with confidence 'high'">Accept shown high-confidence</button>
+    <span class="sub" id="count"></span>
+  </div>
+  <div class="defs" id="defs">How does <b>the code's analyte</b> relate to <b>the label's</b>?
+    <b>d</b> different: another analyte (vinyl chloride vs chloride) ·
+    <b>w</b> narrower: a kind, part or specimen of it (creatinine in pleural fluid, variant lymphocytes, LDH-1) ·
+    <b>b</b> broader: it and more (influenza A &amp; B panel, monocytes+macrophages) ·
+    <b>s</b> same · <b>c</b> take the suggestion.</div>
+  <div class="defs" id="defs-spec">Which specimen should LabLink assume for this analyte when <b>neither the label nor the fluid</b> names one?
+    <b>b</b> blood: blood, serum or plasma (the general rule) ·
+    <b>s</b> split: blood first, the usual other specimens close behind (creatinine: urine) ·
+    <b>o</b> not blood: the usual other specimens first, blood behind (ketones: urine) ·
+    <b>e</b> edit the usual specimens (LOINC systems, comma-separated) · <b>c</b> take the suggestion.
+    The suggestion comes from LOINC's usage ranks (COMMON_TEST_RANK); examples are dev items whose label names no specimen, as label [MIMIC fluid] → gold code's specimen.</div>
+  <div class="panel"><table id="grid"></table></div>
+  <p class="help"><kbd>↑</kbd><kbd>↓</kbd> or <kbd>j</kbd><kbd>k</kbd> move · <kbd>a</kbd> accept · <kbd>r</kbd> reject ·
+    <kbd>e</kbd> edit the meaning (<kbd>Enter</kbd> saves, <kbd>Esc</kbd> cancels) · <kbd>c</kbd> take Claude's reading or suggestion ·
+    on guards <kbd>d</kbd> different <kbd>w</kbd> narrower <kbd>b</kbd> broader <kbd>s</kbd> same ·
+    on specimen defaults <kbd>b</kbd> blood <kbd>s</kbd> split <kbd>o</kbd> not blood <kbd>e</kbd> usual specimens ·
+    <kbd>n</kbd> note · <kbd>u</kbd> undo the decision · <kbd>/</kbd> search · <kbd>1</kbd>–<kbd>6</kbd> tabs.
+    Each decision is saved at once; approved.tsv is rewritten with every approved entry.</p>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const OPEN = ["unresolved", "ambiguous", "see synonyms"];
+const CUES = ["result-type cue", "specimen word", "method cue"];
+const VIEWS = [
+  { id: "abbr", label: "Abbreviations", table: "abbreviations", rows: (r) => ["abbreviation", "spelling"].includes(r.kind), editable: true },
+  { id: "syn", label: "Phrase synonyms", table: "synonyms", rows: () => true, editable: true },
+  { id: "guard", label: "Not a synonym", table: "guards", rows: () => true, editable: false },
+  { id: "open", label: "Left open", table: "abbreviations", rows: (r) => OPEN.includes(r.kind), editable: true },
+  { id: "cue", label: "Cue words", table: "abbreviations", rows: (r) => CUES.includes(r.kind), editable: false },
+  { id: "spec", label: "Specimen defaults", table: "specimens", rows: () => true, editable: true },
+];
+const SPEC = { b: "blood", s: "split", o: "not blood" };
+const SPEC_CLASS = { blood: "sp-blood", split: "sp-split", "not blood": "sp-not" };
+// views that hide their least important rows unless the box is ticked
+const HIDES = { guard: { text: "include rare guards", word: "rare", hidden: (r) => r.priority === "rare" },
+                spec: { text: "include less used analytes", word: "less used", hidden: (r) => r.priority === "less used" } };
+// an undecided row the view hides until its box is ticked: optional, counted apart
+const hiddenByDefault = (v, r) => { const h = HIDES[v.id]; return !!h && h.hidden(r) && !decided(v.table, r.key); };
+const S = { data: null, view: VIEWS[0], shown: [], cur: 0, editing: null };
+const SHORT = {
+  "LOINC RELATEDNAMES2/SHORTNAME": "LOINC synonyms", "LOINC RELATEDNAMES2": "LOINC synonyms",
+  "clinical knowledge (Claude)": "Claude", "already in normalize.py": "in use already",
+  "LOINC long-name words": "LOINC spelling", "Claude's reading (LOINC synonyms point elsewhere)": "Claude, over LOINC",
+};
+const src = (s) => `<span title="${esc(s)}">${esc(SHORT[s] || s)}</span>`;
+
+async function api(path, body) {
+  const res = await fetch(path, body === undefined ? {} : {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+const dec = (table, key) => (S.data.decisions[table] || {})[key];
+const RELS = ["different", "narrower", "broader", "same"];
+const isEarlier = (table, d) => table === "guards" && d && ["accept", "reject"].includes(d.decision);
+const decided = (table, key) => { const d = dec(table, key); return !!d && !isEarlier(table, d); };
+function viewRows(v) { return (S.data.tables[v.table] || []).filter(v.rows); }
+const hasRows = (v) => viewRows(v).length > 0;
+
+function renderTabs() {
+  $("tabs").innerHTML = VIEWS.map((v, i) => {
+    const rows = viewRows(v);
+    if (!rows.length) return "";
+    const open = rows.filter((r) => !decided(v.table, r.key));
+    const hidden = open.filter((r) => hiddenByDefault(v, r)).length;
+    const left = open.length - hidden;
+    const opt = hidden ? `<span class="n" title="hidden until '${esc(HIDES[v.id].text)}' is ticked">+${hidden} ${esc(HIDES[v.id].word)}</span>` : "";
+    return `<button class="${v === S.view ? "on" : ""}" data-i="${i}">${esc(v.label)}<span class="n ${left ? "" : "done"}">${left ? left + " left" : "done"}</span>${opt}</button>`;
+  }).join("");
+  const all = VIEWS.flatMap((v) => viewRows(v).map((r) => [v, r]));
+  const done = all.filter(([v, r]) => decided(v.table, r.key)).length;
+  const optional = all.filter(([v, r]) => hiddenByDefault(v, r)).length;
+  const main = all.length - optional;
+  $("progress").style.width = `${main ? (100 * done / main).toFixed(1) : 0}%`;
+  $("progress-text").textContent = `${done} of ${main} decided` + (optional ? ` · ${optional} rare or less used rows left, optional` : "");
+}
+
+function sourceOptions() {
+  const sources = [...new Set(viewRows(S.view).map((r) => r.source || r.priority || "").filter(Boolean))].sort();
+  const sel = $("source"), keep = sel.value;
+  sel.innerHTML = `<option value="">Any source</option>` + sources.map((s) => `<option>${esc(s)}</option>`).join("");
+  sel.value = sources.includes(keep) ? keep : "";
+}
+
+function filtered() {
+  const words = $("q").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const st = $("status").value, src = $("source").value;
+  return viewRows(S.view).filter((r) => {
+    const d = dec(S.view.table, r.key);
+    if (st === "undecided" && decided(S.view.table, r.key)) return false;
+    if (st === "earlier" && !isEarlier(S.view.table, d)) return false;
+    if (st === "changed" && (!d || d.decision === r.default)) return false;
+    if (!["all", "undecided", "earlier", "changed"].includes(st) && (!d || d.decision !== st)) return false;
+    if (src && (r.source || r.priority) !== src) return false;
+    const hide = HIDES[S.view.id];
+    if (hide && !$("rare").checked && hide.hidden(r) && !decided(S.view.table, r.key) && !src) return false;
+    const hay = Object.values(r).join(" ").toLowerCase() + " " + (d ? `${d.value} ${d.note}` : "");
+    return words.every((w) => hay.includes(w));
+  });
+}
+
+function guardCell(r) {
+  const d = dec("guards", r.key);
+  let pill = `<span class="pill">undecided</span>`;
+  if (isEarlier("guards", d)) pill = `<span class="pill earlier" title="answered before the four relations existed">earlier ${d.decision === "accept" ? "✓" : "✗"}</span>`;
+  else if (d) pill = `<span class="pill ${d.decision}">${d.decision}</span>`;
+  const note = d && d.note ? `<span class="note">${esc(d.note)}</span>` : "";
+  return `<td class="acts">${pill} <button data-act="d" title="different (d)">different</button><button data-act="w" title="narrower (w)">narrower</button><button data-act="b" title="broader (b)">broader</button><button data-act="s" title="same (s)">same</button>${note}</td>`;
+}
+
+function specCell(r) {
+  const d = dec("specimens", r.key);
+  const pill = d ? `<span class="pill ${SPEC_CLASS[d.decision] || ""}">${esc(d.decision)}</span>` : `<span class="pill">undecided</span>`;
+  const changed = d && d.decision !== r.default ? `<span class="changed">changed from ${esc(r.default)}</span>` : "";
+  const note = d && d.note ? `<span class="note">${esc(d.note)}</span>` : "";
+  return `<td class="acts">${pill} <button data-act="b" title="blood, serum or plasma (b)">blood</button><button data-act="s" title="blood first, the usual specimens close behind (s)">split</button><button data-act="o" title="the usual specimens first (o)">not blood</button>${changed}${note}</td>`;
+}
+
+function usualCell(r, i) {
+  const d = dec("specimens", r.key);
+  if (S.editing === i) {
+    return `<td><input type="text" class="editbox" id="editbox" value="${esc(d && d.value ? d.value : r.usual_non_blood)}" placeholder="LOINC systems, comma-separated"></td>`;
+  }
+  if (d && d.decision === "blood") return `<td class="ex"><s>${esc(r.usual_non_blood)}</s></td>`;
+  const val = d && d.value ? `<span class="val">→ ${esc(d.value)}</span>` : "";
+  return `<td>${esc(r.usual_non_blood)} <button class="btn" data-act="e" title="edit the usual specimens (e)" style="padding:0 5px">✎</button>${val}</td>`;
+}
+
+const pct = (x) => (x === "" || x === undefined || x === null ? "" : `${Math.round(100 * +x)}%`);
+
+function decisionCell(r) {
+  if (S.view.id === "guard") return guardCell(r);
+  if (S.view.id === "spec") return specCell(r);
+  const d = dec(S.view.table, r.key);
+  const pill = d ? `<span class="pill ${d.decision}">${d.decision === "accept" ? "accepted" : d.decision === "reject" ? "rejected" : "edited"}</span>` : `<span class="pill">undecided</span>`;
+  const val = d && d.decision === "edit" ? `<span class="val">→ ${esc(d.value)}</span>` : "";
+  const note = d && d.note ? `<span class="note">${esc(d.note)}</span>` : "";
+  const edit = S.view.editable ? `<button title="edit (e)" data-act="e">✎</button>` : "";
+  return `<td class="acts">${pill} <button class="a" title="accept (a)" data-act="a">✓</button><button class="r" title="reject (r)" data-act="r">✗</button>${edit}${val}${note}</td>`;
+}
+
+function meaningCell(r, i) {
+  if (S.editing === i) {
+    const d = dec(S.view.table, r.key);
+    return `<td><input type="text" class="editbox" id="editbox" value="${esc(d && d.decision === "edit" ? d.value : (r.proposal || ""))}" placeholder="the meaning"></td>`;
+  }
+  return `<td>${esc(r.proposal || "")}</td>`;
+}
+
+function renderGrid() {
+  S.shown = filtered();
+  if (S.cur >= S.shown.length) S.cur = Math.max(0, S.shown.length - 1);
+  $("count").textContent = `${S.shown.length} shown`;
+  const hide = HIDES[S.view.id];
+  $("rare-box").style.display = hide ? "" : "none";
+  if (hide) $("rare-text").textContent = hide.text;
+  $("defs").style.display = S.view.id === "guard" ? "block" : "none";
+  $("defs-spec").style.display = S.view.id === "spec" ? "block" : "none";
+  $("bulk").style.display = ["abbr", "syn", "guard", "spec"].includes(S.view.id) ? "" : "none";
+  $("bulk").textContent = ["guard", "spec"].includes(S.view.id) ? "Take shown suggestions" : "Accept shown high-confidence";
+  const v = S.view.id;
+  const heads = {
+    abbr: ["term", "decision", "proposed meaning", "Claude's reading", "source", "conf.", "labels", "examples"],
+    syn: ["phrase", "decision", "proposed meaning", "source", "conf.", "labels", "examples"],
+    guard: ["the label's analyte", "relation of the code's analyte", "the code's analyte", "suggestion", "extra words", "shown in", "picked: retrieval / Sonnet", "examples"],
+    open: ["term", "decision", "kind", "meaning (type it)", "LOINC hint", "labels", "examples"],
+    cue: ["term", "decision", "kind", "labels", "examples"],
+    spec: ["analyte", "default when nothing states the specimen", "suggestion", "usual specimens outside blood",
+           "most used code (rank, specimen)", "usage outside blood", "codes outside blood", "why listed",
+           "dev items: gold in blood", "examples: label [fluid] → gold specimen"],
+  }[v];
+  if (!S.shown.length) {
+    const n = hide && !$("rare").checked ? viewRows(S.view).filter((r) => hiddenByDefault(S.view, r)).length : 0;
+    const more = n ? ` ${n} ${esc(hide.word)} row${n > 1 ? "s" : ""} without a decision ${n > 1 ? "are" : "is"} hidden. <button class="btn" id="show-hidden">${esc(hide.text)}</button>` : "";
+    $("grid").innerHTML = `<tbody><tr><td class="empty">Nothing here with these filters.${more}</td></tr></tbody>`;
+    if (n) $("show-hidden").addEventListener("click", () => { $("rare").checked = true; S.cur = 0; renderGrid(); });
+    return;
+  }
+  const body = S.shown.map((r, i) => {
+    const cls = i === S.cur ? "cur" : "";
+    const conf = r.confidence ? `<span class="pill ${esc(r.confidence)}">${esc(r.confidence)}</span>` : "";
+    let cells;
+    if (v === "abbr") {
+      cells = `<td class="term mono">${esc(r.token)}</td>${decisionCell(r)}${meaningCell(r, i)}
+        <td>${r.clinical_reading ? `<span class="clin" data-act="c" title="take this reading (c)">${esc(r.clinical_reading)}</span>` : ""}</td>
+        <td class="ex">${src(r.source)}</td><td>${conf}</td><td class="num">${esc(r.dev_labels)}</td><td class="ex">${esc(r.examples)}</td>`;
+    } else if (v === "syn") {
+      cells = `<td class="term">${esc(r.phrase)}</td>${decisionCell(r)}${meaningCell(r, i)}<td class="ex">${src(r.source)}</td><td>${conf}</td>
+        <td class="num">${esc(r.dev_labels)}</td><td class="ex">${esc(r.examples)}</td>`;
+    } else if (v === "guard") {
+      const notText = esc(r.not).replace(new RegExp(`(${(r.extra || "").split(/\s+/).filter(Boolean).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") || "$^"})`, "gi"), `<span class="extra">$1</span>`);
+      const sugg = r.suggested_relation ? `<span class="sugg" data-act="c" title="${esc(r.suggestion_reason || "")} (c takes it)">${esc(r.suggested_relation)}</span>` : "";
+      cells = `<td class="term">${esc(r.base)}</td>${decisionCell(r)}<td>${notText}</td><td>${sugg}</td><td class="mono">${esc(r.extra)}</td>
+        <td class="num">${esc(r.items_shown)}</td><td class="num">${esc(r.picked_by_retrieval)} / ${esc(r.picked_by_sonnet)}</td><td class="ex">${esc(r.examples)}</td>`;
+    } else if (v === "spec") {
+      const sugg = r.default ? `<span class="sugg" data-act="c" title="${esc(r.reason || "")} (c takes it)">${esc(r.default)}</span>` : "";
+      const dev = +r.dev_items ? `${esc(r.dev_items)} · ${pct(r.dev_gold_in_blood)}` : "";
+      cells = `<td class="term">${esc(r.analyte)}</td>${decisionCell(r)}<td>${sugg}</td>${usualCell(r, i)}
+        <td class="num"><span class="mono">${esc(r.best_code)}</span> #${esc(r.best_rank)}, ${esc(r.best_system)}</td>
+        <td class="num">${pct(r.usage_non_blood)}</td><td class="num">${esc(r.codes_non_blood)} of ${esc(r.codes_any_role)}</td>
+        <td><span class="pill">${esc(r.priority)}</span></td><td class="num">${dev}</td><td class="ex">${esc(r.examples)}</td>`;
+    } else if (v === "open") {
+      const hint = r.loinc_core ? `${esc(r.loinc_core)} (${esc(r.loinc_share)})` : "";
+      cells = `<td class="term mono">${esc(r.token)}</td>${decisionCell(r)}<td><span class="pill">${esc(r.kind)}</span></td>${meaningCell(r, i)}
+        <td class="ex">${hint}</td><td class="num">${esc(r.dev_labels)}</td><td class="ex">${esc(r.examples)}</td>`;
+    } else {
+      cells = `<td class="term mono">${esc(r.token)}</td>${decisionCell(r)}<td><span class="pill">${esc(r.kind)}</span></td>
+        <td class="num">${esc(r.dev_labels)}</td><td class="ex">${esc(r.examples)}</td>`;
+    }
+    return `<tr class="${cls}" data-i="${i}">${cells}</tr>`;
+  }).join("");
+  $("grid").innerHTML = `<thead><tr>${heads.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${body}</tbody>`;
+  if (S.editing !== null) { const box = $("editbox"); if (box) { box.focus(); box.select(); } }
+}
+
+function scrollCur() {
+  const row = $("grid").querySelector("tr.cur");
+  if (row) row.scrollIntoView({ block: "nearest" });
+}
+
+// Decisions apply to the page at once (so fast keys act on the right row) and reach the
+// server one after another, in order; a failed save reloads the server's state.
+let saving = Promise.resolve(), pending = 0;
+function decide(rows, decision, value = "", note) {
+  if (!rows.length) return;
+  const table = S.view.table;
+  const keys = rows.map((x) => x.key);
+  const keepNote = note ?? (dec(table, keys[0]) || {}).note ?? "";
+  for (const k of keys) {
+    if (decision === "undecided") delete S.data.decisions[table][k];
+    else S.data.decisions[table][k] = { decision, value, note: keepNote, decided_at: new Date().toISOString() };
+  }
+  renderTabs(); renderGrid(); scrollCur();
+  pending += 1;
+  $("saved").className = "saved"; $("saved").textContent = "Saving…";
+  saving = saving.then(async () => {
+    try {
+      const r = await api("/api/decide", { table, keys, decision, value, note: keepNote });
+      for (const [k, d] of Object.entries(r.decisions)) {
+        if (d) S.data.decisions[table][k] = d; else delete S.data.decisions[table][k];
+      }
+      pending -= 1;
+      if (!pending) { $("saved").textContent = `All saved ${new Date().toLocaleTimeString()}`; $("banner").style.display = "none"; }
+    } catch (err) {
+      pending -= 1;
+      $("saved").className = "saved err"; $("saved").textContent = "Not saved";
+      $("banner").textContent = `${err.message} (the page now shows what the server holds)`;
+      $("banner").style.display = "block";
+      try { S.data = await api("/api/data"); renderTabs(); renderGrid(); } catch { /* keep the banner */ }
+    }
+  });
+}
+
+function current() { return S.shown[S.cur]; }
+function move(d) { S.cur = Math.min(Math.max(0, S.cur + d), Math.max(0, S.shown.length - 1)); S.editing = null; renderGrid(); scrollCur(); }
+function statusOptions() {
+  const sel = $("status"), keep = sel.value;
+  const opts = S.view.id === "guard"
+    ? [["all", "All rows"], ["undecided", "Undecided"], ["earlier", "Earlier ✓/✗ answers"], ...RELS.map((r) => [r, r])]
+    : S.view.id === "spec"
+    ? [["all", "All rows"], ["undecided", "Undecided"], ...Object.values(SPEC).map((r) => [r, r]), ["changed", "Changed from the suggestion"]]
+    : [["all", "All rows"], ["undecided", "Undecided"], ["accept", "Accepted"], ["reject", "Rejected"], ["edit", "Edited"]];
+  sel.innerHTML = opts.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join("");
+  sel.value = opts.some(([v]) => v === keep) ? keep : "undecided";
+}
+function setView(i) { S.view = VIEWS[i]; S.cur = 0; S.editing = null; statusOptions(); sourceOptions(); renderTabs(); renderGrid(); }
+
+async function act(kind) {
+  const r = current();
+  if (!r) return;
+  if (S.view.id === "guard") {
+    const rel = { d: "different", w: "narrower", b: "broader", s: "same" }[kind];
+    if (rel) return decide([r], rel);
+    if (kind === "c" && r.suggested_relation) return decide([r], r.suggested_relation);
+    if (kind === "a" || kind === "r") return;  // guards take a relation, not ✓/✗
+  }
+  if (S.view.id === "spec") {
+    const keep = (dec("specimens", r.key) || {}).value || "";  // an edited specimen list stays
+    const verdict = SPEC[kind] || (kind === "c" ? r.default : "");
+    if (verdict) return decide([r], verdict, verdict === "blood" ? "" : keep);
+    if (kind === "a" || kind === "r") return;
+  }
+  if (kind === "a") return decide([r], "accept");
+  if (kind === "r") return decide([r], "reject");
+  if (kind === "u") return decide([r], "undecided");
+  if (kind === "c" && r.clinical_reading) return decide([r], "edit", r.clinical_reading);
+  if (kind === "e" && S.view.editable) { S.editing = S.cur; return renderGrid(); }
+  if (kind === "n") {
+    const d = dec(S.view.table, r.key);
+    if (!d) { window.alert("Accept, reject or edit the row first; the note goes with the decision."); return; }
+    if (isEarlier(S.view.table, d)) { window.alert("Choose a relation first; the note goes with it."); return; }
+    const note = window.prompt(`Note for "${r.key}"`, d.note || "");
+    if (note === null) return;
+    return decide([r], d.decision, d.value, note);
+  }
+}
+
+$("tabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setView(+b.dataset.i); });
+$("grid").addEventListener("click", (e) => {
+  const tr = e.target.closest("tr[data-i]");
+  if (!tr) return;
+  if (S.editing !== null && e.target.id === "editbox") return;
+  S.cur = +tr.dataset.i;
+  const a = e.target.dataset && e.target.dataset.act;
+  if (a) { act(a); } else { S.editing = null; renderGrid(); }
+});
+$("grid").addEventListener("keydown", (e) => {
+  if (e.target.id !== "editbox") return;
+  if (e.key === "Enter") {
+    const row = S.shown[S.editing], v = e.target.value.trim();
+    S.editing = null;
+    if (row && S.view.id === "spec") {
+      // usual specimens: keep the row's verdict, else the suggested one; a blood row becomes split
+      const d = dec("specimens", row.key);
+      const verdict = [d && d.decision, row.default].find((x) => x && x !== "blood") || "split";
+      decide([row], verdict, v === row.usual_non_blood ? "" : v);
+    } else if (v && row) decide([row], "edit", v); else renderGrid();
+  }
+  if (e.key === "Escape") { S.editing = null; renderGrid(); }
+  e.stopPropagation();
+});
+for (const id of ["q", "status", "source", "rare"]) $(id).addEventListener(id === "q" ? "input" : "change", () => { S.cur = 0; renderGrid(); });
+$("bulk").addEventListener("click", () => {
+  if (S.view.id === "guard") {
+    // rows answered earlier (✓/✗) are left for the reviewer: a suggestion never overwrites them
+    const rows = S.shown.filter((r) => r.suggested_relation && !dec("guards", r.key));
+    const earlier = S.shown.filter((r) => isEarlier("guards", dec("guards", r.key))).length;
+    const left = earlier ? ` (${earlier} answered earlier ✓/✗ ${earlier > 1 ? "are" : "is"} left for you)` : "";
+    if (!rows.length) { window.alert(`No unanswered row with a suggestion is shown${left}.`); return; }
+    if (!window.confirm(`Take the suggested relation for ${rows.length} shown row${rows.length > 1 ? "s" : ""}${left}?`)) return;
+    for (const rel of RELS) decide(rows.filter((r) => r.suggested_relation === rel), rel);
+    return;
+  }
+  if (S.view.id === "spec") {
+    const rows = S.shown.filter((r) => r.default && !dec("specimens", r.key));
+    if (!rows.length) { window.alert("No undecided row with a suggestion is shown."); return; }
+    if (!window.confirm(`Take the suggested default for ${rows.length} shown row${rows.length > 1 ? "s" : ""}?`)) return;
+    for (const verdict of Object.values(SPEC)) decide(rows.filter((r) => r.default === verdict), verdict);
+    return;
+  }
+  const rows = S.shown.filter((r) => r.confidence === "high" && !dec(S.view.table, r.key));
+  if (!rows.length) { window.alert("No undecided high-confidence row is shown."); return; }
+  if (window.confirm(`Accept ${rows.length} high-confidence row${rows.length > 1 ? "s" : ""} shown here?`)) decide(rows, "accept");
+});
+document.addEventListener("keydown", (e) => {
+  const tag = document.activeElement.tagName;
+  if (tag === "INPUT" || tag === "SELECT") { if (e.key === "Escape") document.activeElement.blur(); return; }
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key;
+  if (k === "ArrowDown" || k === "j") { e.preventDefault(); move(1); }
+  else if (k === "ArrowUp" || k === "k") { e.preventDefault(); move(-1); }
+  else if (["a", "r", "e", "c", "n", "u"].includes(k) || (S.view.id === "guard" && ["d", "w", "b", "s"].includes(k))
+           || (S.view.id === "spec" && k in SPEC)) { e.preventDefault(); act(k); }
+  else if (k === "/") { e.preventDefault(); $("q").focus(); }
+  else if (/^[1-9]$/.test(k) && VIEWS[+k - 1] && hasRows(VIEWS[+k - 1])) setView(+k - 1);
+});
+
+(async () => {
+  try {
+    S.data = await api("/api/data");
+    $("where").textContent = `${S.data.folder} · decisions saved to decisions.json, approved entries to approved.tsv`;
+    statusOptions(); sourceOptions(); renderTabs(); renderGrid();
+  } catch (err) {
+    $("banner").textContent = `Could not load: ${err.message}`; $("banner").style.display = "block";
+  }
+})();
+</script>
+</body>
+</html>

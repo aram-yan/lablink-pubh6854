@@ -410,6 +410,371 @@ def _restrict_items(
     return candidates, gold, sampled_itemids
 
 
+def _loinc_release(release: Path | None, data_dir: Path) -> Path:
+    """The LOINC release to read: the one given, else ./Loinc_*, else raw/Loinc_*.zip."""
+    if release is not None:
+        if not release.exists():
+            raise click.ClickException(f"no LOINC release at {release}")
+        return release
+    found = sorted(p for p in Path(".").glob("Loinc_*") if p.is_dir())
+    found += sorted((data_dir / "raw").glob("Loinc_*.zip"))
+    if not found:
+        raise click.ClickException("no LOINC release found; pass --release")
+    return found[0]
+
+
+@main.command("loinc-index")
+@click.option("--release", type=click.Path(path_type=Path), default=None,
+              help="extracted LOINC release folder or its zip (default: ./Loinc_* or "
+              "DATA_DIR/raw/Loinc_*.zip)")
+@click.option(
+    "--data-dir", type=click.Path(path_type=Path), default=Path("data"), show_default=True
+)
+@click.option(
+    "--out-dir", type=click.Path(path_type=Path), default=Path("results/loinc_families"),
+    show_default=True,
+)
+@click.option("--curated/--no-curated", default=True,
+              help="use the curated specimen rules (blood, plasma, body fluid)")
+def loinc_index_cmd(release: Path | None, data_dir: Path, out_dir: Path, curated: bool) -> None:
+    """One row per LOINC code: family keys, umbrellas, near-equivalents, representative.
+
+    Reads only the LOINC release. Writes OUT_DIR/loinc_index.parquet and
+    .tsv. They hold LOINC content: keep OUT_DIR git-ignored.
+    """
+    from lablink.loinc_index import LoincIndex
+
+    release = _loinc_release(release, data_dir)
+    start = time.perf_counter()
+    click.echo(f"reading {release} ...")
+    index = LoincIndex.from_release(release)
+    table = index.table(curated=curated)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    stem = "loinc_index" if curated else "loinc_index_notation_only"
+    table.to_parquet(out_dir / f"{stem}.parquet", index=False)
+    table.to_csv(out_dir / f"{stem}.tsv", sep="\t", index=False)
+    live = table[table["concept_key"].ne("")]
+    click.echo(f"{len(table):,} codes ({len(live):,} live) -> {out_dir / stem}.parquet/.tsv "
+               f"in {time.perf_counter() - start:.0f}s")
+    click.echo(f"live codes with an umbrella: {int(live['n_umbrellas'].gt(0).sum()):,}; "
+               f"representatives: {int(live['is_representative'].sum()):,} test concepts")
+
+
+@main.command("loinc-browser")
+@click.option("--release", type=click.Path(path_type=Path), default=None,
+              help="extracted LOINC release folder or its zip (default: ./Loinc_* or "
+              "DATA_DIR/raw/Loinc_*.zip)")
+@click.option(
+    "--data-dir", type=click.Path(path_type=Path), default=Path("data"), show_default=True
+)
+@click.option("--port", type=int, default=8766, show_default=True,
+              help="port on 127.0.0.1 (the page shows LOINC content: localhost only)")
+@click.option("--open/--no-open", "open_browser", default=True,
+              help="open the page in the default browser")
+def loinc_browser_cmd(release: Path | None, data_dir: Path, port: int,
+                      open_browser: bool) -> None:
+    """A local page to browse LOINC families: search a code, see its umbrellas,
+    near-equivalents and test concept. Reads only the LOINC release. Ctrl-C stops it."""
+    from lablink import loinc_browser
+    from lablink.loinc_index import LoincIndex
+
+    release = _loinc_release(release, data_dir)
+    click.echo(f"reading {release} ...")
+    index = LoincIndex.from_release(release)
+    try:
+        server = loinc_browser.make_server(index, str(release), port)
+    except OSError as exc:
+        raise click.ClickException(f"cannot listen on {loinc_browser.HOST}:{port}: {exc}") from exc
+    url = f"http://{loinc_browser.HOST}:{server.server_address[1]}/"
+    click.echo(f"LOINC families page: {url}  (Ctrl-C to stop)")
+    if open_browser:
+        import webbrowser
+
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        click.echo("stopped")
+    finally:
+        server.server_close()
+
+
+@main.command("family-prep")
+@click.option(
+    "--candidates", "candidates_path", type=click.Path(path_type=Path), default=None,
+    help="candidate table to prepare (default: the one `lablink adjudicate` reads)",
+)
+@click.option(
+    "--data-dir", type=click.Path(path_type=Path), default=Path("data"), show_default=True
+)
+@click.option(
+    "--catalog", "catalog_path", type=click.Path(path_type=Path),
+    default=Path("data/processed/loinc_catalog.parquet"), show_default=True,
+)
+@click.option("--release", type=click.Path(path_type=Path), default=None,
+              help="LOINC release folder or zip (default: ./Loinc_* or DATA_DIR/raw/Loinc_*.zip)")
+@click.option(
+    "--split", "split_path", type=click.Path(exists=True, path_type=Path),
+    default=Path("tools/evaluation/split.json"), show_default=True,
+)
+@click.option("--part", type=click.Choice(["dev", "test"]), default="dev", show_default=True,
+              help="dev: preferences cross-fitted on dev, scored on dev. test: preferences "
+              "learned on all of dev, nothing scored")
+@click.option("--order/--no-order", default=True, show_default=True,
+              help="put each concept's likeliest member in the concept's best slot")
+@click.option("--specimen-rule/--no-specimen-rule", default=True, show_default=True,
+              help="when ordering, rank first the specimen the label or fluid names, else "
+              "blood, serum or plasma")
+@click.option("--specimen-exceptions/--no-specimen-exceptions", default=True, show_default=True,
+              help="with --specimen-rule: analytes LOINC usage measures mostly outside blood "
+              "default to their usual specimen; split ones keep it close behind blood")
+@click.option("--group/--no-group", default=False, show_default=True,
+              help="keep each concept's codes together and add display text for the LLM")
+@click.option("--top-n", type=int, default=20, show_default=True,
+              help="codes kept per item when grouping (what the LLM is shown)")
+@click.option("--folds", type=int, default=5, show_default=True)
+@click.option(
+    "--out-dir", type=click.Path(path_type=Path), default=Path("results"), show_default=True
+)
+@click.option("--run", "run_name", default=None,
+              help="names OUT_DIR/candidates_<run>.parquet and metrics_<run>.json")
+def family_prep_cmd(
+    candidates_path: Path | None, data_dir: Path, catalog_path: Path, release: Path | None,
+    split_path: Path, part: str, order: bool, specimen_rule: bool, specimen_exceptions: bool,
+    group: bool, top_n: int, folds: int,
+    out_dir: Path, run_name: str | None,
+) -> None:
+    """Prepare a candidate table with LOINC families: reorder within a test concept
+    and/or group concepts for the LLM. Experimental; tune on dev only."""
+    from lablink import family_retrieval as fr
+    from lablink import split as split_mod
+
+    release = _loinc_release(release, data_dir)
+    candidates_path = _llm_input(candidates_path, out_dir)
+    items, _, gold, _ = _load_items_and_queries(data_dir)
+    parts_by = split_mod.gold_by_part(gold, items, split_mod.read_split(split_path))
+    dev_gold, part_gold = parts_by["dev"], parts_by[part]
+    candidates = pd.read_parquet(candidates_path)
+    candidates = candidates[candidates["query_idx"].isin(part_gold.index)]
+    parts = fr.read_parts(release)
+    system_of = parts.set_index("loinc")["SYSTEM"].to_dict()
+    concept_of = parts.set_index("loinc")["concept"].to_dict()
+    groups = fr.item_groups(items)
+    out = candidates
+    if order:
+        if part == "dev":
+            item_prefs = fr.cross_fitted_prefs(dev_gold, groups, system_of, folds=folds)
+            lookup = lambda q: fr.prefs_for(groups[q], item_prefs.get(q, {}))  # noqa: E731
+        else:
+            learned = fr.learn_specimen_prefs(dev_gold, groups, system_of)
+            lookup = lambda q: fr.prefs_for(groups[q], learned)  # noqa: E731
+        rule = None
+        if specimen_rule:
+            from lablink import specimen as sp
+
+            label_of, fluid_of = items["label"].tolist(), items["fluid"].tolist()
+            defaults = (sp.analyte_defaults(sp.usage_profile(parts))
+                        if specimen_exceptions else None)
+            rule = lambda q: sp.rule_prefs(label_of[q], fluid_of[q], defaults)  # noqa: E731
+        out = fr.reorder_within_concepts(out, parts, lookup, rule=rule)
+    if group:
+        names = pd.read_parquet(catalog_path, columns=["loinc", "LONG_COMMON_NAME"]) \
+            .set_index("loinc")["LONG_COMMON_NAME"].to_dict()
+        out = fr.group_for_display(out, parts, names, top_n=top_n)
+    run_name = run_name or "family_" + "_".join(
+        [*(["order"] if order else []), *(["group"] if group else [])] or ["none"]) + f"_{part}"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    table = out_dir / f"candidates_{run_name}.parquet"
+    out.to_parquet(table, index=False)
+    metrics = {"stage": "family_prep", "input": str(candidates_path), "release": str(release),
+               "part": part, "order": order,
+               "specimen_rule": specimen_rule if order else None,
+               "specimen_exceptions": specimen_exceptions if order and specimen_rule else None,
+               "group": group,
+               "top_n": top_n if group else None,
+               "folds": folds if order and part == "dev" else None,
+               "n_items": int(out["query_idx"].nunique()), "candidates": str(table)}
+    if part == "dev":  # the test part is scored once, in the final report, not here
+        for name, tab in (("input", candidates), ("output", out)):
+            for k in (1, 5, 20):
+                metrics[f"{name}_recall_at_{k}"] = evaluate_recall(tab, part_gold, k)
+                metrics[f"{name}_concept_recall_at_{k}"] = fr.concept_recall(
+                    tab, part_gold, concept_of, k)
+    metrics_path = out_dir / f"metrics_{run_name}.json"
+    metrics_path.write_text(json.dumps(metrics, indent=2) + "\n")
+    click.echo(json.dumps(metrics, indent=2))
+
+
+def evaluate_recall(candidates: pd.DataFrame, gold: pd.Series, k: int) -> float:
+    from lablink import evaluate
+
+    return evaluate.precision_at_k(candidates, gold, k)
+
+
+@main.command("learned-rerank")
+@click.option(
+    "--candidates", "candidates_path", type=click.Path(path_type=Path), default=None,
+    help="a `lablink rerank` table (default: the reranked hybrid candidates in OUT_DIR)",
+)
+@click.option(
+    "--index", "index_path", type=click.Path(path_type=Path),
+    default=Path("results/loinc_families/loinc_index.parquet"), show_default=True,
+    help="the `lablink loinc-index` table",
+)
+@click.option(
+    "--data-dir", type=click.Path(path_type=Path), default=Path("data"), show_default=True
+)
+@click.option(
+    "--split", "split_path", type=click.Path(exists=True, path_type=Path),
+    default=Path("tools/evaluation/split.json"), show_default=True,
+)
+@click.option("--part", type=click.Choice(["dev", "test"]), default="dev", show_default=True,
+              help="dev: each item ranked by a model trained on other folds, then scored. "
+              "test: a model trained on all of dev ranks the test items; nothing is scored")
+@click.option("--folds", type=int, default=5, show_default=True)
+@click.option("--seed", type=int, default=6854, show_default=True)
+@click.option(
+    "--out-dir", type=click.Path(path_type=Path), default=Path("results"), show_default=True
+)
+@click.option("--run", "run_name", default="learned_rerank", show_default=True,
+              help="writes OUT_DIR/candidates_<run>_<part>.parquet and metrics_<run>_<part>.json")
+@click.option("--save-model", type=click.Path(path_type=Path), default=None,
+              help="also save the model trained on all of dev (joblib)")
+def learned_rerank_cmd(
+    candidates_path: Path | None, index_path: Path, data_dir: Path, split_path: Path,
+    part: str, folds: int, seed: int, out_dir: Path, run_name: str, save_model: Path | None,
+) -> None:
+    """Rerank candidates with a model that learns from the dev items' gold codes.
+
+    Features: the cross-encoder's score and the retrieval ranks, plus each
+    code's LOINC family (specimen preference, result-type cue, common test
+    rank, umbrella position, label words). Training uses dev items only, with
+    folds grouped by gold code and common test rank in coarse buckets, so no
+    code is learned by heart. The model only reorders each list: it never
+    adds a code. Experimental, kept out of the assignment for now.
+    """
+    from lablink import family_retrieval as fr
+    from lablink import learned_rerank as lr
+    from lablink import split as split_mod
+
+    if not index_path.exists():
+        raise click.ClickException(
+            f"no LOINC family index at {index_path}; build it with `lablink loinc-index`")
+    candidates_path = _llm_input(candidates_path, out_dir)
+    start = time.perf_counter()
+    items, _, gold, _ = _load_items_and_queries(data_dir)
+    by_part = split_mod.gold_by_part(gold, items, split_mod.read_split(split_path))
+    dev_gold = by_part["dev"].dropna()
+    targets = by_part[part].dropna().index
+    candidates = pd.read_parquet(candidates_path)
+    labels = dict(enumerate(items["label"].tolist()))
+    groups = fr.item_groups(items)
+    table = pd.read_parquet(index_path).set_index("LOINC_NUM")
+    system_of = table["SYSTEM"].fillna("").to_dict()
+
+    # every dev item gets specimen preferences learned without its own gold
+    fold_of = lr.grouped_folds(dev_gold, folds=folds, seed=seed)
+    dev_prefs = lr.prefs_by_fold(dev_gold, groups, system_of, fold_of)
+    try:
+        dev_feats = lr.build_features(candidates[candidates["query_idx"].isin(dev_gold.index)],
+                                      labels, groups, table, dev_prefs)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+    if part == "dev":
+        ranked = lr.cross_fitted_rerank(dev_feats, dev_gold, fold_of, seed=seed)
+    else:
+        learned = fr.learn_specimen_prefs(dev_gold, groups, system_of)
+        feats = lr.build_features(candidates[candidates["query_idx"].isin(targets)], labels,
+                                  groups, table, {int(q): learned for q in targets})
+        ranked = lr.rank_with(lr.train(dev_feats, dev_gold, seed=seed), feats)
+    if save_model is not None:
+        import joblib
+
+        save_model.parent.mkdir(parents=True, exist_ok=True)
+        joblib.dump({"model": lr.train(dev_feats, dev_gold, seed=seed),
+                     "features": lr.FEATURES, "trained_on": "dev", "seed": seed}, save_model)
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out = out_dir / f"candidates_{run_name}_{part}.parquet"
+    ranked.to_parquet(out, index=False)
+    metrics = {
+        "stage": "learned_rerank", "model": "HistGradientBoosting on LOINC-family features",
+        "input": str(candidates_path), "index": str(index_path), "part": part,
+        "k": int(ranked["rank"].max()), "n_queries": int(ranked["query_idx"].nunique()),
+        "trained_on": "dev, folds grouped by gold code" if part == "dev" else "all of dev",
+        "folds": folds if part == "dev" else None, "seed": seed,
+        "seconds": round(time.perf_counter() - start, 1), "candidates": str(out),
+    }
+    if part == "dev":  # the test part is scored once, in the final report
+        part_gold = by_part["dev"]
+        metrics["n_scorable"] = int(part_gold.notna().sum())
+        metrics.update(_recall_metrics(ranked, part_gold))
+        inp = candidates[candidates["query_idx"].isin(targets)]
+        metrics.update({f"input_{k}": v for k, v in _recall_metrics(inp, part_gold).items()})
+    metrics_path = out_dir / f"metrics_{run_name}_{part}.json"
+    metrics_path.write_text(json.dumps(metrics, indent=2) + "\n")
+    click.echo(json.dumps(metrics, indent=2))
+
+
+@main.command("dictionary-review")
+@click.option("--dir", "folder", type=click.Path(path_type=Path),
+              default=Path("results/dictionary"), show_default=True,
+              help="folder with abbreviations.tsv, synonyms.tsv, not_synonyms.tsv")
+@click.option("--port", type=int, default=8767, show_default=True,
+              help="port on 127.0.0.1 (the proposals quote LOINC text: localhost only)")
+@click.option("--open/--no-open", "open_browser", default=True,
+              help="open the page in the default browser")
+@click.option("--decisions", "decisions_path", type=click.Path(path_type=Path),
+              default=Path("tools/dictionary/decisions.json"), show_default=True,
+              help="the reviewer's decisions (committed; no LOINC text beyond analyte names)")
+@click.option("--write-approved", is_flag=True,
+              help="no page: rebuild DIR/approved.tsv from the proposals and the decisions")
+def dictionary_review_cmd(folder: Path, port: int, open_browser: bool, decisions_path: Path,
+                          write_approved: bool) -> None:
+    """A local page to accept, reject or edit the label-dictionary proposals.
+
+    Decisions are saved at once to the decisions file; DIR/approved.tsv is
+    rewritten with every accepted or edited entry. Ctrl-C stops it. With
+    --write-approved, approved.tsv is rebuilt from proposals made again from
+    the LOINC release (tools/dictionary/build_proposals.py and
+    tools/loinc_families/specimen_exceptions.py --review-out DIR) and the
+    committed decisions, without opening the page.
+    """
+    from lablink import dictionary_review as dr
+
+    if write_approved and not decisions_path.exists():
+        raise click.ClickException(f"{decisions_path} is missing")
+    try:
+        review = dr.DictionaryReview(folder, decisions_path)
+    except FileNotFoundError as exc:
+        raise click.ClickException(str(exc)) from exc
+    if write_approved:
+        unmatched = review.unmatched()
+        if unmatched:
+            raise click.ClickException(
+                f"decisions without a proposal in {folder} (rebuilt from other inputs?): "
+                + ", ".join(f"{t} {n}" for t, n in unmatched.items()))
+        table = review.write_approved()
+        click.echo(f"{len(table)} approved entries -> {review.approved_path}")
+        return
+    try:
+        server = dr.make_server(review, port)
+    except OSError as exc:
+        raise click.ClickException(f"cannot listen on {dr.HOST}:{port}: {exc}") from exc
+    url = f"http://{dr.HOST}:{server.server_address[1]}/"
+    click.echo(f"dictionary review: {url}  (decisions -> {review.decisions_path}; Ctrl-C to stop)")
+    if open_browser:
+        import webbrowser
+
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        click.echo("stopped")
+    finally:
+        server.server_close()
+
+
 @main.command("adjudicate")
 @click.option(
     "--candidates", "candidates_path", type=click.Path(path_type=Path), default=None,
@@ -474,12 +839,30 @@ def _restrict_items(
     "--workers", type=int, default=None,
     help="parallel calls (default: 4 for the API, 1 for --backend local)",
 )
+@click.option(
+    "--prompt", "prompt_name", type=click.Choice(["plain", "pipeline"]), default="plain",
+    show_default=True,
+    help="plain: the usual system prompt. pipeline: one that explains the retrieval steps, "
+    "for a candidate table with `note` and `item_note` columns "
+    "(tools/dictionary/llm_prompt_inputs.py); its notes replace the Normalised line",
+)
+@click.option(
+    "--notes/--no-notes", default=None,
+    help="show the table's `note` and `item_note` columns in the prompt "
+    "(default: with --prompt pipeline only)",
+)
+@click.option(
+    "--keep-first-from", type=click.FloatRange(0, 1), default=None,
+    help="keep the list's first code, without asking the model, where its score is at "
+    "least this; for a table scored by the learned reranker (probabilities). Off by default",
+)
 def adjudicate_cmd(
     candidates_path: Path | None, data_dir: Path, catalog_path: Path, out_dir: Path,
     run_name: str, top_n: int | None, model: str | None, effort: str | None,
     backend: str, base_url: str | None, think: bool, json_schema: bool,
     sample: int | None, seed: int, split_path: Path | None, part: str | None,
-    workers: int | None,
+    workers: int | None, prompt_name: str, notes: bool | None,
+    keep_first_from: float | None,
 ) -> None:
     """Let an LLM pick one of the top candidates per item, or abstain. Costs API money.
 
@@ -516,6 +899,22 @@ def adjudicate_cmd(
     items, _, gold, queries = _load_items_and_queries(data_dir)
     catalog = pd.read_parquet(catalog_path)
     candidates = pd.read_parquet(candidates_path)
+    notes = prompt_name == "pipeline" if notes is None else notes
+    if notes:
+        lacking = {"note", "item_note"} - set(candidates.columns)
+        if lacking:
+            raise click.UsageError(f"showing notes needs columns {sorted(lacking)} in "
+                                   f"{candidates_path}")
+    else:  # the plain prompt is the plain prompt, whatever the table carries
+        candidates = candidates.drop(columns=["note", "item_note"], errors="ignore")
+    if prompt_name == "pipeline":
+        queries = None  # the item notes say what the search ran with
+    if keep_first_from is not None:
+        scores = candidates["score"].dropna()
+        if len(scores) and not scores.between(0, 1).all():
+            raise click.UsageError(
+                f"--keep-first-from needs scores between 0 and 1 (the learned reranker's "
+                f"probabilities); {candidates_path} has {scores.min():.3g} to {scores.max():.3g}")
     model_name = model or adj.DEFAULT_MODEL
     top_n = top_n or adj.DEFAULT_TOP_N
     effort = effort or adj.DEFAULT_EFFORT
@@ -537,7 +936,7 @@ def adjudicate_cmd(
         adjudicated = adj.adjudicate(
             candidates, items, catalog, queries=queries, model_name=model_name, top_n=top_n,
             effort=effort, client=client, workers=workers, progress=True, usage=usage,
-            cache=cache,
+            cache=cache, system=adj.PROMPTS[prompt_name], keep_first_from=keep_first_from,
         )
     except RuntimeError as exc:
         raise click.ClickException(f"{exc}\nanswers so far are kept in {cache.path}") from exc
@@ -555,6 +954,9 @@ def adjudicate_cmd(
         "input": str(candidates_path),
         "k": 1,
         "top_n": top_n,
+        "prompt": prompt_name,
+        "notes": notes,
+        "keep_first_from": keep_first_from,
         "n_queries": n_items,
         "n_scorable": int(scored_gold.notna().sum()),
         "seconds": round(seconds, 1),
@@ -934,7 +1336,8 @@ ABLATION_COLUMNS = [
     "recall@1", "recall@5", "recall@20", "recall@50", "abstention_rate", "precision_answered",
     "seconds",
 ]
-_STAGE_ORDER = {"retrieval": 0, "hybrid": 1, "rerank": 2, "llm_rank": 3, "adjudicate": 4}
+_STAGE_ORDER = {"retrieval": 0, "hybrid": 1, "rerank": 2, "learned_rerank": 3, "llm_rank": 4,
+                "adjudicate": 5}
 
 
 def _ablation_row(path: Path) -> dict:

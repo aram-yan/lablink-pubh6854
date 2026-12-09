@@ -98,6 +98,42 @@ def test_build_prompt_lists_item_fields_and_numbered_candidates():
     assert "1. 3-3: Glucose in Blood" in prompt and "2. 2-2: G U" in prompt
 
 
+def test_build_prompt_adds_item_notes_and_candidate_notes():
+    prompt = adj.build_prompt(
+        "Glucose", "Urine", None, None, [("3-3", "Glucose in Blood", "score 0.42"),
+                                         ("2-2", "G U", "")],
+        notes=["Searched as: glucose | urine", "Label cues: none"],
+    )
+    lines = prompt.splitlines()
+    assert lines[3:5] == ["Searched as: glucose | urine", "Label cues: none"]
+    assert "1. 3-3 (score 0.42): Glucose in Blood" in lines and "2. 2-2: G U" in lines
+    # without notes the prompt is what it always was (earlier answers stay cached)
+    plain = adj.build_prompt("Glucose", "Urine", None, None, [("3-3", "Glucose in Blood")])
+    assert plain == adj.build_prompt("Glucose", "Urine", None, None,
+                                     [("3-3", "Glucose in Blood")], notes=[])
+
+
+def test_adjudicate_shows_note_columns_with_the_given_system_prompt():
+    cands = _candidates().assign(note=lambda t: [f"score {s:.2f}" for s in t["score"]],
+                                 item_note=lambda t: "Searched as: q" + t["query_idx"].astype(str)
+                                 + "\nLabel cues: none")
+    client = FakeClient(lambda prompt: _reply("ABSTAIN"))
+    adj.adjudicate(cands, _items(), _catalog(), client=client, workers=1,
+                   system=adj.PIPELINE_SYSTEM_PROMPT)
+    call = client.calls[0]
+    text = call["messages"][0]["content"]
+    assert call["system"] == adj.PIPELINE_SYSTEM_PROMPT
+    assert "Searched as: q0\nLabel cues: none\n" in text
+    assert "1. 1-1 (score 0.90): Hemoglobin [Mass/volume] in Blood" in text
+
+
+def test_pipeline_prompt_quotes_no_figures():
+    # it has to carry over to another hospital's items: no measured shares or counts
+    assert not __import__("re").search(r"\d+\s*%|\b0\.\d", adj.PIPELINE_SYSTEM_PROMPT)
+    assert set(adj.PROMPTS) == {"plain", "pipeline"}
+    assert adj.PROMPTS["plain"] == adj.SYSTEM_PROMPT
+
+
 def test_parse_response_takes_first_object_with_a_loinc_string():
     assert adj.parse_response('{"loinc": "2-2", "rationale": "urine"}') == ("2-2", "urine")
     assert adj.parse_response('Sure.\n```json\n{"loinc": "ABSTAIN"}\n```') == ("ABSTAIN", "")
@@ -123,6 +159,28 @@ def test_adjudicate_picks_candidates_abstains_and_records_input_rank():
     assert usage.as_dict() == {
         "input_tokens": 300, "output_tokens": 30, "cache_read_input_tokens": 0,
     }
+
+
+def test_adjudicate_keeps_a_confident_first_code_without_asking():
+    client = FakeClient(_by_label({"Glucose": _reply("2-2")}))
+    out = adj.adjudicate(_candidates(), _items(), _catalog(), client=client, workers=1,
+                         keep_first_from=0.85)
+    assert len(client.calls) == 1 and "Glucose" in client.calls[0]["messages"][0]["content"]
+    assert list(out.columns) == adj.ADJUDICATE_COLUMNS
+    assert out["query_idx"].tolist() == [0, 1, 2] and out["rank"].tolist() == [1, 1, 1]
+    assert out["loinc"].tolist() == ["1-1", "2-2", "4-4"]
+    assert out["outcome"].tolist() == ["kept_first", "chosen", "kept_first"]
+    assert out["input_rank"].tolist() == [1.0, 2.0, 1.0]
+
+
+def test_adjudicate_needs_no_model_when_every_first_code_is_kept(monkeypatch):
+    def no_client():
+        raise AssertionError("no model should be needed")
+
+    monkeypatch.setattr(adj, "make_client", no_client)
+    out = adj.adjudicate(_candidates(), _items(), _catalog(), keep_first_from=0.0)
+    assert out["loinc"].tolist() == ["1-1", "3-3", "4-4"]
+    assert set(out["outcome"]) == {"kept_first"}
 
 
 def test_adjudicate_never_returns_a_code_outside_the_candidates():
@@ -338,6 +396,62 @@ def test_adjudicate_command_sample_and_run_name(tmp_path, monkeypatch):
     assert m["abstention_rate"] == 1.0 and m["recall_at_1"] == 0.0
     assert m["model"] == "claude-haiku-5-5" and m["effort"] == "low" and m["top_n"] == 2
     assert (results / "candidates_adjudicate_sample1.parquet").exists()
+
+
+def test_adjudicate_command_pipeline_prompt_needs_note_columns(tmp_path, monkeypatch):
+    data_dir, cat_path, results = _write_inputs(tmp_path)
+    cands = results / "candidates_final.parquet"
+    _candidates().to_parquet(cands, index=False)
+    client = FakeClient(lambda prompt: _reply("ABSTAIN"))
+    monkeypatch.setattr(adj, "make_client", lambda: client)
+    args = ["--candidates", str(cands), "--data-dir", str(data_dir), "--catalog",
+            str(cat_path), "--out-dir", str(results), "--workers", "1", "--prompt", "pipeline"]
+
+    result = _invoke(args)
+    assert result.exit_code != 0 and "item_note" in result.output and not client.calls
+
+    _candidates().assign(note="score 0.50", item_note="Searched as: x") \
+        .to_parquet(cands, index=False)
+    result = _invoke(args)
+    assert result.exit_code == 0, result.output
+    assert client.calls[0]["system"] == adj.PIPELINE_SYSTEM_PROMPT
+    text = client.calls[0]["messages"][0]["content"]
+    assert "Searched as: x" in text and "Normalised:" not in text
+    m = json.loads((results / "metrics_adjudicate.json").read_text())
+    assert m["prompt"] == "pipeline" and m["notes"] is True
+
+    # the plain prompt leaves the notes out unless asked: the usual prompt, unchanged
+    for flag, shown in (([], False), (["--notes"], True)):
+        client.calls.clear()
+        result = _invoke([*args[:-1], "plain", *flag])
+        assert result.exit_code == 0, result.output
+        text = client.calls[0]["messages"][0]["content"]
+        assert client.calls[0]["system"] == adj.SYSTEM_PROMPT
+        assert ("Searched as: x" in text) is shown and ("(score 0.50)" in text) is shown
+
+
+def test_adjudicate_command_keeps_confident_first_codes(tmp_path, monkeypatch):
+    data_dir, cat_path, results = _write_inputs(tmp_path)
+    cands = results / "candidates_final.parquet"
+    _candidates().to_parquet(cands, index=False)
+    client = FakeClient(_by_label({"Glucose": _reply("2-2")}))
+    monkeypatch.setattr(adj, "make_client", lambda: client)
+    args = ["--candidates", str(cands), "--data-dir", str(data_dir), "--catalog",
+            str(cat_path), "--out-dir", str(results), "--workers", "1"]
+
+    result = _invoke([*args, "--keep-first-from", "0.85"])
+    assert result.exit_code == 0, result.output
+    assert len(client.calls) == 1  # Hemoglobin (0.9) and Sodium (0.9) keep their first code
+    m = json.loads((results / "metrics_adjudicate.json").read_text())
+    assert m["keep_first_from"] == 0.85
+    assert m["outcomes"] == {"chosen": 1, "kept_first": 1}  # Sodium has no gold code
+    assert m["recall_at_1"] == pytest.approx(1.0)
+
+    # a cross-encoder's raw scores are not probabilities
+    _candidates().assign(score=3.2).to_parquet(cands, index=False)
+    result = _invoke([*args, "--keep-first-from", "0.85"])
+    assert result.exit_code != 0 and "between 0 and 1" in result.output
+    assert _invoke([*args, "--keep-first-from", "1.5"]).exit_code != 0
 
 
 def test_adjudicate_command_restricts_to_a_split_part(tmp_path, monkeypatch):

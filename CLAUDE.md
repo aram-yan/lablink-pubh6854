@@ -22,9 +22,16 @@ MIMIC mapping:
 2. `catalog`    build the local LOINC catalog (lab-class, active codes)
 3. `retrieve`   sentence-transformers embeddings + FAISS top-k candidates
 4. `rerank`     cross-encoder reranking of the candidates
+   `learned_rerank` gradient-boosted reranker trained on dev gold (folds
+                grouped by gold code), then the label's result-type cues.
+                Queries can be rewritten first with the reviewed label
+                dictionary (`approved_dictionary`; decisions committed in
+                `tools/dictionary/decisions.json`, the rest rebuilt from LOINC)
 5. `adjudicate` optional LLM stage; it may ONLY choose among retrieved
                 candidates (or abstain), never emit a code that is not a
                 candidate. This is a design invariant, keep it.
+                `--keep-first-from` keeps the reranker's first code without
+                asking the model when its score is high enough
 6. `evaluate`   precision@1 / precision@5 per stage (ablation) + error analysis
 7. `review`     human-in-the-loop CLI for low-confidence mappings
 8. `db`         DuckDB store for catalog, predictions, review decisions
@@ -67,7 +74,11 @@ without a code. Evaluate on the 1,373; report the others separately.
   report (`lablink ablation-by-split` -> `results/ablation_by_split.tsv`).
   Retrieval v2, rerank and the BM25 hybrid were developed before the split
   existed, while looking at every item, so say so wherever their test
-  numbers appear.
+  numbers appear. The dictionary, learned reranker, prompts and the
+  keep-first threshold were developed on dev only; their test runs were
+  scored once on 2026-11-30 by the protocol in
+  `tools/dictionary/score_prompt_runs.py` and are spent: change nothing in
+  them before the report.
 - Commit small and often; the rubric scores commit history (15% of code).
   Commit messages: imperative, one line, body only if needed.
 - Dates: check-in Nov 11 (in class), presentation Dec 7 or 9 (8 min + 2),
@@ -80,7 +91,13 @@ without a code. Evaluate on the 1,373; report the others separately.
   AI tooling and no LOINC download unless stated. Do not assume she has the
   conda env until an issue says it is needed.
 - Ownership. Aram: `src/lablink/{normalize,catalog,retrieve,rerank,adjudicate,
-  review,db,cli,labeling,annotations}.py`, their tests and `tools/`. Isabel: `annotations/`, `notebooks/`,
+  review,db,cli,labeling,annotations}.py`, the dictionary, specimen, result-type,
+  learned-reranker and LOINC-structure modules (`lab_dictionary`,
+  `approved_dictionary`, `dictionary_review`, `specimen`, `result_type`,
+  `query_parts`, `learned_rerank`, `family_retrieval`, `family_eval`,
+  `loinc_families`, `loinc_index`, `loinc_browser`, `near_codes`), their tests and `tools/`.
+  The automatic error classes in `tools/dictionary/` are Aram's diagnostics; the
+  report's error analysis is Isabel's hand-labelled one. Isabel: `annotations/`, `notebooks/`,
   `docs/error_analysis.md`, and evaluation analyses built on `results/`.
   Shared: `README.md`, `docs/milestones.md`, `AI_USAGE.md`, the report.
   Changes across that line go through a pull request, never a direct push.

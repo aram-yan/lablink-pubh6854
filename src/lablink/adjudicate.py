@@ -11,7 +11,9 @@ The output is a candidate table with one row per query at rank 1, so
 abstention is a rank-1 row whose loinc is the string ABSTAIN and therefore
 counts as a miss. `outcome` says what happened to each query: `chosen`,
 `abstain`, `out_of_set` (a code that was not a candidate), `unparsed` (no
-JSON with a loinc field), `refusal`, `truncated` or `error`.
+JSON with a loinc field), `refusal`, `truncated` or `error`; with a
+`keep_first_from` threshold, also `kept_first` (the list's first code, kept
+without asking the model because its score reached the threshold).
 """
 from __future__ import annotations
 
@@ -67,6 +69,67 @@ Reply with one JSON object and nothing else, in this form:
 {"loinc": "<a code copied exactly from the list, or ABSTAIN>", "rationale": "<one sentence>"}
 """
 
+# For lists that carry the retrieval steps' notes (tools/dictionary/llm_prompt_inputs.py):
+# what each step did, so the model can weigh the order and the scores. Kept free of
+# figures and error patterns from any one hospital's items: the tool should carry over.
+PIPELINE_SYSTEM_PROMPT = """\
+You map laboratory test items from a hospital's lab system to LOINC codes.
+
+For each item you get its label as the hospital wrote it, its specimen (fluid)
+and its category, notes on what the retrieval steps made of it, and a numbered
+list of candidate LOINC codes with their long common names.
+
+HOW THE CANDIDATE LIST WAS MADE
+1. Query. The label was rewritten into a search query: lab abbreviations were
+   expanded with a dictionary, and the fluid and category were added. Shown as
+   "Searched as".
+2. Search. The query was matched against the active LOINC laboratory codes in
+   two ways, by meaning (sentence embeddings) and by shared words (BM25), and
+   the two results were merged into one list of candidates.
+3. Cross-encoder. A model that reads the query and a code's name together
+   scored each candidate again.
+4. Learned reranker. A model trained on lab items that had already been mapped
+   by hand estimated, for each candidate, how likely it is to be the right
+   code, shown as "score". Besides the scores above, it looks at whether the
+   code's specimen fits the item, whether its kind of result fits words in the
+   label, how commonly the code is used, whether it is the plain code of its
+   test, and how many of the label's words the code's analyte shares.
+5. Label cues. Words in the label that name a kind of result ("%", "#",
+   "count", "ratio", "titer", "screen", "absolute"...) are shown as "Label
+   cues". Among candidates that differ only in the kind of result, the one
+   these words ask for was moved up, so the order does not always follow the
+   score. The specimen the label or the fluid names is shown as "Specimen
+   named".
+You see the top of the resulting list, in its order.
+
+These steps compare text. They find codes whose names resemble the label, but
+a code that differs from the right one in a single axis can rank above it, and
+the right code may not be in the list at all. The order and the scores are
+evidence to weigh, not the answer.
+
+HOW TO CHOOSE
+Read each long common name as its LOINC axes: component (analyte), property
+(mass vs molar concentration, count, presence, ratio...), timing, specimen
+(system), scale (quantitative, ordinal, nominal) and method, and compare each
+axis with the item. The item's fluid names the specimen and the candidate's
+specimen must agree with it; "Blood" covers serum, plasma and whole blood
+unless the label says otherwise. When neither the label nor the fluid names a
+specimen, assume serum, plasma or blood, except for tests usually measured in
+another specimen. Prefer the plain, method-less code and the common units for
+that analyte when the label does not say more. Hospital labels are terse and
+abbreviated; expand them the way a clinical laboratory would.
+
+Answer ABSTAIN when no candidate is the right code, or when two or more
+candidates fit equally and nothing in the item lets you choose between them.
+Never answer with a code that is not in the list.
+
+Reply with one JSON object and nothing else, in this form:
+{"loinc": "<a code copied exactly from the list, or ABSTAIN>", "rationale": "<one sentence>"}
+"""
+
+# --prompt of `lablink adjudicate`: name -> system prompt
+PROMPTS = {"plain": SYSTEM_PROMPT, "pipeline": PIPELINE_SYSTEM_PROMPT}
+
 # the reply format SYSTEM_PROMPT asks for, as a JSON schema, for a backend that
 # can hold the model to one (see local_llm.OllamaClient)
 ANSWER_SCHEMA = {
@@ -97,9 +160,15 @@ def _field(value) -> str:
 
 def build_prompt(
     label: str, fluid: str | None, category: str | None, query: str | None,
-    candidates: list[tuple[str, str]],
+    candidates: list[tuple[str, str]] | list[tuple[str, str, str]],
+    notes: list[str] | None = None,
 ) -> str:
-    """The user turn: the item's fields and the numbered candidate list."""
+    """The user turn: the item's fields and the numbered candidate list.
+
+    notes: extra lines about the item (what the retrieval steps made of it), shown
+    after its fields. A candidate given as (code, name, note) shows the note after
+    its code, e.g. the reranker's score. Without notes the prompt is unchanged.
+    """
     lines = [
         f"Label: {_field(label)}",
         f"Fluid: {_field(fluid) or '(not given)'}",
@@ -107,10 +176,12 @@ def build_prompt(
     ]
     if _field(query):
         lines.append(f"Normalised: {_field(query)}")
+    lines.extend(n for n in (notes or []) if n)
     lines.append("")
     lines.append("Candidates:")
-    for i, (code, name) in enumerate(candidates, start=1):
-        lines.append(f"{i}. {code}: {name}")
+    for i, (code, name, *note) in enumerate(candidates, start=1):
+        tag = f" ({note[0]})" if note and note[0] else ""
+        lines.append(f"{i}. {code}{tag}: {name}")
     return "\n".join(lines)
 
 
@@ -369,6 +440,8 @@ def adjudicate(
     progress: bool = False,
     usage: Usage | None = None,
     cache: AnswerCache | None = None,
+    system: str = SYSTEM_PROMPT,
+    keep_first_from: float | None = None,
 ) -> pd.DataFrame:
     """One row per query at rank 1: the chosen candidate code or ABSTAIN.
 
@@ -376,9 +449,19 @@ def adjudicate(
     the top_n per query are shown to the model. items: label, fluid, category
     per query_idx (row position). catalog: loinc + LONG_COMMON_NAME. queries:
     optional normalised query text per query_idx, shown alongside the raw
-    label. client: anything with `.messages.create(...)` returning a Message;
+    label. A `display` column in candidates, when present, replaces the long
+    common name as each candidate's text (family_retrieval.group_for_display).
+    A `note` column adds a short text after each code (e.g. the reranker's
+    score), and an `item_note` column ("\n"-separated lines, the same on every
+    row of an item) adds lines about the item after its fields.
+    client: anything with `.messages.create(...)` returning a Message;
     defaults to the real client built from ANTHROPIC_API_KEY. `usage`, when
-    given, accumulates the token counts of every call.
+    given, accumulates the token counts of every call. system: the system
+    prompt, SYSTEM_PROMPT or PIPELINE_SYSTEM_PROMPT (see PROMPTS).
+    keep_first_from: when given, an item whose first candidate's `score` is at
+    least this keeps that code (outcome `kept_first`) and is not sent to the
+    model. Meant for scores that read as probabilities, such as the learned
+    reranker's; off by default.
     """
     missing = set(CANDIDATE_COLUMNS) - set(candidates.columns)
     if missing:
@@ -394,18 +477,29 @@ def adjudicate(
 
     shown = candidates[candidates["rank"] <= top_n].sort_values(["query_idx", "rank"])
     jobs: list[tuple[int, str, dict[str, int]]] = []
+    kept = []
     for q, group in shown.groupby("query_idx", sort=True):
+        if keep_first_from is not None and group["score"].iloc[0] >= keep_first_from:
+            kept.append((int(q), 1, group["loinc"].iloc[0], float(group["rank"].iloc[0]),
+                         "kept_first", "", ""))
+            continue
         row = items.iloc[int(q)]
         codes = group["loinc"].tolist()
+        # a table prepared by `lablink family-prep` may carry its own candidate text
+        texts = group["display"].tolist() if "display" in group else names.loc[codes].tolist()
+        shown_text = list(zip(codes, texts, strict=True))
+        if "note" in group:
+            shown_text = [(c, t, _field(n)) for (c, t), n in
+                          zip(shown_text, group["note"], strict=True)]
+        notes = _field(group["item_note"].iloc[0]).split("\n") if "item_note" in group else None
         prompt = build_prompt(
             row["label"], row.get("fluid"), row.get("category"),
-            queries[int(q)] if queries is not None else None,
-            list(zip(codes, names.loc[codes].tolist(), strict=True)),
+            queries[int(q)] if queries is not None else None, shown_text, notes,
         )
         jobs.append((int(q), prompt, {c: r for c, r in zip(codes, group["rank"], strict=True)}))
 
     answers = ask_all(
-        [prompt for _, prompt, _ in jobs], model_name, effort, client=client,
+        [prompt for _, prompt, _ in jobs], model_name, effort, system=system, client=client,
         workers=workers, progress=progress, usage=usage, cache=cache,
     )
     rows = []
@@ -413,7 +507,8 @@ def adjudicate(
         code, input_rank, outcome, rationale = _decide(text, stop_reason, allowed)
         raw = error if outcome == "error" else text
         rows.append((q, 1, code, input_rank, outcome, rationale, raw))
-    out = pd.DataFrame(rows, columns=ADJUDICATE_COLUMNS)
+    out = pd.DataFrame(rows + kept, columns=ADJUDICATE_COLUMNS)
+    out = out.sort_values("query_idx", kind="stable").reset_index(drop=True)
     out["input_rank"] = out["input_rank"].astype("float")
     return out
 
