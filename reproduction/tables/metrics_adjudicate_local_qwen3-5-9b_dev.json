@@ -1,0 +1,52 @@
+{
+  "stage": "adjudicate",
+  "model": "qwen3.5:9b",
+  "effort": "no-think",
+  "input": "results/candidates_rerank_hybrid.parquet",
+  "k": 1,
+  "top_n": 20,
+  "n_queries": 961,
+  "n_scorable": 961,
+  "seconds": 833.0,
+  "n_scorable_adjudicated": 961,
+  "recall_at_1": 0.3829344432882414,
+  "abstention_rate": 0.18314255983350677,
+  "n_answered": 785,
+  "precision_answered": 0.46878980891719746,
+  "outcomes": {
+    "abstain": 149,
+    "chosen": 785,
+    "out_of_set": 20,
+    "truncated": 7
+  },
+  "input_recall_at_1": 0.2903225806451613,
+  "input_recall_at_20": 0.8002081165452654,
+  "usage": {
+    "input_tokens": 37125,
+    "output_tokens": 3208,
+    "cache_read_input_tokens": 0
+  },
+  "answers_from_cache": 922,
+  "split": "tools/evaluation/split.json",
+  "part": "dev",
+  "sample": null,
+  "seed": null,
+  "sampled_itemids": null,
+  "candidates": "results/candidates_adjudicate_local_qwen3-5-9b_dev.parquet",
+  "backend": "local",
+  "local": {
+    "base_url": "http://127.0.0.1:11434",
+    "ollama_version": "0.40.16",
+    "think": false,
+    "json_schema": true,
+    "num_ctx": 4096,
+    "calls": 39,
+    "prompt_tokens": 37125,
+    "output_tokens": 3208,
+    "max_prompt_tokens": 1051,
+    "prompt_tokens_per_second": 72.8,
+    "output_tokens_per_second": 12.3,
+    "model_load_seconds": 59.3,
+    "seconds_per_call": 21.3
+  }
+}

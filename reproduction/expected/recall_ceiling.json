@@ -1,0 +1,31 @@
+{
+  "n_scorable": 1373,
+  "n_gold_in_catalog": 1338,
+  "n_gold_absent": 35,
+  "ceiling": 0.9745083758193737,
+  "absent_by_status_classtype": [
+    {
+      "status": "ACTIVE",
+      "classtype": "2",
+      "n": 15
+    },
+    {
+      "status": "DISCOURAGED",
+      "classtype": "1",
+      "n": 12
+    },
+    {
+      "status": "DEPRECATED",
+      "classtype": "1",
+      "n": 5
+    },
+    {
+      "status": "ACTIVE",
+      "classtype": "3",
+      "n": 1
+    }
+  ],
+  "n_absent_not_in_loinc_release": 2,
+  "catalog": "data\\processed\\loinc_catalog.parquet",
+  "loinc_table": "data\\raw\\Loinc_2.83.zip"
+}

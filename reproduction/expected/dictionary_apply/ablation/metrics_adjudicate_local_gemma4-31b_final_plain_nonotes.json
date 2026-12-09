@@ -1,0 +1,13 @@
+{
+  "stage": "adjudicate",
+  "model": "gemma4:31b",
+  "k": 1,
+  "prompt": "plain",
+  "notes": false,
+  "top_n": 20,
+  "effort": "no-think",
+  "sources": {
+    "dev": "candidates_adjudicate_local_gemma4-31b_dev_final_plain_nonotes_pegasus-v100x2.parquet",
+    "test": "candidates_adjudicate_local_gemma4-31b_test_final_plain_nonotes_pegasus-v100x2.parquet"
+  }
+}

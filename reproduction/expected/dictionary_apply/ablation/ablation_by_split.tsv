@@ -1,0 +1,22 @@
+run	stage	model	k	part	n_scorable	recall@1	recall@5	recall@20	recall@50	abstention_rate	precision_answered
+learned_rerank_final	learned_rerank	learned reranker + label cues	50	all	1373	0.5098324836125273	0.7771303714493809	0.842680262199563	0.85360524399126	0.0	0.5098324836125273
+learned_rerank_final	learned_rerank	learned reranker + label cues	50	dev	961	0.5098855359001041	0.7793964620187305	0.8480749219562955	0.8553590010405827	0.0	0.5098855359001041
+learned_rerank_final	learned_rerank	learned reranker + label cues	50	test	412	0.5097087378640777	0.7718446601941747	0.8300970873786407	0.8495145631067961	0.0	0.5097087378640777
+adjudicate_local_gemma4-31b_final_pipeline	adjudicate	gemma4:31b	1	all	1373	0.528040786598689				0.18062636562272394	0.6444444444444445
+adjudicate_local_gemma4-31b_final_pipeline	adjudicate	gemma4:31b	1	dev	961	0.5234131113423517				0.18210197710718	0.6399491094147582
+adjudicate_local_gemma4-31b_final_pipeline	adjudicate	gemma4:31b	1	test	412	0.5388349514563107				0.1771844660194175	0.6548672566371682
+adjudicate_local_gemma4-31b_final_pipeline_keepfirst	adjudicate	gemma4:31b	1	all	1373	0.5433357611070648				0.15950473415877642	0.6464471403812825
+adjudicate_local_gemma4-31b_final_pipeline_keepfirst	adjudicate	gemma4:31b	1	dev	961	0.5327783558792925				0.16857440166493232	0.6408010012515645
+adjudicate_local_gemma4-31b_final_pipeline_keepfirst	adjudicate	gemma4:31b	1	test	412	0.5679611650485437				0.13834951456310685	0.6591549295774648
+adjudicate_local_gemma4-31b_final_plain_nonotes	adjudicate	gemma4:31b	1	all	1373	0.515659140568099				0.12672978878368535	0.5904920767306089
+adjudicate_local_gemma4-31b_final_plain_nonotes	adjudicate	gemma4:31b	1	dev	961	0.518210197710718				0.1238293444328824	0.5914489311163895
+adjudicate_local_gemma4-31b_final_plain_nonotes	adjudicate	gemma4:31b	1	test	412	0.5097087378640777				0.133495145631068	0.5882352941176471
+adjudicate_local_gemma4-31b_final_plain_nonotes_keepfirst	adjudicate	gemma4:31b	1	all	1373	0.5557174071376547				0.10487982520029138	0.6208299430431244
+adjudicate_local_gemma4-31b_final_plain_nonotes_keepfirst	adjudicate	gemma4:31b	1	dev	961	0.5525494276795005				0.10301768990634752	0.6160092807424594
+adjudicate_local_gemma4-31b_final_plain_nonotes_keepfirst	adjudicate	gemma4:31b	1	test	412	0.5631067961165048				0.10922330097087374	0.6321525885558583
+adjudicate_local_gemma4-31b_final_plain_notes	adjudicate	gemma4:31b	1	all	1373	0.5353241077931536				0.13546977421704298	0.6192080876158382
+adjudicate_local_gemma4-31b_final_plain_notes	adjudicate	gemma4:31b	1	dev	961	0.5369406867845994				0.13527575442247664	0.6209386281588448
+adjudicate_local_gemma4-31b_final_plain_notes	adjudicate	gemma4:31b	1	test	412	0.5315533980582524				0.13592233009708743	0.6151685393258427
+adjudicate_local_gemma4-31b_final_plain_notes_keepfirst	adjudicate	gemma4:31b	1	all	1373	0.5528040786598689				0.11871813546977417	0.6272727272727273
+adjudicate_local_gemma4-31b_final_plain_notes_keepfirst	adjudicate	gemma4:31b	1	dev	961	0.54630593132154				0.1238293444328824	0.6235154394299287
+adjudicate_local_gemma4-31b_final_plain_notes_keepfirst	adjudicate	gemma4:31b	1	test	412	0.5679611650485437				0.10679611650485432	0.6358695652173914

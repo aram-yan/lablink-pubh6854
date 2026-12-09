@@ -1,0 +1,8 @@
+error_category	n_retrieval_missed	n_rerank_missed	n_fixed	n_still_missing	fix_rate
+synonym	344	255	89	255	0.25872093023255816
+specimen	133	99	34	99	0.2556390977443609
+axis	77	44	33	44	0.42857142857142855
+cryptic	50	42	8	42	0.16
+not_in_catalog	31	31	0	31	0.0
+gold_doubtful	19	18	1	18	0.05263157894736842
+unclear	19	6	13	6	0.6842105263157895

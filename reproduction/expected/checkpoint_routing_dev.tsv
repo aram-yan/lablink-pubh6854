@@ -1,0 +1,5 @@
+design	n_items	auto_accepted	wrong_auto_accepted	precision_auto_accepted	routed_to_person	routed_llm_wrong_or_abstained	routed_llm_right
+accept every LLM answer	961	757	267	0.647	204	204	0
+accept when Sonnet = Haiku	961	621	198	0.681	340	273	67
+accept when Sonnet = reranker top-1	961	342	94	0.725	619	377	242
+accept when Sonnet = Haiku = reranker top-1	961	297	72	0.758	664	399	265

@@ -1,0 +1,23 @@
+run	model	where	think	n	recall@1	abstention_rate	precision_answered	chosen	abstain	out_of_set	unparsed	truncated	error	from_cache	seconds_per_item	prompt_tokens_per_second	output_tokens_per_second	max_prompt_tokens	hours_for_dev
+adjudicate_local_gemma4-12b_dev	gemma4:12b	local	False	961	0.46409989594172735	0.07804370447450572	0.5033860045146726	886	68	6	0	1	0	24	28.0	42.7	9.1	1225.0	7.5
+same items as adjudicate_local_gemma4-12b_dev	claude-sonnet-5-5	API		961	0.5098855359001041	0.21227887617065558	0.6472919418758256	757	204	0	0	0	0						
+same items as adjudicate_local_gemma4-12b_dev	claude-haiku-5-5	API		961	0.46930280957336107	0.20187304890738814	0.5880052151238592	767	194	0	0	0	0						
+same items as adjudicate_local_gemma4-12b_dev	reranker top 1 (the LLM's input)	local		961	0.2903225806451613	0.0	0.2903225806451613	961	0	0	0	0	0						
+adjudicate_local_gemma4-12b_dev_nocheckpoints	gemma4:12b	local	False	961	0.4588969823100936	0.07700312174817898	0.4971815107102593	887	68	5	0	1	0	24	32.5	33.2	11.7	1225.0	8.7
+adjudicate_local_gemma4-12b_sample100	gemma4:12b	local	False	100	0.45	0.1	0.5	90	10	0	0	0	0	1	36.0	38.2	4.9	1125.0	9.6
+same items as adjudicate_local_gemma4-12b_sample100	claude-sonnet-5-5	API		100	0.49	0.21	0.620253164556962	79	21	0	0	0	0						
+same items as adjudicate_local_gemma4-12b_sample100	claude-haiku-5-5	API		100	0.44	0.26	0.5945945945945946	74	26	0	0	0	0						
+same items as adjudicate_local_gemma4-12b_sample100	reranker top 1 (the LLM's input)	local		100	0.25	0.0	0.25	100	0	0	0	0	0						
+adjudicate_local_gemma4-12b_sample25	gemma4:12b	local	False	25	0.44	0.08	0.4782608695652174	23	2	0	0	0	0	0	40.3	32.8	6.2	1225.0	10.8
+same items as adjudicate_local_gemma4-12b_sample25	claude-sonnet-5-5	API		25	0.52	0.24	0.6842105263157895	19	6	0	0	0	0						
+same items as adjudicate_local_gemma4-12b_sample25	claude-haiku-5-5	API		25	0.36	0.36	0.5625	16	9	0	0	0	0						
+same items as adjudicate_local_gemma4-12b_sample25	reranker top 1 (the LLM's input)	local		25	0.24	0.0	0.24	25	0	0	0	0	0						
+adjudicate_local_huihui_ai-gemma-4-abliterated-12b_sample100	huihui_ai/gemma-4-abliterated:12b	local	False	100	0.44	0.01	0.4444444444444444	99	1	0	0	0	0	1	27.6	46.1	7.4	1125.0	7.4
+adjudicate_local_medgemma-4b_sample100	medgemma:4b	local	False	100	0.27	0.06	0.2872340425531915	94	0	2	0	4	0	1	10.1	153.9	21.0	1117.0	2.7
+adjudicate_local_medgemma-4b_sample25	medgemma:4b	local	False	25	0.08	0.04	0.08333333333333333	24	0	0	0	1	0	0	13.3	124.0	19.9	1217.0	3.6
+adjudicate_local_ministral-3-14b_sample100	ministral-3:14b	local	False	100	0.38	0.12	0.4318181818181818	88	9	3	0	0	0	1	30.4	47.9	7.3	1116.0	8.1
+adjudicate_local_qwen3-5-9b_dev	qwen3.5:9b	local	False	961	0.3829344432882414	0.18314255983350677	0.46878980891719746	785	149	20	0	7	0	922	21.3	72.8	12.3	1051.0	5.7
+adjudicate_local_qwen3-5-9b_sample100	qwen3.5:9b	local	False	100	0.36	0.19	0.4444444444444444	81	15	3	0	1	0	1	23.9	61.8	10.0	1140.0	6.4
+adjudicate_local_qwen3-5-9b_sample25	qwen3.5:9b	local	False	25	0.32	0.28	0.4444444444444444	18	5	1	0	1	0	0	28.9	50.1	11.0	1223.0	7.7
+adjudicate_local_qwen3-8b_sample100	qwen3:8b	local	False	100	0.33	0.05	0.3473684210526316	95	1	4	0	0	0	1	17.9	78.7	12.0	1134.0	4.8
+adjudicate_local_qwen3-8b_sample25	qwen3:8b	local	False	25	0.36	0.0	0.36	25	0	0	0	0	0	0	22.2	73.2	10.2	1217.0	5.9

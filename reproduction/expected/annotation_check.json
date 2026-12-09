@@ -1,0 +1,54 @@
+{
+  "labels": "annotations/error_labels_retrieval.tsv",
+  "n_rows": 673,
+  "n_labelled": 673,
+  "categories": [
+    {
+      "category": "cryptic",
+      "n": 50,
+      "share": 0.0742942051
+    },
+    {
+      "category": "specimen",
+      "n": 133,
+      "share": 0.1976225854
+    },
+    {
+      "category": "synonym",
+      "n": 344,
+      "share": 0.5111441308
+    },
+    {
+      "category": "axis",
+      "n": 77,
+      "share": 0.1144130758
+    },
+    {
+      "category": "not_in_catalog",
+      "n": 31,
+      "share": 0.0460624071
+    },
+    {
+      "category": "gold_doubtful",
+      "n": 19,
+      "share": 0.0282317979
+    },
+    {
+      "category": "unclear",
+      "n": 19,
+      "share": 0.0282317979
+    }
+  ],
+  "calibration_labels": "annotations/error_labels_calibration.tsv",
+  "agreement": [
+    {
+      "reviewer_a": "Isa",
+      "reviewer_b": "\u0531\u0580\u0561\u0574 \u0542\u0578\u0582\u056c\u056b\u057b\u0561\u0576\u0575\u0561\u0576",
+      "n": 50,
+      "n_agree": 7,
+      "agreement": 0.14,
+      "kappa": -0.0136727959
+    }
+  ],
+  "problems": []
+}

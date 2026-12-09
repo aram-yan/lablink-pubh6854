@@ -1,0 +1,674 @@
+query_idx	itemid	label	fluid	category	query	gold	gold_in_catalog	gold_rank	top1
+1	50826	Tidal Volume	Blood	Blood Gas	tidal volume | blood serum plasma | blood gas	20112-9	False		10411-7
+3	52029	% Ionized Calcium	Blood	Blood Gas	% ionized calcium | blood serum plasma | blood gas	49936-8	True	19.0	1994-3
+4	50801	Alveolar-arterial Gradient	Blood	Blood Gas	alveolar arterial gradient | blood serum plasma | blood gas	19991-9	False		97540-9
+5	50810	Hematocrit, Calculated	Blood	Blood Gas	hematocrit calculated | blood serum plasma | blood gas	48703-3	True	6.0	104874-3
+7	52031	Osmolality	Blood	Blood Gas	osmolality | blood serum plasma | blood gas	2692-2	True	9.0	93995-9
+11	52028	Hematocrit	Blood	Blood Gas	hematocrit | blood serum plasma | blood gas	32354-3	True	33.0	71828-8
+14	50817	Oxygen Saturation	Blood	Blood Gas	oxygen saturation | blood serum plasma | blood gas	20564-1	False		89277-8
+15	52035	Total Calcium	Blood	Blood Gas	total calcium | blood serum plasma | blood gas	49765-1	True	10.0	27182-5
+16	50823	Required O2	Blood	Blood Gas	required o2 | blood serum plasma | blood gas	3150-0	False		1329-2
+18	52037	WB tCO2	Blood	Blood Gas	wb tco2 | blood serum plasma | blood gas	20565-8	True		14578-9
+19	50815	O2 Flow	Blood	Blood Gas	o2 flow | blood serum plasma | blood gas	3151-8	False		2706-0
+20	52452	Potassium, Whole Blood	Blood	Blood Gas	potassium whole blood | blood serum plasma | blood gas	32713-0	True	6.0	77142-8
+23	50811	Hemoglobin	Blood	Blood Gas	hemoglobin | blood serum plasma | blood gas	718-7	True	37.0	54289-4
+25	52033	Specimen Type	Blood	Blood Gas	specimen type | blood serum plasma | blood gas	66746-9	True		49832-9
+26	52027	Glucose, Whole Blood	Blood	Blood Gas	glucose whole blood | blood serum plasma | blood gas	2339-0	True	6.0	74774-1
+27	50802	Base Excess	Blood	Blood Gas	base excess | blood serum plasma | blood gas	11555-0	True	6.0	72722-2
+28	50814	Methemoglobin	Blood	Blood Gas	methemoglobin | blood serum plasma | blood gas	2614-6	True	17.0	2613-8
+29	52034	Total Calcium	Blood	Blood Gas	total calcium | blood serum plasma | blood gas	49765-1	True	10.0	27182-5
+30	52442	Lactate	Blood	Blood Gas	lactate | blood serum plasma | blood gas	2518-9	True	6.0	32132-3
+32	50828	Ventilator	Blood	Blood Gas	ventilator | blood serum plasma | blood gas	20124-4	False		1329-2
+33	50809	Glucose	Blood	Blood Gas	glucose | blood serum plasma | blood gas	2339-0	True	12.0	74774-1
+34	50821	pO2	Blood	Blood Gas	oxygen partial pressure | blood serum plasma | blood gas	11556-8	True	6.0	2703-7
+35	52026	Estimated GFR (MDRD equation)	Blood	Blood Gas	estimated gfr mdrd equation | blood serum plasma | blood gas	76633-7	False		77147-7
+36	52434	Chloride, Whole Blood	Blood	Blood Gas	chloride whole blood | blood serum plasma | blood gas	41650-3	True	6.0	2069-3
+37	50803	Calculated Bicarbonate, Whole Blood	Blood	Blood Gas	calculated bicarbonate whole blood | blood serum plasma | blood gas	1959-6	True	6.0	112915-4
+40	50827	Ventilation Rate	Blood	Blood Gas	ventilation rate | blood serum plasma | blood gas	76526-3	False		59274-1
+41	52032	P50 of Hemoglobin	Blood	Blood Gas	p50 of hemoglobin | blood serum plasma | blood gas	19214-6	True		97555-7
+42	50819	PEEP	Blood	Blood Gas	peep | blood serum plasma | blood gas	20077-4	False		105906-2
+45	50816	Oxygen	Blood	Blood Gas	oxygen | blood serum plasma | blood gas	3150-0	False		19218-7
+46	50825	Temperature	Blood	Blood Gas	temperature | blood serum plasma | blood gas	8310-5	False		10411-7
+48	52039	Calculated Bicarbonate	Fluid	Blood Gas	calculated bicarbonate | body fluid | blood gas	1960-4	True	12.0	16459-0
+50	52040	pCO2	Fluid	Blood Gas	carbon dioxide partial pressure | body fluid | blood gas	2019-8	True	13.0	2023-0
+51	52038	Base Excess	Fluid	Blood Gas	base excess | body fluid | blood gas	1925-7	True	7.0	72722-2
+52	52041	pH	Fluid	Blood Gas	ph | body fluid | blood gas	2744-1	True	31.0	2748-2
+54	52044	Osmolality, Urine	Urine	Blood Gas	osmolality urine | urine | blood gas	2695-5	True	18.0	57731-2
+66	50900	Carcinoembyronic Antigen (CEA)	Blood	Chemistry	carcinoembyronic antigen cea | blood serum plasma | chemistry	2039-6	True	11.0	83085-1
+70	51672	Immune Complexes	Blood	Chemistry	immune complexes | blood serum plasma | chemistry	5228-2	True	10.0	45158-3
+72	51755	White Blood Cells	Blood	Chemistry	white blood cells | blood serum plasma | chemistry	6690-2	True		17803-8
+73	51773	RFXFRKL	Blood	Chemistry	rfxfrkl | blood serum plasma | chemistry	36913-2	True		26953-0
+79	51670	Icd9	Blood	Chemistry	icd9 | blood serum plasma | chemistry	39222-5	False		973-8
+80	51740	Toxic Screen	Blood	Chemistry	toxic screen | blood serum plasma | chemistry	29587-3	True		94298-7
+83	53146	Anti Hav	Blood	Chemistry	anti hav | blood serum plasma | chemistry	13951-9	True		44539-5
+84	50854	Absolute A1c	Blood	Chemistry	absolute a1c | blood serum plasma | chemistry	41995-2	True	11.0	839-1
+87	50958	Luteinizing Hormone	Blood	Chemistry	luteinizing hormone | blood serum plasma | chemistry	10501-5	True	39.0	34549-6
+88	50993	Thyroid Stimulating Hormone	Blood	Chemistry	thyroid stimulating hormone | blood serum plasma | chemistry	3016-3	True	21.0	70152-4
+89	51557	Anti-Microsomal Antibody	Blood	Chemistry	anti microsomal antibody | blood serum plasma | chemistry	8077-0	True		58354-2
+91	51683	LD, Isoenzyme 4	Blood	Chemistry	ld isoenzyme 4 | blood serum plasma | chemistry	2545-2	True		106786-7
+92	51693	Mumps IgG Ab	Blood	Chemistry	mumps igg ab | blood serum plasma | chemistry	22415-4	True	7.0	25418-5
+95	50870	Anti-Gliadin Antibody, IgA	Blood	Chemistry	anti gliadin antibody iga | blood serum plasma | chemistry	58709-7	True	15.0	101564-3
+98	50893	Calcium, Total	Blood	Chemistry	calcium total | blood serum plasma | chemistry	17861-6	True	32.0	1994-3
+100	51567	Beta Hydroxybutyrate	Blood	Chemistry	beta hydroxybutyrate | blood serum plasma | chemistry	6873-4	True	8.0	57336-0
+101	51580	Calculated CK-MB	Blood	Chemistry	calculated creatine kinase mb | blood serum plasma | chemistry	12189-7	True	12.0	2154-3
+104	51681	LD, Isoenzyme 2	Blood	Chemistry	ld isoenzyme 2 | blood serum plasma | chemistry	2539-5	True		68935-6
+106	51724	Rubella IgG Ab	Blood	Chemistry	rubella igg ab | blood serum plasma | chemistry	25514-1	True	6.0	5334-8
+107	51756	White Blood Cells	Blood	Chemistry	white blood cells | blood serum plasma | chemistry	6690-2	True		17803-8
+110	50918	Double Stranded DNA	Blood	Chemistry	double stranded dna | blood serum plasma | chemistry	31348-6	True	11.0	33799-8
+112	51641	Hemoglobin  A	Blood	Chemistry	hemoglobin a | blood serum plasma | chemistry	4546-8	True		10346-5
+113	50869	Anti-DGP (IgA/IgG)	Blood	Chemistry	anti dgp iga igg | blood serum plasma | chemistry	63420-4	True		44585-8
+114	50936	HCG, Maternal Screen	Blood	Chemistry	hcg maternal screen | blood serum plasma | chemistry	19080-1	True		35086-8
+116	50991	Thyroglobulin	Blood	Chemistry	thyroglobulin | blood serum plasma | chemistry	3013-0	True	14.0	96460-1
+117	51590	CMV Interpretation	Blood	Chemistry	cmv interpretation | blood serum plasma | chemistry	20475-0	True		47282-9
+118	51651	Hepatitis C Viral Load	Blood	Chemistry	hepatitis c viral load | blood serum plasma | chemistry	38180-6	True	14.0	20571-6
+119	51708	Qnthbsab	Blood	Chemistry	qnthbsab | blood serum plasma | chemistry	16935-9	True		97183-8
+123	51633	Hbeag	Blood	Chemistry	hbeag | blood serum plasma | chemistry	13954-3	True		97152-3
+125	50915	D-Dimer	Blood	Chemistry	d dimer | blood serum plasma | chemistry	48065-7	True		111766-2
+129	51640	Hemoglobin	Blood	Chemistry	hemoglobin | blood serum plasma | chemistry	718-7	True		10346-5
+133	51569	Bilirubin, Neonatal, Direct	Blood	Chemistry	bilirubin neonatal direct | blood serum plasma | chemistry	15152-2	True	18.0	1968-7
+136	52500	Anion Gap	Blood	Chemistry	anion gap | blood serum plasma | chemistry	33037-3	True	6.0	77341-6
+140	50949	Immunoglobulin A	Blood	Chemistry	immunoglobulin a | blood serum plasma | chemistry	2458-8	True		38358-8
+141	50965	Parathyroid Hormone	Blood	Chemistry	parathyroid hormone | blood serum plasma | chemistry	2731-8	True	29.0	24347-7
+143	50981	Salicylate	Blood	Chemistry	salicylate | blood serum plasma | chemistry	4024-6	True	7.0	80963-2
+144	50986	tacroFK	Blood	Chemistry	tacrofk | blood serum plasma | chemistry	11253-2	True	15.0	9359-1
+145	51585	Clostrid	Blood	Chemistry	clostrid | blood serum plasma | chemistry	26643-7	True	32.0	104182-1
+147	51620	Epstein-Barr Virus VCA IgM Ab	Blood	Chemistry	epstein barr virus vca igm ab | blood serum plasma | chemistry	7886-5	True	14.0	56598-6
+148	51650	Hepatitis B Virus E Antigen	Blood	Chemistry	hepatitis b virus e antigen | blood serum plasma | chemistry	5191-2	True	7.0	75407-7
+150	51689	Lyme G and M Value	Blood	Chemistry	lyme g and m value | blood serum plasma | chemistry	34148-7	True	10.0	11182-3
+152	51741	Toxoplasma IgG Ab	Blood	Chemistry	toxoplasma igg ab | blood serum plasma | chemistry	22580-5	True	14.0	5388-4
+155	50928	Gastrin	Blood	Chemistry	gastrin | blood serum plasma | chemistry	2333-3	True	33.0	14735-5
+157	50964	Osmolality, Measured	Blood	Chemistry	osmolality measured | blood serum plasma | chemistry	2692-2	True	10.0	93995-9
+158	51634	Hbsag	Blood	Chemistry	hbsag | blood serum plasma | chemistry	5196-1	True		1042-1
+162	50895	Calculated TBG	Blood	Chemistry	calculated tbg | blood serum plasma | chemistry	3027-0	True		1000-9
+167	51568	Bilirubin, Neonatal	Blood	Chemistry	bilirubin neonatal | blood serum plasma | chemistry	33898-8	True	15.0	50189-0
+170	51594	Creatine Kinase, Isoenzyme BB	Blood	Chemistry	creatine kinase isoenzyme bb | blood serum plasma | chemistry	9642-0	True	25.0	2152-7
+172	51774	RFXHCV	Blood	Chemistry	rfxhcv | blood serum plasma | chemistry	48159-8	True		103094-9
+176	51583	Chol Estr	Blood	Chemistry	chol estr | blood serum plasma | chemistry	2083-4	True		30518-5
+178	51713	Reflex Confirmatory Hepatitis C Viral Load	Blood	Chemistry	reflex confirmatory hepatitis c viral load | blood serum plasma | chemistry	11011-4	True	11.0	20571-6
+179	51748	Treponema pallidum (Syphilis) Ab	Blood	Chemistry	treponema pallidum syphilis ab | blood serum plasma | chemistry	22587-0	True	8.0	24110-9
+180	53150	Anti Hbs	Blood	Chemistry	anti hbs | blood serum plasma | chemistry	10900-9	True		97152-3
+182	50950	Immunoglobulin G	Blood	Chemistry	immunoglobulin g | blood serum plasma | chemistry	2465-3	True	17.0	2865-4
+185	51004	UE3, Maternal Screen	Blood	Chemistry	ue3 maternal screen | blood serum plasma | chemistry	2250-9	True		35086-8
+186	51559	Anti-ro	Blood	Chemistry	anti ro | blood serum plasma | chemistry	8093-7	True		100352-4
+188	51596	Creatine Kinase, Isoenzyme MM	Blood	Chemistry	creatine kinase isoenzyme mm | blood serum plasma | chemistry	9643-8	True	20.0	2155-0
+189	51611	Down Syndrome Risk	Blood	Chemistry	down syndrome risk | blood serum plasma | chemistry	43995-0	True	8.0	75565-2
+191	51749	Treponema pallidum (syphilis) value	Blood	Chemistry	treponema pallidum syphilis value | blood serum plasma | chemistry	11597-2	True	13.0	107211-5
+192	50852	% Hemoglobin A1c	Blood	Chemistry	% hemoglobin a1c | blood serum plasma | chemistry	4548-4	True	7.0	4549-2
+197	53144	ANCA Titer	Blood	Chemistry	anca titer | blood serum plasma | chemistry	21023-7	True	35.0	15343-7
+200	50973	Prolactin	Blood	Chemistry	prolactin | blood serum plasma | chemistry	2842-3	True	15.0	83111-5
+201	50976	Protein, Total	Blood	Chemistry	protein total | blood serum plasma | chemistry	2885-2	True	8.0	13980-8
+202	51560	Anti-SARS-CoV-2 IgA	Blood	Chemistry	anti sars cov 2 iga | blood serum plasma | chemistry	94562-6	True	10.0	94720-0
+203	51613	eAG	Blood	Chemistry	eag | blood serum plasma | chemistry	27353-2	True		1000-9
+205	51635	Hbsag	Blood	Chemistry	hbsag | blood serum plasma | chemistry	5196-1	True		1042-1
+206	51638	Hematocrit	Blood	Chemistry	hematocrit | blood serum plasma | chemistry	4544-3	True	13.0	71828-8
+212	50922	Ethanol	Blood	Chemistry	ethanol | blood serum plasma | chemistry	5640-8	True	7.0	114057-3
+213	50966	Phenobarbital	Blood	Chemistry	phenobarbital | blood serum plasma | chemistry	3948-7	True	8.0	114378-3
+215	51637	HCG, Qualitative	Blood	Chemistry	hcg qualitative | blood serum plasma | chemistry	2110-5	True		1000-9
+221	51692	Monospot, Rapid Antigen	Blood	Chemistry	monospot rapid antigen | blood serum plasma | chemistry	31418-7	True	7.0	38358-8
+224	50861	Alanine Aminotransferase (ALT)	Blood	Chemistry	alanine aminotransferase alanine aminotransferase | blood serum plasma | chemistry	1742-6	True	6.0	77144-4
+225	50863	Alkaline Phosphatase	Blood	Chemistry	alkaline phosphatase | blood serum plasma | chemistry	6768-6	True	8.0	77141-0
+226	50881	Beta-2 Microglobulin	Blood	Chemistry	beta 2 microglobulin | blood serum plasma | chemistry	1952-1	True	7.0	83076-0
+228	51572	Bioavailable Testosterone	Blood	Chemistry	bioavailable testosterone | blood serum plasma | chemistry	6891-6	True		83116-4
+229	51631	Glycated Hemoglobin	Blood	Chemistry	glycated hemoglobin | blood serum plasma | chemistry	4548-4	True		4583-1
+236	50940	Hepatitis B Surface Antibody	Blood	Chemistry	hepatitis b surface antibody | blood serum plasma | chemistry	22322-2	True	8.0	75409-3
+237	50941	Hepatitis B Surface Antigen	Blood	Chemistry	hepatitis b surface antigen | blood serum plasma | chemistry	5196-1	True	11.0	75409-3
+238	51598	Cytomegalovirus Viral Load	Blood	Chemistry	cytomegalovirus viral load | blood serum plasma | chemistry	54206-8	True	23.0	5122-7
+241	53137	Afp Mom	Blood	Chemistry	afp mom | blood serum plasma | chemistry	20450-3	True		90293-2
+242	51648	Hepatitis B Viral Load	Blood	Chemistry	hepatitis b viral load | blood serum plasma | chemistry	48398-2	True	26.0	20442-0
+243	51704	Platelet Count	Blood	Chemistry	platelet count | blood serum plasma | chemistry	777-3	True	26.0	13056-7
+247	53141	Alpha-1	Blood	Chemistry	alpha 1 | blood serum plasma | chemistry	2865-4	True	17.0	90290-8
+251	50921	Estradiol	Blood	Chemistry	estradiol | blood serum plasma | chemistry	2243-4	True	6.0	83096-8
+255	51623	Fibrinogen	Blood	Chemistry	fibrinogen | blood serum plasma | chemistry	3255-7	True	11.0	3252-4
+256	51632	Growth Hormone	Blood	Chemistry	growth hormone | blood serum plasma | chemistry	2963-7	True	27.0	14177-0
+257	51643	Hemoglobin  A2	Blood	Chemistry	hemoglobin a2 | blood serum plasma | chemistry	968472	False		27345-8
+263	50907	Cholesterol, Total	Blood	Chemistry	cholesterol total | blood serum plasma | chemistry	2093-3	True		49133-2
+264	50994	Thyroxine (T4)	Blood	Chemistry	thyroxine t4 | blood serum plasma | chemistry	3026-2	True	26.0	83120-6
+265	51005	Uptake Ratio	Blood	Chemistry	uptake ratio | blood serum plasma | chemistry	3050-2	True		28003-2
+268	51725	Rubeola IgG Ab	Blood	Chemistry	rubeola igg ab | blood serum plasma | chemistry	20479-2	True		40667-8
+269	51726	Rubeola IgG Ab Value	Blood	Chemistry	rubeola igg ab value | blood serum plasma | chemistry	5244-9	True		7657-0
+276	51647	Hemoglobin  S	Blood	Chemistry	hemoglobin s | blood serum plasma | chemistry	4625-0	True		10346-5
+277	51680	LD, Isoenzyme 1	Blood	Chemistry	ld isoenzyme 1 | blood serum plasma | chemistry	2536-1	True		68935-6
+278	51682	LD, Isoenzyme 3	Blood	Chemistry	ld isoenzyme 3 | blood serum plasma | chemistry	2542-9	True		24333-7
+280	51750	UE3, Multiples of Median	Blood	Chemistry	ue3 multiples of median | blood serum plasma | chemistry	20466-9	True		32353-5
+282	50908	CK-MB Index	Blood	Chemistry	creatine kinase mb index | blood serum plasma | chemistry	49136-5	True	14.0	2154-3
+283	50954	Lactate Dehydrogenase (LD)	Blood	Chemistry	lactate dehydrogenase ld | blood serum plasma | chemistry	2532-0	False		2535-3
+284	50978	Rapamycin	Blood	Chemistry	rapamycin | blood serum plasma | chemistry	29247-4	True	9.0	47395-9
+286	51618	Epstein-Barr Virus Interpretation	Blood	Chemistry	epstein barr virus interpretation | blood serum plasma | chemistry	49564-8	True		48723-1
+287	51690	Lymphocytes	Blood	Chemistry	lymphocytes | blood serum plasma | chemistry	736-9	True		107155-4
+289	51751	Uncon Bil	Blood	Chemistry	uncon bil | blood serum plasma | chemistry	1971-1	True		43820-0
+290	53147	Anti Hbc	Blood	Chemistry	anti hbc | blood serum plasma | chemistry	13952-7	True		97152-3
+292	50860	AFP, Maternal Screen	Blood	Chemistry	afp maternal screen | blood serum plasma | chemistry	1834-1	True		48800-7
+293	50877	Anti-Thyroglobulin Antibodies	Blood	Chemistry	anti thyroglobulin antibodies | blood serum plasma | chemistry	8098-6	True	6.0	83117-2
+294	51562	Anti-Skin Antibody	Blood	Chemistry	anti skin antibody | blood serum plasma | chemistry	66878-0	True	42.0	14606-8
+297	51669	Htlv Ab	Blood	Chemistry	htlv ab | blood serum plasma | chemistry	22362-8	True	22.0	67815-1
+301	51722	RFXLDLM	Blood	Chemistry	rfxldlm | blood serum plasma | chemistry	2089-1	True		101101-4
+306	50904	Cholesterol, HDL	Blood	Chemistry	cholesterol hdl | blood serum plasma | chemistry	2085-9	True	6.0	12771-2
+307	50946	Human Chorionic Gonadotropin	Blood	Chemistry	human chorionic gonadotropin | blood serum plasma | chemistry	19080-1	True	19.0	2104-8
+312	51610	Dlta Bili	Blood	Chemistry	dlta bili | blood serum plasma | chemistry	1970-3	True	6.0	43820-0
+315	51656	Hlap	Blood	Chemistry	hlap | blood serum plasma | chemistry	32351-9	True		12285-3
+319	50901	Centromere	Blood	Chemistry	centromere | blood serum plasma | chemistry	16137-2	True	10.0	8068-9
+320	50992	Thyroid Peroxidase Antibodies	Blood	Chemistry	thyroid peroxidase antibodies | blood serum plasma | chemistry	8099-4	True	17.0	83121-4
+321	51566	Beta	Blood	Chemistry	beta | blood serum plasma | chemistry	2871-2	True	6.0	32730-4
+330	51668	Hsap	Blood	Chemistry	hsap | blood serum plasma | chemistry	32352-7	True		72906-1
+332	50864	Alpha-Fetoprotein	Blood	Chemistry	alpha fetoprotein | blood serum plasma | chemistry	1834-1	True	10.0	90290-8
+333	50938	Hepatitis A Virus IgM Antibody	Blood	Chemistry	hepatitis a virus igm antibody | blood serum plasma | chemistry	22314-9	True	6.0	78444-7
+334	50959	Macro Prolactin	Blood	Chemistry	macro prolactin | blood serum plasma | chemistry	72680-2	True	7.0	48389-1
+336	50995	Thyroxine (T4), Free	Blood	Chemistry	thyroxine t4 free | blood serum plasma | chemistry	3024-7	True	9.0	27987-7
+337	51646	Hemoglobin  F	Blood	Chemistry	hemoglobin f | blood serum plasma | chemistry	4576-5	True	30.0	9749-3
+339	51714	Reflex HIV Confirmation	Blood	Chemistry	reflex hiv confirmation | blood serum plasma | chemistry	56888-1	True		68961-2
+341	51769	RUBIgGV	Blood	Chemistry	rubiggv | blood serum plasma | chemistry	5334-8	True	14.0	92929-9
+343	53145	Anti-GBM Antibody	Blood	Chemistry	anti gbm antibody | blood serum plasma | chemistry	49774-3	True		89002-0
+345	50911	Creatine Kinase, MB Isoenzyme	Blood	Chemistry	creatine kinase mb isoenzyme | blood serum plasma | chemistry	13969-1	True	12.0	2154-3
+346	50969	Phenytoin, Percent Free	Blood	Chemistry	phenytoin percent free | blood serum plasma | chemistry	10548-6	True	7.0	14337-0
+351	51565	Argon	Blood	Chemistry	argon | blood serum plasma | chemistry	76127-0	False		1892-9
+352	51746	Transferrin Saturation	Blood	Chemistry	transferrin saturation | blood serum plasma | chemistry	2502-3	True	32.0	3034-6
+354	50878	Asparate Aminotransferase (AST)	Blood	Chemistry	asparate aminotransferase aspartate aminotransferase | blood serum plasma | chemistry	1920-8	True	7.0	100739-2
+363	50867	Amylase	Blood	Chemistry	amylase | blood serum plasma | chemistry	1798-8	True	7.0	76630-3
+365	50939	Hepatitis B Core Antibody, IgM	Blood	Chemistry	hepatitis b core antibody igm | blood serum plasma | chemistry	31204-1	True	6.0	5185-4
+368	51675	INR(PT)	Blood	Chemistry	international normalized ratio pt | blood serum plasma | chemistry	6301-6	True		80169-6
+371	53130	4t	Blood	Chemistry	4t | blood serum plasma | chemistry	3026-2	True	31.0	79488-3
+374	51556	Anti-Microsomal Antibodies	Blood	Chemistry	anti microsomal antibodies | blood serum plasma | chemistry	5382-7	True		58354-2
+376	51607	Dimeric Inhibin A, Maternal Screen	Blood	Chemistry	dimeric inhibin a maternal screen | blood serum plasma | chemistry	23883-2	True	12.0	27174-2
+377	51691	MCV	Blood	Chemistry	mean corpuscular volume | blood serum plasma | chemistry	787-2	True		30027-7
+378	50875	Anti-Parietal Cell Antibody	Blood	Chemistry	anti parietal cell antibody | blood serum plasma | chemistry	14241-4	True	6.0	26969-6
+382	51723	Rubella	Blood	Chemistry	rubella | blood serum plasma | chemistry	22496-4	True	9.0	5330-6
+384	52642	Troponin I	Blood	Chemistry	troponin i | blood serum plasma | chemistry	10839-9	True	9.0	76399-5
+385	53148	Anti Hbe	Blood	Chemistry	anti hbe | blood serum plasma | chemistry	13953-5	True		97152-3
+387	50943	Hepatitis C Virus Antibody	Blood	Chemistry	hepatitis c virus antibody | blood serum plasma | chemistry	13955-0	True	9.0	51649-2
+389	51642	Hemoglobin  A1	Blood	Chemistry	hemoglobin a1 | blood serum plasma | chemistry	4547-6	True		4554-2
+393	53151	Anti-la	Blood	Chemistry	anti la | blood serum plasma | chemistry	8094-5	True		12702-7
+394	50855	Absolute Hemoglobin	Blood	Chemistry	absolute hemoglobin | blood serum plasma | chemistry	718-7	True		10346-5
+396	50963	NTproBNP	Blood	Chemistry	ntprobnp | blood serum plasma | chemistry	33762-6	True		80169-6
+398	51579	CA 19-9	Blood	Chemistry	ca 19 9 | blood serum plasma | chemistry	24108-3	True	6.0	40226-3
+401	51715	Renin	Blood	Chemistry	renin | blood serum plasma | chemistry	2915-7	True	12.0	17515-8
+402	51754	VZV IgG Ab Value	Blood	Chemistry	vzv igg ab value | blood serum plasma | chemistry	8047-3	True		5211-8
+407	51563	Anti-sm	Blood	Chemistry	anti sm | blood serum plasma | chemistry	14252-1	True		12702-7
+408	51587	CMV IgG Ab Value	Blood	Chemistry	cmv igg ab value | blood serum plasma | chemistry	5124-3	True	7.0	43103-1
+410	51653	HIV 1 Ab Confirmation	Blood	Chemistry	hiv 1 ab confirmation | blood serum plasma | chemistry	29893-5	True	6.0	68961-2
+412	53134	Absolute Other WBC	Blood	Chemistry	absolute other white blood cells | blood serum plasma | chemistry	30406-3	True	18.0	74347-6
+413	50873	Anti-Nuclear Antibody	Blood	Chemistry	anti nuclear antibody | blood serum plasma | chemistry	8061-4	True	13.0	94875-2
+417	51558	Antirnp	Blood	Chemistry	antirnp | blood serum plasma | chemistry	8091-1	True		40603-3
+418	51619	Epstein-Barr Virus VCA IgG Ab	Blood	Chemistry	epstein barr virus vca igg ab | blood serum plasma | chemistry	7885-7	True	35.0	40752-8
+422	51679	Lap	Blood	Chemistry	lap | blood serum plasma | chemistry	4659-9	True		13970-9
+423	51684	LD, Isoenzyme 5	Blood	Chemistry	ld isoenzyme 5 | blood serum plasma | chemistry	2548-6	True		68935-6
+425	51753	VZV IgG Ab	Blood	Chemistry	vzv igg ab | blood serum plasma | chemistry	19162-7	True		5211-8
+426	52551	D-Dimer	Blood	Chemistry	d dimer | blood serum plasma | chemistry	48066-5	True	11.0	111766-2
+429	50909	Cortisol	Blood	Chemistry	cortisol | blood serum plasma | chemistry	2143-6	True	18.0	93481-0
+430	50910	Creatine Kinase (CK)	Blood	Chemistry	creatine kinase creatine kinase | blood serum plasma | chemistry	2157-6	True	7.0	2155-0
+431	50951	Immunoglobulin M	Blood	Chemistry	immunoglobulin m | blood serum plasma | chemistry	2472-9	True	18.0	34550-4
+432	51586	CMV IgG Ab	Blood	Chemistry	cmv igg ab | blood serum plasma | chemistry	22244-8	True	43.0	43103-1
+433	51630	Gamma	Blood	Chemistry	gamma | blood serum plasma | chemistry	2874-6	True	7.0	63370-1
+437	53133	Absolute Neutrophil	Blood	Chemistry	absolute neutrophil | blood serum plasma | chemistry	751-8	True	15.0	45150-0
+438	51002	Troponin I	Blood	Chemistry	troponin i | blood serum plasma | chemistry	10839-9	True	9.0	76399-5
+440	51639	Hematocrit	Blood	Chemistry	hematocrit | blood serum plasma | chemistry	4544-3	True	13.0	71828-8
+441	51644	Hemoglobin  C	Blood	Chemistry	hemoglobin c | blood serum plasma | chemistry	4563-3	True		40545-6
+444	53149	Anti-hbs	Blood	Chemistry	anti hbs | blood serum plasma | chemistry	5193-8	True	48.0	97152-3
+447	51654	HIV 1 Viral Load	Blood	Chemistry	hiv 1 viral load | blood serum plasma | chemistry	29541-0	True	13.0	59419-2
+455	53136	Adrenocorticotrophic Hormone	Blood	Chemistry	adrenocorticotrophic hormone | blood serum plasma | chemistry	6016-0	True		74350-0
+456	50872	Anti-Neutrophil Cytoplasmic Antibody	Blood	Chemistry	anti neutrophil cytoplasmic antibody | blood serum plasma | chemistry	17351-8	True	23.0	45151-8
+459	51001	Triiodothyronine (T3)	Blood	Chemistry	triiodothyronine t3 | blood serum plasma | chemistry	3053-6	True	33.0	83124-8
+463	50937	Hepatitis A Virus Antibody	Blood	Chemistry	hepatitis a virus antibody | blood serum plasma | chemistry	13951-9	True	8.0	5183-9
+465	51674	Immunoglobulin E	Blood	Chemistry	immunoglobulin e | blood serum plasma | chemistry	2462-0	True	17.0	2865-4
+467	51747	Treponemal Antibody Test	Blood	Chemistry	treponemal antibody test | blood serum plasma | chemistry	22587-0	True	38.0	17727-9
+471	50853	25-OH Vitamin D	Blood	Chemistry	25 oh vitamin d | blood serum plasma | chemistry	1989-3	True	11.0	62290-2
+474	51588	CMV IgM Ab	Blood	Chemistry	cmv igm ab | blood serum plasma | chemistry	30325-5	True	7.0	7853-5
+476	51595	Creatine Kinase, Isoenzyme MB	Blood	Chemistry	creatine kinase isoenzyme mb | blood serum plasma | chemistry	20569-0	True	31.0	2154-3
+479	51677	K (GREEN)	Blood	Chemistry	k green | blood serum plasma | chemistry	2823-3	True	6.0	1094-2
+483	51945	Norovirus Genogroup I	Stool	Chemistry	norovirus genogroup i | stool feces | chemistry	54905-5	True	7.0	40863-3
+485	51928	Alpha-1	Stool	Chemistry	alpha 1 | stool feces | chemistry	17812-9	True		27915-8
+486	51934	C Diff Toxin Antigen Assay	Stool	Chemistry	c diff toxin antigen assay | stool feces | chemistry	34713-8	True	13.0	6362-8
+488	51931	Beta	Stool	Chemistry	beta | stool feces | chemistry	17816-0	True		56041-7
+492	51951	Urea Nitrogen, Stool	Stool	Chemistry	urea nitrogen stool | stool feces | chemistry	3093-2	True		59385-5
+493	51061	Bicarbonate, Stool	Stool	Chemistry	bicarbonate stool | stool feces | chemistry	22735-5	True		113803-1
+497	51952	Uric Acid, Stool	Stool	Chemistry	uric acid stool | stool feces | chemistry	32343-6	True		107347-7
+500	51935	Cholesterol, Stool	Stool	Chemistry	cholesterol stool | stool feces | chemistry	32308-9	True		1965-3
+501	51938	Cryptococ	Stool	Chemistry	cryptococ | stool feces | chemistry	29533-7	True		40958-1
+502	51933	C. diff PCR	Stool	Chemistry	c diff pcr | stool feces | chemistry	54067-4	True		107347-7
+503	51930	Amylase, Stool	Stool	Chemistry	amylase stool | stool feces | chemistry	32298-2	True	8.0	1794-7
+505	51946	Norovirus Genogroup II	Stool	Chemistry	norovirus genogroup ii | stool feces | chemistry	54906-3	True	10.0	104435-3
+507	51944	Lactate Dehydrogenase, Stool	Stool	Chemistry	lactate dehydrogenase stool | stool feces | chemistry	32324-6	True	20.0	74896-2
+508	51929	Alpha-2	Stool	Chemistry	alpha 2 | stool feces | chemistry	17814-5	True		27915-8
+509	51940	Gamma	Stool	Chemistry	gamma | stool feces | chemistry	17818-6	True		11478-5
+510	51942	IgG, Stool	Stool	Chemistry	igg stool | stool feces | chemistry	15183-7	True		55835-3
+511	51943	Immunoelectrophoresis, Stool	Stool	Chemistry	immunoelectrophoresis stool | stool feces | chemistry	13169-8	True		13957-6
+519	51983	Iron, Urine	Urine	Chemistry	iron urine | urine | chemistry	2499-2	True	6.0	30919-5
+523	51070	Albumin/Creatinine, Urine	Urine	Chemistry	albumin creatinine urine | urine | chemistry	14958-3	True	28.0	14585-4
+524	51988	O & P	Urine	Chemistry	o p | urine | chemistry	75665-0	True		21267-0
+529	51081	Creatinine, Serum	Urine	Chemistry	creatinine serum | urine | chemistry	2160-0	True	22.0	58951-5
+533	51098	Prot. Electrophoresis, Urine	Urine	Chemistry	prot electrophoresis urine | urine | chemistry	13438-7	True	10.0	77381-2
+541	51066	24 hr Calcium	Urine	Chemistry	24 hr calcium | urine | chemistry	6874-2	True	6.0	27091-8
+545	51994	Specific Gravity	Urine	Chemistry	specific gravity | urine | chemistry	2965-2	True	7.0	2966-0
+546	51069	Albumin, Urine	Urine	Chemistry	albumin urine | urine | chemistry	14957-5	True	37.0	112595-4
+548	51102	Total Protein, Urine	Urine	Chemistry	total protein urine | urine | chemistry	2888-6	True	29.0	35663-4
+551	51089	Marijuana	Urine	Chemistry	marijuana | urine | chemistry	3426-4	True	11.0	3530-3
+552	51966	Bilirubin	Urine	Chemistry	bilirubin | urine | chemistry	1977-8	True	7.0	20505-4
+553	51984	Ketone	Urine	Chemistry	ketone | urine | chemistry	49779-2	True	34.0	5797-6
+566	51080	Creatinine Clearance	Urine	Chemistry	creatinine clearance | urine | chemistry	2164-2	True	24.0	35593-3
+568	51968	Camp	Urine	Chemistry	camp | urine | chemistry	22712-4	True		80613-3
+570	51090	Methadone, Urine	Urine	Chemistry	methadone urine | urine | chemistry	3773-9	True	13.0	104628-3
+571	51093	Osmolality, Urine	Urine	Chemistry	osmolality urine | urine | chemistry	2695-5	True	16.0	57731-2
+576	51959	5-HIAA, Urine	Urine	Chemistry	5 hiaa urine | urine | chemistry	1695-6	True		56525-9
+577	52703	Albumin, Urine	Urine	Chemistry	albumin urine | urine | chemistry	1753-3	True	10.0	112595-4
+580	51106	Urine Creatinine	Urine	Chemistry	urine creatinine | urine | chemistry	2161-8	True	15.0	34275-8
+581	51105	Uric Acid, Urine	Urine	Chemistry	uric acid urine | urine | chemistry	3086-6	True	16.0	2756-5
+583	52720	HCG, Urine, Qualitative	Urine	Chemistry	hcg urine qualitative | urine | chemistry	2106-3	True		2833-2
+585	51980	Fentanyl	Urine	Chemistry	fentanyl | urine | chemistry	11235-9	True	7.0	74372-4
+593	51092	Opiate Screen, Urine	Urine	Chemistry	opiate screen urine | urine | chemistry	19295-5	False		70151-6
+594	51074	Barbiturate Screen, Urine	Urine	Chemistry	barbiturate screen urine | urine | chemistry	19270-8	False		20664-9
+601	51109	Urine Volume, Total	Urine	Chemistry	urine volume total | urine | chemistry	28009-9	True	11.0	19153-6
+603	51977	Creatinine, Blood	Urine	Chemistry	creatinine blood | urine | chemistry	2161-8	True	31.0	112593-9
+608	51958	17-Ketosteroids, Urine	Urine	Chemistry	17 ketosteroids urine | urine | chemistry	6766-0	True	7.0	34222-0
+609	51962	Alpha-2	Urine	Chemistry	alpha 2 | urine | chemistry	13993-1	True	8.0	38189-7
+611	51075	Benzodiazepine Screen, Urine	Urine	Chemistry	benzodiazepine screen urine | urine | chemistry	14316-4	False		70141-7
+612	51992	Protein	Urine	Chemistry	protein | urine | chemistry	20454-5	True	32.0	35663-4
+613	51961	Alpha-1	Urine	Chemistry	alpha 1 | urine | chemistry	13990-7	True	42.0	26725-2
+615	51965	Beta	Urine	Chemistry	beta | urine | chemistry	13994-9	True		99601-7
+616	51985	Leukocytes	Urine	Chemistry	leukocytes | urine | chemistry	20455-2	True	6.0	58805-3
+619	51085	HCG, Urine, Qualitative	Urine	Chemistry	hcg urine qualitative | urine | chemistry	2106-3	True		2833-2
+620	52000	Urine  Creatinine	Urine	Chemistry	urine creatinine | urine | chemistry	2161-8	True	15.0	34275-8
+625	51082	Creatinine, Urine	Urine	Chemistry	creatinine urine | urine | chemistry	2161-8	True	14.0	34275-8
+627	51077	Calcium, Urine	Urine	Chemistry	calcium urine | urine | chemistry	17862-4	True	9.0	29276-3
+629	52001	Urine PEP, Gamma region	Urine	Chemistry	urine pep gamma region | urine | chemistry	13995-6	True	13.0	16888-0
+633	53123	Immunoelectrophoresis, Ascites	Ascites	Chemistry	immunoelectrophoresis ascites | peritoneal fluid ascites | chemistry	13169-8	True		54901-4
+637	53117	Alpha-1	Ascites	Chemistry	alpha 1 | peritoneal fluid ascites | chemistry	17812-9	True		49761-0
+639	53118	Alpha-2	Ascites	Chemistry	alpha 2 | peritoneal fluid ascites | chemistry	17814-5	True		49761-0
+640	53120	Clostrid	Ascites	Chemistry	clostrid | peritoneal fluid ascites | chemistry	77496-8	True	7.0	20799-3
+642	53119	Beta	Ascites	Chemistry	beta | peritoneal fluid ascites | chemistry	17816-0	True		59217-0
+643	53126	Uric Acid, Ascites	Ascites	Chemistry	uric acid ascites | peritoneal fluid ascites | chemistry	32343-6	True		39781-0
+647	53121	Cryptococ	Ascites	Chemistry	cryptococ | peritoneal fluid ascites | chemistry	29533-7	True		54360-3
+655	50843	Lactate Dehydrogenase, Ascites	Ascites	Chemistry	lactate dehydrogenase ascites | peritoneal fluid ascites | chemistry	2531-2	False		68387-0
+656	53125	PEP, Ascites, Gamma Region	Ascites	Chemistry	pep ascites gamma region | peritoneal fluid ascites | chemistry	17818-6	True		14410-5
+661	51915	Cryptococ	Pleural	Chemistry	cryptococ | pleural fluid | chemistry	29533-7	True		46964-3
+663	51913	Beta	Pleural	Chemistry	beta | pleural fluid | chemistry	17816-0	True		9620-6
+669	51920	PEP, Pleural, Gamma Region	Pleural	Chemistry	pep pleural gamma region | pleural fluid | chemistry	17818-6	True		66762-6
+670	51911	Alpha-1	Pleural	Chemistry	alpha 1 | pleural fluid | chemistry	17812-9	True		49762-8
+671	51918	Immunoglobulin G, Pleural	Pleural	Chemistry	immunoglobulin g pleural | pleural fluid | chemistry	15183-7	True		88184-7
+675	51058	Sodium, Pleural	Pleural	Chemistry	sodium pleural | pleural fluid | chemistry	32340-2	True		14349-5
+677	51912	Alpha-2	Pleural	Chemistry	alpha 2 | pleural fluid | chemistry	17814-5	True		19173-4
+681	51914	Clostrid	Pleural	Chemistry	clostrid | pleural fluid | chemistry	77496-8	True	7.0	20798-5
+682	51054	Lactate Dehydrogenase, Pleural	Pleural	Chemistry	lactate dehydrogenase pleural | pleural fluid | chemistry	2530-4	False		60022-1
+683	51917	Immunoelectrophoresis, Pleural	Pleural	Chemistry	immunoelectrophoresis pleural | pleural fluid | chemistry	13169-8	True	42.0	19185-8
+684	51057	Potassium, Pleural	Pleural	Chemistry	potassium pleural | pleural fluid | chemistry	32336-0	True	13.0	49789-1
+696	51816	Cryptococ	Joint Fluid	Chemistry	cryptococ | synovial fluid joint | chemistry	29533-7	True		31789-1
+704	51808	Alpha-1	Joint Fluid	Chemistry	alpha 1 | synovial fluid joint | chemistry	15125-8	True	10.0	14616-7
+705	51823	Sodium, Joint Fluid	Joint Fluid	Chemistry	sodium joint fluid | synovial fluid joint | chemistry	32340-2	True		97608-4
+709	51819	Immunoelectrophoresis, Joint Fluid	Joint Fluid	Chemistry	immunoelectrophoresis joint fluid | synovial fluid joint | chemistry	13169-8	True		42601-5
+711	51813	Chloride, Joint Fluid	Joint Fluid	Chemistry	chloride joint fluid | synovial fluid joint | chemistry	32307-1	True		14350-3
+713	51820	Osmolality, Joint Fluid	Joint Fluid	Chemistry	osmolality joint fluid | synovial fluid joint | chemistry	2696-3	True		14950-0
+716	51811	Bicarbonate,Joint Fluid	Joint Fluid	Chemistry	bicarbonate joint fluid | synovial fluid joint | chemistry	22735-5	True		14423-8
+717	51840	Beta	Other Body Fluid	Chemistry	beta | body fluid | chemistry	17816-0	True	21.0	51831-6
+719	51869	Influenza A, Rapid Antigen	Other Body Fluid	Chemistry	influenza a rapid antigen | body fluid | chemistry	31859-2	True		44557-7
+720	51894	Strep A, Rapid Antigen	Other Body Fluid	Chemistry	strep a rapid antigen | body fluid | chemistry	78012-2	True	20.0	29208-6
+722	51858	HIV 1 Viral Load	Other Body Fluid	Chemistry	hiv 1 viral load | body fluid | chemistry	25836-8	True	33.0	29327-4
+723	51882	O & P	Other Body Fluid	Chemistry	o p | body fluid | chemistry	673-4	True		2706-0
+724	51865	Influenza A by PCR	Other Body Fluid	Chemistry	influenza a by pcr | body fluid | chemistry	34487-9	True		44569-2
+725	51841	Blood, Occult	Other Body Fluid	Chemistry	blood occult | body fluid | chemistry	2335-8	True		41277-5
+726	51876	L/S Ratio, Amniotic Fluid	Other Body Fluid	Chemistry	l s ratio amniotic fluid | body fluid | chemistry	14976-5	True		13404-9
+729	51895	Strep A, Rapid Antigen	Other Body Fluid	Chemistry	strep a rapid antigen | body fluid | chemistry	78012-2	True	20.0	29208-6
+730	51843	C. diff PCR	Other Body Fluid	Chemistry	c diff pcr | body fluid | chemistry	61367-9	True		33009-2
+732	51893	Staph aureus PCR	Other Body Fluid	Chemistry	staph aureus pcr | body fluid | chemistry	61404-0	True	40.0	106604-2
+733	51036	Lipase, Body Fluid	Other Body Fluid	Chemistry	lipase body fluid | body fluid | chemistry	15212-4	True	6.0	35316-9
+740	51870	Influenza A, Rapid Antigen	Other Body Fluid	Chemistry	influenza a rapid antigen | body fluid | chemistry	31859-2	True		44557-7
+743	51881	Norovirus Genogroup II	Other Body Fluid	Chemistry	norovirus genogroup ii | body fluid | chemistry	97532-6	True	6.0	105058-2
+745	51899	Trichomonas vaginalis	Other Body Fluid	Chemistry	trichomonas vaginalis | body fluid | chemistry	32766-8	True	7.0	90285-8
+749	51862	Immunoglobulin G, Body Fluid	Other Body Fluid	Chemistry	immunoglobulin g body fluid | body fluid | chemistry	15183-7	True	8.0	48997-1
+760	51035	LD, Body Fluid	Other Body Fluid	Chemistry	ld body fluid | body fluid | chemistry	2529-6	False		53133-5
+761	51833	AFP, Amniotic Fluid	Other Body Fluid	Chemistry	afp amniotic fluid | body fluid | chemistry	1832-5	True	24.0	50087-6
+763	51887	PEP, Body Fluid	Other Body Fluid	Chemistry	pep body fluid | body fluid | chemistry	88698-6	True		79135-0
+767	51872	Influenza B by PCR	Other Body Fluid	Chemistry	influenza b by pcr | body fluid | chemistry	40982-1	True		44569-2
+773	51874	Influenza B, Rapid Antigen	Other Body Fluid	Chemistry	influenza b rapid antigen | body fluid | chemistry	31864-2	True		44569-2
+778	51880	Norovirus Genogroup I	Other Body Fluid	Chemistry	norovirus genogroup i | body fluid | chemistry	97525-0	True	6.0	105058-2
+782	51837	Alpha-1	Other Body Fluid	Chemistry	alpha 1 | body fluid | chemistry	17812-9	True	15.0	29146-8
+784	51846	Chlamydia trachomatis	Other Body Fluid	Chemistry	chlamydia trachomatis | body fluid | chemistry	43304-5	True		14464-2
+785	51875	Influenza B, Rapid Antigen	Other Body Fluid	Chemistry	influenza b rapid antigen | body fluid | chemistry	80383-3	True		44569-2
+786	51855	DSPC, Amniotic Fluid	Other Body Fluid	Chemistry	dspc amniotic fluid | body fluid | chemistry	30165-5	True		53459-4
+794	51834	AFP, Body Fluid	Other Body Fluid	Chemistry	afp body fluid | body fluid | chemistry	11207-8	True		31217-3
+796	51888	PEP, Body Fluid, Gamma Region	Other Body Fluid	Chemistry	pep body fluid gamma region | body fluid | chemistry	17818-6	True	9.0	50147-8
+802	51873	Influenza B by PCR	Other Body Fluid	Chemistry	influenza b by pcr | body fluid | chemistry	40982-1	True		44569-2
+805	51864	Influenza A by PCR	Other Body Fluid	Chemistry	influenza a by pcr | body fluid | chemistry	34487-9	True		44569-2
+808	51879	Neisseria gonorrhoeae	Other Body Fluid	Chemistry	neisseria gonorrhoeae | body fluid | chemistry	43305-2	True	34.0	693-2
+809	51799	PEP, CSF, Gamma Region	Cerebrospinal Fluid	Chemistry	pep csf gamma region | cerebrospinal fluid csf | chemistry	2873-8	True		2879-5
+812	51795	Lactate Dehydrogenase, CSF	Cerebrospinal Fluid	Chemistry	lactate dehydrogenase csf | cerebrospinal fluid csf | chemistry	2528-8	False		60024-7
+815	51794	Immunoglobulin G, CSF	Cerebrospinal Fluid	Chemistry	immunoglobulin g csf | cerebrospinal fluid csf | chemistry	2464-6	True	50.0	42207-1
+818	51793	Immunoglobulin G, CSF	Cerebrospinal Fluid	Chemistry	immunoglobulin g csf | cerebrospinal fluid csf | chemistry	2464-6	True	50.0	42207-1
+822	51778	Alpha-1	Cerebrospinal Fluid	Chemistry	alpha 1 | cerebrospinal fluid csf | chemistry	13972-5	True	36.0	59564-5
+823	51779	Alpha-2	Cerebrospinal Fluid	Chemistry	alpha 2 | cerebrospinal fluid csf | chemistry	13975-8	True	16.0	26587-6
+831	51777	Albumin, CSF	Cerebrospinal Fluid	Chemistry	albumin csf | cerebrospinal fluid csf | chemistry	-56064	False		43711-1
+833	51798	PEP, CSF	Cerebrospinal Fluid	Chemistry	pep csf | cerebrospinal fluid csf | chemistry	13439-5	True		80168-8
+834	51786	Clostrid	Cerebrospinal Fluid	Chemistry	clostrid | cerebrospinal fluid csf | chemistry	77496-8	True		59474-7
+835	51797	Osmolality, CSF	Cerebrospinal Fluid	Chemistry	osmolality csf | cerebrospinal fluid csf | chemistry	2696-3	True		33274-2
+837	51791	HIV 1 Viral Load	Cerebrospinal Fluid	Chemistry	hiv 1 viral load | cerebrospinal fluid csf | chemistry	29541-0	True		50624-6
+840	51781	Beta	Cerebrospinal Fluid	Chemistry	beta | cerebrospinal fluid csf | chemistry	13976-6	True	34.0	26590-0
+852	51163	CD16/56%	Blood	Hematology	cd16 56% | blood serum plasma | hematology	18267-5	True	16.0	10437-2
+853	51201	Epinepherine	Blood	Hematology	epinepherine | blood serum plasma | hematology	2230-1	True	28.0	98197-7
+855	51254	Monocytes	Blood	Hematology	monocytes | blood serum plasma | hematology	5905-5	True	26.0	66143-9
+856	51259	Other Cells	Blood	Hematology	other cells | blood serum plasma | hematology	26471-3	True		40743-7
+859	52205	RetScat	Blood	Hematology	retscat | blood serum plasma | hematology	14196-0	True		47360-3
+861	52853	Factor XII	Blood	Hematology	factor xii | blood serum plasma | hematology	3232-6	True	8.0	3235-9
+865	51280	Reptilase Time	Blood	Hematology	reptilase time | blood serum plasma | hematology	6683-7	True		3245-8
+868	52138	Kct	Blood	Hematology	kct | blood serum plasma | hematology	13053-4	True		12812-4
+869	52154	P2Y12 Reaction Units	Blood	Hematology	p2y12 reaction units | blood serum plasma | hematology	49010-2	True		88050-0
+871	51189	CD57	Blood	Hematology	cd57 | blood serum plasma | hematology	8134-9	True	11.0	21017-9
+872	51205	Factor VII	Blood	Hematology	factor vii | blood serum plasma | hematology	3198-9	True	10.0	49870-9
+874	51279	Red Blood Cells	Blood	Hematology	red blood cells | blood serum plasma | hematology	789-8	True		57960-7
+878	51167	CD2	Blood	Hematology	cd2 | blood serum plasma | hematology	8118-2	True	6.0	51113-9
+882	52204	RBCDist	Blood	Hematology	rbcdist | blood serum plasma | hematology	788-0	True		18287-3
+883	51187	CD55	Blood	Hematology	cd55 | blood serum plasma | hematology	17175-1	True	7.0	49599-4
+886	52135	Immature Granulocytes	Blood	Hematology	immature granulocytes | blood serum plasma | hematology	38518-7	True	9.0	40715-5
+889	51224	Hemoglobin C	Blood	Hematology	hemoglobin c | blood serum plasma | hematology	4563-3	True		40545-6
+890	51276	Quantitative G6PD	Blood	Hematology	quantitative g6pd | blood serum plasma | hematology	32546-4	True		94231-8
+891	52082	Aspirin Reactivity	Blood	Hematology	aspirin reactivity | blood serum plasma | hematology	53814-0	True		43867-1
+892	52096	Chloroacetate	Blood	Hematology	chloroacetate | blood serum plasma | hematology	10780-5	True		35119-7
+894	52146	Naphtol Acetate Stain	Blood	Hematology	naphtol acetate stain | blood serum plasma | hematology	10765-6	True	10.0	10801-9
+896	51180	CD4 Cells, Percent	Blood	Hematology	cd4 cells percent | blood serum plasma | hematology	8123-2	True		17101-7
+897	52077	Acidserum	Blood	Hematology	acidserum | blood serum plasma | hematology	3084-1	True		13533-5
+898	52102	Crenated Cells	Blood	Hematology	crenated cells | blood serum plasma | hematology	7790-9	True		40743-7
+899	52103	Cross Imm	Blood	Hematology	cross imm | blood serum plasma | hematology	34550-4	True		1250-0
+902	52159	Platelet Aggregation	Blood	Hematology	platelet aggregation | blood serum plasma | hematology	21027-8	True	44.0	49010-2
+903	51135	ADP	Blood	Hematology	adp | blood serum plasma | hematology	1724-4	True		8059-8
+904	51153	CD103	Blood	Hematology	cd103 | blood serum plasma | hematology	17100-9	True	14.0	51217-8
+906	52203	RBCAgg	Blood	Hematology	rbcagg | blood serum plasma | hematology	51638-5	True		999-3
+907	52208	BasoFlg	Blood	Hematology	basoflg | blood serum plasma | hematology	704-7	True	10.0	43897-8
+908	51143	Atypical Lymphocytes	Blood	Hematology	atypical lymphocytes | blood serum plasma | hematology	13046-8	True		30412-1
+911	51196	D-Dimer	Blood	Hematology	d dimer | blood serum plasma | hematology	48065-7	True	15.0	91556-1
+913	52173	Red Blood Cell Enzyme	Blood	Hematology	red blood cell enzyme | blood serum plasma | hematology	72695-0	True	30.0	79464-4
+915	51154	CD117	Blood	Hematology	cd117 | blood serum plasma | hematology	17107-4	True	25.0	51184-0
+916	52115	Fibrinoge	Blood	Hematology	fibrinoge | blood serum plasma | hematology	3255-7	True	8.0	16859-1
+919	51177	CD33	Blood	Hematology	cd33 | blood serum plasma | hematology	8102-6	True	9.0	103161-6
+920	51178	CD34	Blood	Hematology	cd34 | blood serum plasma | hematology	8125-7	True	13.0	51165-9
+921	51217	Glyco A	Blood	Hematology	glyco a | blood serum plasma | hematology	42502-5	True		100744-2
+922	51244	Lymphocytes	Blood	Hematology	lymphocytes | blood serum plasma | hematology	736-9	True	39.0	107155-4
+924	52174	Reptilase Time, Control	Blood	Hematology	reptilase time control | blood serum plasma | hematology	5942-8	True		3245-8
+927	51169	CD20 %	Blood	Hematology	cd20 % | blood serum plasma | hematology	8119-0	True	18.0	31127-4
+928	51227	Hemogloblin S	Blood	Hematology	hemogloblin s | blood serum plasma | hematology	4625-0	True		10762-3
+933	52219	WBCScat	Blood	Hematology	wbcscat | blood serum plasma | hematology	6690-2	True	33.0	4597-1
+936	51245	Lymphocytes, Percent	Blood	Hematology	lymphocytes percent | blood serum plasma | hematology	736-9	True	31.0	107155-4
+937	52095	CD62	Blood	Hematology	cd62 | blood serum plasma | hematology	32855-9	True	31.0	51053-7
+940	52178	SCT - Normalized Ratio	Blood	Hematology	sct normalized ratio | blood serum plasma | hematology	66736-0	True	13.0	88736-4
+941	52187	Thrombin Time	Blood	Hematology	thrombin time | blood serum plasma | hematology	3243-3	True	49.0	21032-8
+944	52190	Tissue Thromboplastin Inhibitor	Blood	Hematology	tissue thromboplastin inhibitor | blood serum plasma | hematology	50376-3	False		96453-6
+945	51132	Absolute CD8 Count	Blood	Hematology	absolute cd8 count | blood serum plasma | hematology	14135-8	True	40.0	95200-2
+946	51140	Antithrombin	Blood	Hematology	antithrombin | blood serum plasma | hematology	27811-9	True	13.0	3174-0
+947	51141	APT Test	Blood	Hematology	apt test | blood serum plasma | hematology	4632-6	True		13058-3
+948	51212	Fetal Hemoglobin	Blood	Hematology	fetal hemoglobin | blood serum plasma | hematology	4576-5	True		61180-6
+949	51214	Fibrinogen, Functional	Blood	Hematology	fibrinogen functional | blood serum plasma | hematology	3255-7	True	9.0	16859-1
+950	51235	Inhibitor Screen	Blood	Hematology	inhibitor screen | blood serum plasma | hematology	40744-5	True	20.0	80198-5
+952	52139	LE Prep	Blood	Hematology	le prep | blood serum plasma | hematology	13507-9	True		1118-9
+953	52210	LeftShf	Blood	Hematology	leftshf | blood serum plasma | hematology	30411-3	True		75376-4
+954	51270	Protein C, Antigen	Blood	Hematology	protein c antigen | blood serum plasma | hematology	27820-0	True	19.0	4671-4
+955	52091	CD52	Blood	Hematology	cd52 | blood serum plasma | hematology	17172-8	True	14.0	53639-1
+956	52111	Echinocytes	Blood	Hematology	echinocytes | blood serum plasma | hematology	7790-9	True		46184-8
+957	51202	Factor II	Blood	Hematology	factor ii | blood serum plasma | hematology	3289-6	True		10522-1
+958	51234	Immunophenotyping	Blood	Hematology	immunophenotyping | blood serum plasma | hematology	55230-7	False		113567-2
+959	51255	Myelocytes	Blood	Hematology	myelocytes | blood serum plasma | hematology	26498-6	True		66136-3
+962	52200	PltDist	Blood	Hematology	pltdist | blood serum plasma | hematology	32207-3	True		13058-3
+963	52206	RetFlg	Blood	Hematology	retflg | blood serum plasma | hematology	4679-7	True		20508-8
+964	51208	Factor X	Blood	Hematology	factor x | blood serum plasma | hematology	3218-5	True	13.0	3221-9
+965	51226	Hemogloblin A	Blood	Hematology	hemogloblin a | blood serum plasma | hematology	4546-8	True		10762-3
+966	52107	dRVVT - Confirmation	Blood	Hematology	drvvt confirmation | blood serum plasma | hematology	50410-0	True	33.0	53221-8
+968	52786	Bleeding Time	Blood	Hematology	bleeding time | blood serum plasma | hematology	11067-6	True	19.0	40088-7
+969	51146	Basophils	Blood	Hematology	basophils | blood serum plasma | hematology	706-2	True	22.0	44018-0
+970	51182	CD41	Blood	Hematology	cd41 | blood serum plasma | hematology	17148-8	True	14.0	51445-5
+973	52116	Fibrinogen	Blood	Hematology	fibrinogen | blood serum plasma | hematology	3255-7	True	9.0	16859-1
+975	52172	RDW-SD	Blood	Hematology	red cell distribution width sd | blood serum plasma | hematology	21000-5	False		115742-9
+976	52192	Trap Stain	Blood	Hematology	trap stain | blood serum plasma | hematology	11020-5	True	9.0	32699-1
+977	51210	Factor XII	Blood	Hematology	factor xii | blood serum plasma | hematology	3232-6	True	8.0	3235-9
+979	51249	MCHC	Blood	Hematology	mean corpuscular hemoglobin concentration | blood serum plasma | hematology	786-4	True		76141-1
+981	51281	Reptilase Time Control	Blood	Hematology	reptilase time control | blood serum plasma | hematology	5942-8	True		3245-8
+983	52220	wbcp	Blood	Hematology	wbcp | blood serum plasma | hematology	26471-3	True		61179-8
+984	51174	CD3 %	Blood	Hematology	cd3 % | blood serum plasma | hematology	8124-0	True	29.0	81756-9
+985	51176	CD3 Cells, Percent	Blood	Hematology	cd3 cells percent | blood serum plasma | hematology	8124-0	True	15.0	106920-2
+986	51269	Promyelocytes	Blood	Hematology	promyelocytes | blood serum plasma | hematology	783-1	True	7.0	66135-5
+993	52948	Thrombin	Blood	Hematology	thrombin | blood serum plasma | hematology	3243-3	True	13.0	40457-4
+995	51181	CD4/CD8 Ratio	Blood	Hematology	cd4 cd8 ratio | blood serum plasma | hematology	54218-3	True		95200-2
+996	51203	Factor IX	Blood	Hematology	factor ix | blood serum plasma | hematology	3187-2	True	12.0	3189-8
+1000	52201	PltScat	Blood	Hematology	pltscat | blood serum plasma | hematology	777-3	True		75513-2
+1001	51158	CD14	Blood	Hematology	cd14 | blood serum plasma | hematology	8111-7	True	11.0	94554-3
+1002	51168	CD20	Blood	Hematology	cd20 | blood serum plasma | hematology	8119-0	True		32773-4
+1003	51237	INR(PT)	Blood	Hematology	international normalized ratio pt | blood serum plasma | hematology	6301-6	True		5714-1
+1004	51295	TdT	Blood	Hematology	tdt | blood serum plasma | hematology	2983-5	True		13058-3
+1006	52108	dRVVT - Normalized Ratio	Blood	Hematology	drvvt normalized ratio | blood serum plasma | hematology	97642-3	True	17.0	75512-4
+1009	51164	CD19	Blood	Hematology	cd19 | blood serum plasma | hematology	8117-4	True	15.0	51219-4
+1012	51278	Red Blood Cell Fragments	Blood	Hematology	red blood cell fragments | blood serum plasma | hematology	800-3	True		10373-9
+1014	52094	CD61	Blood	Hematology	cd61 | blood serum plasma | hematology	20478-4	True	10.0	21018-7
+1015	52124	G6pd Spec	Blood	Hematology	g6pd spec | blood serum plasma | hematology	32546-4	True		94231-8
+1017	52212	MonoFlg	Blood	Hematology	monoflg | blood serum plasma | hematology	5905-5	True		40702-3
+1018	52213	NRBCFlg	Blood	Hematology	nrbcflg | blood serum plasma | hematology	771-6	True		68965-3
+1019	52858	Fibrin Degradation Products	Blood	Hematology	fibrin degradation products | blood serum plasma | hematology	30226-5	True	6.0	29263-1
+1020	51157	CD138	Blood	Hematology	cd138 | blood serum plasma | hematology	42869-8	True	34.0	51184-0
+1021	51171	CD22	Blood	Hematology	cd22 | blood serum plasma | hematology	14017-8	True	26.0	21013-8
+1025	51211	Factor XIII	Blood	Hematology	factor xiii | blood serum plasma | hematology	27815-0	True	8.0	10522-1
+1026	52164	PT Mean	Blood	Hematology	pt mean | blood serum plasma | hematology	5902-2	True	7.0	80172-0
+1027	52199	FragFlg	Blood	Hematology	fragflg | blood serum plasma | hematology	800-3	True		87832-2
+1028	52218	IG Flg	Blood	Hematology	ig flg | blood serum plasma | hematology	34550-4	True		13312-4
+1029	52840	Factor IX	Blood	Hematology	factor ix | blood serum plasma | hematology	3188-0	True	6.0	3189-8
+1030	51136	Alpha Antiplasmin	Blood	Hematology	alpha antiplasmin | blood serum plasma | hematology	27810-1	True	17.0	5967-5
+1032	51195	Collagen	Blood	Hematology	collagen | blood serum plasma | hematology	78685-5	True	6.0	16647-0
+1033	52087	CD15/56	Blood	Hematology	cd15 56 | blood serum plasma | hematology	20402-4	True		51187-3
+1035	52202	PltClmp	Blood	Hematology	pltclmp | blood serum plasma | hematology	7796-6	True		48329-7
+1036	51183	CD45	Blood	Hematology	cd45 | blood serum plasma | hematology	8130-7	True	6.0	107156-2
+1039	52101	Cr	Blood	Hematology	cr | blood serum plasma | hematology	38483-4	True		101066-9
+1044	52844	Factor VII	Blood	Hematology	factor vii | blood serum plasma | hematology	3198-9	True	10.0	49870-9
+1046	51198	Envelope Cells	Blood	Hematology	envelope cells | blood serum plasma | hematology	681-7	True		40743-7
+1047	51222	Hemoglobin	Blood	Hematology	hemoglobin | blood serum plasma | hematology	718-7	True	43.0	10346-5
+1051	51243	Lupus Anticoagulant	Blood	Hematology	lupus anticoagulant | blood serum plasma | hematology	3281-3	False		75514-0
+1052	51251	Metamyelocytes	Blood	Hematology	metamyelocytes | blood serum plasma | hematology	28541-1	True	17.0	66137-1
+1053	51285	Reticulocyte, Cellular Hemoglobin	Blood	Hematology	reticulocyte cellular hemoglobin | blood serum plasma | hematology	76686-5	True	11.0	73895-5
+1055	52132	HIT-Ab Numerical Result	Blood	Hematology	hit ab numerical result | blood serum plasma | hematology	45155-9	True		82414-4
+1056	52177	SCT - Confirmation	Blood	Hematology	sct confirmation | blood serum plasma | hematology	66736-0	True		65333-7
+1057	52838	Factor II	Blood	Hematology	factor ii | blood serum plasma | hematology	3289-6	True		10522-1
+1058	51131	Absolute CD4 Count	Blood	Hematology	absolute cd4 count | blood serum plasma | hematology	24467-3	True		26571-0
+1061	52088	CD 1a	Blood	Hematology	cd 1a | blood serum plasma | hematology	20476-8	True		51016-4
+1064	52207	TurbHbI	Blood	Hematology	turbhbi | blood serum plasma | hematology	718-7	True		40681-9
+1065	52842	Factor V	Blood	Hematology	factor v | blood serum plasma | hematology	3193-0	True	10.0	3194-8
+1068	51223	Hemoglobin A2	Blood	Hematology	hemoglobin a2 | blood serum plasma | hematology	4551-8	True		27345-8
+1072	51298	Von Willebrand Factor Activity	Blood	Hematology	von willebrand factor activity | blood serum plasma | hematology	6014-5	True	17.0	73978-9
+1073	52125	Glutathione	Blood	Hematology	glutathione | blood serum plasma | hematology	2383-8	True	7.0	2381-2
+1074	52157	Plasma Hemoglobin	Blood	Hematology	plasma hemoglobin | blood serum plasma | hematology	721-1	True		10346-5
+1076	52214	AbnLymp	Blood	Hematology	abnlymp | blood serum plasma | hematology	30412-1	True		7398-1
+1077	52846	Factor VIII	Blood	Hematology	factor viii | blood serum plasma | hematology	3209-4	True	18.0	10521-3
+1080	51302	Young Cells	Blood	Hematology	young cells | blood serum plasma | hematology	55433-7	True	26.0	40715-5
+1082	52122	Fsp	Blood	Hematology	fsp | blood serum plasma | hematology	30226-5	True		101084-2
+1084	52170	 Rbc	Blood	Hematology	red blood cells | blood serum plasma | hematology	789-8	True		57960-7
+1086	52851	Factor XI	Blood	Hematology	factor xi | blood serum plasma | hematology	3226-8	True	15.0	3229-2
+1087	52855	Factor XIII	Blood	Hematology	factor xiii | blood serum plasma | hematology	3240-9	True	12.0	10522-1
+1088	51156	CD13	Blood	Hematology	cd13 | blood serum plasma | hematology	8110-9	True	17.0	51184-0
+1090	52097	Circ Ab	Blood	Hematology	circ ab | blood serum plasma | hematology	34550-4	True		943-1
+1092	52112	Euglobulin Lysis	Blood	Hematology	euglobulin lysis | blood serum plasma | hematology	3244-1	True		40605-8
+1093	52216	BlasFlg	Blood	Hematology	blasflg | blood serum plasma | hematology	30376-8	True		80612-5
+1094	51213	Fibrin Degradation Products	Blood	Hematology	fibrin degradation products | blood serum plasma | hematology	30226-5	True	6.0	29263-1
+1095	51257	Nucleated Red Cells	Blood	Hematology	nucleated red cells | blood serum plasma | hematology	58413-6	True	19.0	40630-6
+1096	51300	WBC Count	Blood	Hematology	white blood cells count | blood serum plasma | hematology	6690-2	True	31.0	51386-1
+1098	52105	Direct Antiplatelet Antibodies	Blood	Hematology	direct antiplatelet antibodies | blood serum plasma | hematology	24374-1	True		43869-7
+1099	52123	G6PD, Qualitative	Blood	Hematology	g6pd qualitative | blood serum plasma | hematology	2356-4	True	15.0	94231-8
+1100	52131	HIT-Ab Interpreted Result	Blood	Hematology	hit ab interpreted result | blood serum plasma | hematology	73816-1	True		1270-8
+1101	52179	SCT - Screen	Blood	Hematology	sct screen | blood serum plasma | hematology	66736-0	True		897-9
+1104	51200	Eosinophils	Blood	Hematology	eosinophils | blood serum plasma | hematology	713-8	True	21.0	32173-7
+1105	51266	Platelet Smear	Blood	Hematology	platelet smear | blood serum plasma | hematology	9317-9	True		60455-3
+1107	52140	LS	Blood	Hematology	ls | blood serum plasma | hematology	34571-0	True		1214-6
+1108	52849	Factor X	Blood	Hematology	factor x | blood serum plasma | hematology	3218-5	True	13.0	3221-9
+1109	51149	Bleeding Time	Blood	Hematology	bleeding time | blood serum plasma | hematology	11067-6	True	19.0	40088-7
+1113	52175	Ristocetin Response	Blood	Hematology	ristocetin response | blood serum plasma | hematology	6014-5	True		56027-6
+1115	52198	ErytFlg	Blood	Hematology	erytflg | blood serum plasma | hematology	789-8	True	28.0	34446-5
+1116	51144	Bands	Blood	Hematology	bands | blood serum plasma | hematology	26508-2	True		48422-0
+1117	51218	Granulocyte Count	Blood	Hematology	granulocyte count | blood serum plasma | hematology	30394-1	True	7.0	20482-6
+1119	51238	Kappa	Blood	Hematology	kappa | blood serum plasma | hematology	17096-9	True	15.0	40635-5
+1120	51239	Lambda	Blood	Hematology	lambda | blood serum plasma | hematology	17224-7	True	24.0	74863-2
+1121	51256	Neutrophils	Blood	Hematology	neutrophils | blood serum plasma | hematology	770-8	True		18319-4
+1122	51297	Thrombin	Blood	Hematology	thrombin | blood serum plasma | hematology	3243-3	True	13.0	40457-4
+1123	52104	Cryoglob	Blood	Hematology	cryoglob | blood serum plasma | hematology	5117-7	True	17.0	40580-3
+1129	51225	Hemoglobin F	Blood	Hematology	hemoglobin f | blood serum plasma | hematology	4576-5	True	31.0	9749-3
+1130	51286	Ristocetin	Blood	Hematology	ristocetin | blood serum plasma | hematology	18975-3	True	27.0	78686-3
+1132	51172	CD23	Blood	Hematology	cd23 | blood serum plasma | hematology	14018-6	True	8.0	25165-2
+1133	51190	CD59	Blood	Hematology	cd59 | blood serum plasma | hematology	17177-7	True	6.0	33664-4
+1137	51165	CD19 %	Blood	Hematology	cd19 % | blood serum plasma | hematology	8117-4	True	7.0	17829-3
+1138	51250	MCV	Blood	Hematology	mean corpuscular volume | blood serum plasma | hematology	787-2	True		76141-1
+1141	52078	Antithrombin III	Blood	Hematology	antithrombin iii | blood serum plasma | hematology	27811-9	True	10.0	3174-0
+1142	52165	PTT Control	Blood	Hematology	partial thromboplastin time control | blood serum plasma | hematology	13488-2	True		52767-1
+1143	52166	PTT-LA	Blood	Hematology	partial thromboplastin time la | blood serum plasma | hematology	34571-0	True		52767-1
+1145	51242	LUC	Blood	Hematology	luc | blood serum plasma | hematology	26463-0	True		51982-7
+1146	51263	Plasma Cells	Blood	Hematology	plasma cells | blood serum plasma | hematology	13047-6	True	25.0	40743-7
+1147	51275	PTT	Blood	Hematology	partial thromboplastin time | blood serum plasma | hematology	14979-9	True		52767-1
+1151	51204	Factor V	Blood	Hematology	factor v | blood serum plasma | hematology	3193-0	True	10.0	3194-8
+1154	52167	PTT mea	Blood	Hematology	partial thromboplastin time mea | blood serum plasma | hematology	5899-0	True		52767-1
+1155	52889	Lupus Anticoagulant	Blood	Hematology	lupus anticoagulant | blood serum plasma | hematology	3281-3	False		75514-0
+1156	52929	Reptilase Time	Blood	Hematology	reptilase time | blood serum plasma | hematology	6683-7	True		3245-8
+1160	52209	EosFlg	Blood	Hematology	eosflg | blood serum plasma | hematology	711-2	True		15061-5
+1163	51209	Factor XI	Blood	Hematology	factor xi | blood serum plasma | hematology	3226-8	True	15.0	3229-2
+1164	51228	Heparin	Blood	Hematology	heparin | blood serum plasma | hematology	66483-9	True	9.0	40723-9
+1165	52090	CD42	Blood	Hematology	cd42 | blood serum plasma | hematology	19122-1	True	26.0	51332-5
+1166	52149	NFletcher	Blood	Hematology	nfletcher | blood serum plasma | hematology	6005-3	True		28077-6
+1167	52151	NRBC	Blood	Hematology	nrbc | blood serum plasma | hematology	34188-3	True		914-2
+1168	52211	LymFlg	Blood	Hematology	lymflg | blood serum plasma | hematology	731-0	True	24.0	98022-7
+1170	51193	CD71	Blood	Hematology	cd71 | blood serum plasma | hematology	8136-4	True	12.0	50310-2
+1172	52079	ASA Tol	Blood	Hematology	asa tol | blood serum plasma | hematology	3306-8	True		21567-3
+1175	51148	Blasts	Blood	Hematology	blasts | blood serum plasma | hematology	26446-5	True		44017-2
+1176	51192	CD7	Blood	Hematology	cd7 | blood serum plasma | hematology	8135-6	True	7.0	9563-8
+1177	51206	Factor VIII	Blood	Hematology	factor viii | blood serum plasma | hematology	3209-4	True	18.0	10521-3
+1178	51248	MCH	Blood	Hematology	mean corpuscular hemoglobin | blood serum plasma | hematology	785-6	True		76141-1
+1181	51301	White Blood Cells	Blood	Hematology	white blood cells | blood serum plasma | hematology	6690-2	True		40743-7
+1185	52923	PTT	Blood	Hematology	partial thromboplastin time | blood serum plasma | hematology	3173-2	True		52767-1
+1186	51173	CD25	Blood	Hematology	cd25 | blood serum plasma | hematology	8121-6	True	8.0	31123-3
+1187	51194	CD8 Cells, Percent	Blood	Hematology	cd8 cells percent | blood serum plasma | hematology	8101-8	True	34.0	51405-9
+1191	52134	IG	Blood	Hematology	ig | blood serum plasma | hematology	34550-4	True		44585-8
+1196	51460	Blood, Occult	Stool	Hematology	blood occult | stool feces | hematology	2335-8	True	21.0	77353-1
+1198	51476	Epithelial Cells	Urine	Hematology	epithelial cells | urine | hematology	5787-7	True	6.0	20453-7
+1202	51491	pH	Urine	Hematology	ph | urine | hematology	5803-2	True	6.0	50560-2
+1203	51479	Granular Casts	Urine	Hematology	granular casts | urine | hematology	5793-5	True	10.0	32176-0
+1204	51502	Trichomonas	Urine	Hematology	trichomonas | urine | hematology	33905-1	True	8.0	32724-7
+1206	52408	Bacturia	Urine	Hematology	bacturia | urine | hematology	630-4	True		53963-5
+1208	51467	Broad Casts	Urine	Hematology	broad casts | urine | hematology	18487-9	True	6.0	31999-6
+1211	51501	Transitional Epithelial Cells	Urine	Hematology	transitional epithelial cells | urine | hematology	30089-7	True	6.0	8249-5
+1219	51514	Urobilinogen	Urine	Hematology	urobilinogen | urine | hematology	20405-7	True	7.0	13658-0
+1221	51478	Glucose	Urine	Hematology	glucose | urine | hematology	5792-7	True	17.0	2349-9
+1227	51463	Bacteria	Urine	Hematology	bacteria | urine | hematology	5769-5	True	7.0	25145-4
+1238	52413	Leuks	Urine	Hematology	leuks | urine | hematology	5821-4	True	18.0	33768-3
+1240	51482	Hyaline Casts	Urine	Hematology	hyaline casts | urine | hematology	5796-8	True	10.0	44382-0
+1242	52410	Fatty Casts	Urine	Hematology	fatty casts | urine | hematology	5789-3	True	6.0	25159-5
+1251	51490	Oval Fat Body	Urine	Hematology	oval fat body | urine | hematology	5788-5	True	6.0	53354-7
+1252	52414	LEUKS	Urine	Hematology	leuks | urine | hematology	5821-4	True	18.0	33768-3
+1253	51475	Epithelial Casts	Urine	Hematology	epithelial casts | urine | hematology	5786-9	True	6.0	25157-9
+1256	51484	Ketone	Urine	Hematology	ketone | urine | hematology	5797-6	True	6.0	57734-6
+1261	51519	Yeast	Urine	Hematology	yeast | urine | hematology	5822-2	True	11.0	41865-7
+1266	51471	Cellular Cast	Urine	Hematology	cellular cast | urine | hematology	38995-7	True	6.0	34173-5
+1269	51513	Urine Specimen Type	Urine	Hematology	urine specimen type | urine | hematology	19159-3	True		17783-2
+1270	51515	Waxy Casts	Urine	Hematology	waxy casts | urine | hematology	5819-8	True	7.0	33862-4
+1271	51507	Urine Casts, Other	Urine	Hematology	urine casts other | urine | hematology	9842-6	True	48.0	31999-6
+1272	51516	WBC	Urine	Hematology	white blood cells | urine | hematology	5821-4	True	12.0	20455-2
+1274	52417	Pku	Urine	Hematology	pku | urine | hematology	29571-7	True		2809-2
+1276	51486	Leukocytes	Urine	Hematology	leukocytes | urine | hematology	20455-2	True	6.0	53316-6
+1280	52063	Polys#	Ascites	Hematology	polys | peritoneal fluid ascites | hematology	35005-8	True	50.0	32038-2
+1282	51123	Other	Ascites	Hematology	other | peritoneal fluid ascites | hematology	30409-7	True		32038-2
+1286	51125	Polys	Ascites	Hematology	polys | peritoneal fluid ascites | hematology	26520-7	True		32038-2
+1287	51110	Atypical Lymphocytes	Ascites	Hematology	atypical lymphocytes | peritoneal fluid ascites | hematology	33369-0	True	45.0	35097-5
+1288	52062	Plasma#	Ascites	Hematology	plasma | peritoneal fluid ascites | hematology	35006-6	True		14660-5
+1291	51120	Monocytes	Ascites	Hematology	monocytes | peritoneal fluid ascites | hematology	26488-7	True	13.0	68421-7
+1299	51115	Hematocrit, Ascites	Ascites	Hematology	hematocrit ascites | peritoneal fluid ascites | hematology	11153-4	True		107175-2
+1301	52055	Hyperseg	Ascites	Hematology	hyperseg | peritoneal fluid ascites | hematology	33384-9	True	35.0	90268-4
+1302	52061	Nuc Rbcs#	Ascites	Hematology	nuc rbcs | peritoneal fluid ascites | hematology	26460-6	True	17.0	70171-4
+1303	52053	Histio#	Ascites	Hematology	histio | peritoneal fluid ascites | hematology	35057-9	True		90268-4
+1305	52048	Atyps#	Ascites	Hematology	atyps | peritoneal fluid ascites | hematology	35041-3	True		32038-2
+1308	51112	Basophils	Ascites	Hematology	basophils | peritoneal fluid ascites | hematology	35069-4	True	6.0	44044-6
+1309	52058	Metas#	Ascites	Hematology	metas | peritoneal fluid ascites | hematology	26476-2	True		14660-5
+1310	52056	Hyperseg#	Ascites	Hematology	hyperseg | peritoneal fluid ascites | hematology	35010-8	True	32.0	90268-4
+1313	51124	Plasma	Ascites	Hematology	plasma | peritoneal fluid ascites | hematology	40518-3	True	21.0	14660-5
+1314	52049	Bands#	Ascites	Hematology	bands | peritoneal fluid ascites | hematology	35014-0	True		32038-2
+1315	51121	Myelocytes	Ascites	Hematology	myelocytes | peritoneal fluid ascites | hematology	17800-4	True		32038-2
+1316	51448	Mesothelial Cells	Pleural	Hematology	mesothelial cells | pleural fluid | hematology	30431-1	True	7.0	68416-7
+1317	52375	Atyps#	Pleural	Hematology	atyps | pleural fluid | hematology	35042-1	True	26.0	794-8
+1318	52388	Plasma#	Pleural	Hematology	plasma | pleural fluid | hematology	35006-6	True		62251-4
+1319	51453	Other	Pleural	Hematology	other | pleural fluid | hematology	30408-9	True		68430-8
+1324	51455	Polys	Pleural	Hematology	polys | pleural fluid | hematology	26519-9	True		19185-8
+1328	51440	Atypical Lymphocytes	Pleural	Hematology	atypical lymphocytes | pleural fluid | hematology	33370-8	True	11.0	35098-3
+1333	51450	Monos	Pleural	Hematology	monos | pleural fluid | hematology	33362-5	True	20.0	68422-5
+1342	51459	Young Cells	Pleural	Hematology	young cells | pleural fluid | hematology	55433-7	True		62251-4
+1343	52383	Hypersegmented Neutrophils	Pleural	Hematology	hypersegmented neutrophils | pleural fluid | hematology	33385-6	True	6.0	765-8
+1344	52389	Polys#	Pleural	Hematology	polys | pleural fluid | hematology	35000-9	True		19185-8
+1345	51456	Promyelocytes	Pleural	Hematology	promyelocytes | pleural fluid | hematology	17799-8	True	6.0	66135-5
+1348	51447	Macrophages	Pleural	Hematology	macrophages | pleural fluid | hematology	40520-9	True	7.0	32194-3
+1349	51451	Myelocytes	Pleural	Hematology	myelocytes | pleural fluid | hematology	17800-4	True		32037-4
+1350	52380	Histiocyte#	Pleural	Hematology	histiocyte | pleural fluid | hematology	35057-9	True	49.0	40519-1
+1351	52376	Bands#	Pleural	Hematology	bands | pleural fluid | hematology	35014-0	True		99604-1
+1352	52385	Metas#	Pleural	Hematology	metas | pleural fluid | hematology	35031-4	True		14349-5
+1357	52324	CD62	Bone Marrow	Hematology	cd62 | bone marrow | hematology	32855-9	True		51052-9
+1360	52331	TCR Alpha-Beta	Bone Marrow	Hematology	tcr alpha beta | bone marrow | hematology	32860-9	True	8.0	46960-1
+1379	51308	CD138	Bone Marrow	Hematology	cd138 | bone marrow | hematology	42870-6	True	16.0	51183-2
+1380	51328	CD56	Bone Marrow	Hematology	cd56 | bone marrow | hematology	51280-6	True	14.0	51347-3
+1384	52319	CD 1a	Bone Marrow	Hematology	cd 1a | bone marrow | hematology	52874-5	True	23.0	106957-4
+1387	51305	CD117	Bone Marrow	Hematology	cd117 | bone marrow | hematology	42866-4	True	8.0	51183-2
+1389	51323	CD4	Bone Marrow	Hematology	cd4 | bone marrow | hematology	32533-2	True	34.0	107035-8
+1390	51336	Glyco A	Bone Marrow	Hematology	glyco a | bone marrow | hematology	55864-3	True		35686-5
+1392	51334	CD8	Bone Marrow	Hematology	cd8 | bone marrow | hematology	32535-7	True	7.0	51403-4
+1398	52332	TCR Gamma-Delta	Bone Marrow	Hematology	tcr gamma delta | bone marrow | hematology	32861-7	True	6.0	50976-0
+1399	51337	HLA-DR	Bone Marrow	Hematology	hla dr | bone marrow | hematology	51380-4	True		13304-1
+1402	51333	CD71	Bone Marrow	Hematology	cd71 | bone marrow | hematology	21169-8	True		35641-0
+1403	51338	Immunophenotyping	Bone Marrow	Hematology	immunophenotyping | bone marrow | hematology	55230-7	False		74223-9
+1408	51319	CD3	Bone Marrow	Hematology	cd3 | bone marrow | hematology	32529-0	True	14.0	107080-4
+1409	51341	Lambda	Bone Marrow	Hematology	lambda | bone marrow | hematology	20618-5	True		104322-3
+1413	51315	CD20	Bone Marrow	Hematology	cd20 | bone marrow | hematology	51115-4	True	13.0	42608-0
+1417	52305	Myelocytes	Joint Fluid	Hematology	myelocytes | synovial fluid joint | hematology	17800-4	True		32039-0
+1419	52311	Promyelocytes	Joint Fluid	Hematology	promyelocytes | synovial fluid joint | hematology	17799-8	True	11.0	32142-2
+1425	51375	Lymphocytes	Joint Fluid	Hematology	lymphocytes | synovial fluid joint | hematology	26483-8	True	8.0	32697-5
+1426	52297	Histio#	Joint Fluid	Hematology	histio | synovial fluid joint | hematology	35057-9	True		32039-0
+1430	52291	Atyps#	Joint Fluid	Hematology	atyps | synovial fluid joint | hematology	35044-7	True		32039-0
+1432	51383	RBC, Joint Fluid	Joint Fluid	Hematology	red blood cells joint fluid | synovial fluid joint | hematology	26458-0	True	7.0	18290-7
+1437	51379	Monocytes	Joint Fluid	Hematology	monocytes | synovial fluid joint | hematology	17835-0	True	8.0	30145-7
+1438	51365	Atypical Lymphocytes	Joint Fluid	Hematology	atypical lymphocytes | synovial fluid joint | hematology	33371-6	True	17.0	35048-8
+1439	51371	Joint Crystals, Comment	Joint Fluid	Hematology	joint crystals comment | synovial fluid joint | hematology	14271-1	True	43.0	38458-6
+1440	52306	Myelos#	Joint Fluid	Hematology	myelos | synovial fluid joint | hematology	35016-5	True	46.0	32039-0
+1443	52301	Lining Cell	Joint Fluid	Hematology	lining cell | synovial fluid joint | hematology	35651-9	True	16.0	21550-9
+1447	51378	Metamyelocytes	Joint Fluid	Hematology	metamyelocytes | synovial fluid joint | hematology	17801-2	True	6.0	32039-0
+1449	52308	Plasma#	Joint Fluid	Hematology	plasma | synovial fluid joint | hematology	35006-6	True		40492-1
+1452	52310	Promyelo#	Joint Fluid	Hematology	promyelo | synovial fluid joint | hematology	34996-9	True	6.0	88235-7
+1454	52309	Polys#	Joint Fluid	Hematology	polys | synovial fluid joint | hematology	35004-1	True	28.0	32039-0
+1457	51382	Polys	Joint Fluid	Hematology	polys | synovial fluid joint | hematology	26522-3	True	48.0	32039-0
+1459	51381	Other	Joint Fluid	Hematology	other | synovial fluid joint | hematology	30410-5	True		32039-0
+1461	52303	Metas#	Joint Fluid	Hematology	metas | synovial fluid joint | hematology	35031-4	True		104652-3
+1467	51409	CD4/CD8 Ratio	Other Body Fluid	Hematology	cd4 cd8 ratio | body fluid | hematology	18266-7	True		95200-2
+1470	52339	Blasts	Other Body Fluid	Hematology	blasts | body fluid | hematology	26448-1	True	25.0	44017-2
+1474	51427	Lymphocytes	Other Body Fluid	Hematology	lymphocytes | body fluid | hematology	11031-2	True	15.0	26476-2
+1476	52349	Chloroac	Other Body Fluid	Hematology	chloroac | body fluid | hematology	32814-6	True		29214-4
+1477	51385	Atypical Lymphocytes	Other Body Fluid	Hematology	atypical lymphocytes | body fluid | hematology	30417-0	True		35046-2
+1478	52358	Lining Cell	Other Body Fluid	Hematology	lining cell | body fluid | hematology	35477-9	True	9.0	32035-8
+1479	51432	Myelocytes	Other Body Fluid	Hematology	myelocytes | body fluid | hematology	17800-4	True	11.0	35016-5
+1484	51421	Glyco A	Other Body Fluid	Hematology	glyco a | body fluid | hematology	55864-3	True	21.0	48416-2
+1485	52336	Atyps#	Other Body Fluid	Hematology	atyps | body fluid | hematology	35045-4	True		14184-6
+1488	52356	Hypersegmented Neutrophils#	Other Body Fluid	Hematology	hypersegmented neutrophils | body fluid | hematology	30452-7	True	10.0	765-8
+1490	51436	Polys	Other Body Fluid	Hematology	polys | body fluid | hematology	26518-1	False		10378-8
+1494	52355	Hypersegmented Neutrophils	Other Body Fluid	Hematology	hypersegmented neutrophils | body fluid | hematology	30453-5	True	15.0	765-8
+1498	52354	Histiocytes	Other Body Fluid	Hematology	histiocytes | body fluid | hematology	35055-3	True	8.0	44722-7
+1500	51408	CD4	Other Body Fluid	Hematology	cd4 | body fluid | hematology	17822-8	True		58939-0
+1503	51434	Other Cell	Other Body Fluid	Hematology	other cell | body fluid | hematology	76350-8	True	44.0	34988-6
+1505	52365	Polys#	Other Body Fluid	Hematology	polys | body fluid | hematology	35002-5	False		10378-8
+1507	51428	Macrophage	Other Body Fluid	Hematology	macrophage | body fluid | hematology	30427-9	True	15.0	32192-7
+1508	51437	Promyelocytes	Other Body Fluid	Hematology	promyelocytes | body fluid | hematology	17799-8	True	6.0	34996-9
+1510	51386	Bands	Other Body Fluid	Hematology	bands | body fluid | hematology	26510-8	True	7.0	17821-0
+1512	51424	Immunophenotyping	Other Body Fluid	Hematology	immunophenotyping | body fluid | hematology	55230-7	False		49273-6
+1513	51426	Lambda	Other Body Fluid	Hematology	lambda | body fluid | hematology	20618-5	True		41277-5
+1514	52351	Fetal Hgb	Other Body Fluid	Hematology	fetal hemoglobin | body fluid | hematology	28067-7	True	6.0	61180-6
+1516	52373	TdT	Other Body Fluid	Hematology	tdt | body fluid | hematology	52997-4	True	13.0	57439-2
+1519	51418	CD8	Other Body Fluid	Hematology	cd8 | body fluid | hematology	17824-4	True	17.0	95200-2
+1520	51400	CD20	Other Body Fluid	Hematology	cd20 | body fluid | hematology	57418-6	True	14.0	43950-5
+1526	51423	HLA-DR	Other Body Fluid	Hematology	hla dr | body fluid | hematology	51381-2	True	25.0	79712-6
+1538	52348	CD62	Other Body Fluid	Hematology	cd62 | body fluid | hematology	32855-9	True	33.0	51362-2
+1540	51433	NRBC	Other Body Fluid	Hematology	nrbc | body fluid | hematology	49229-8	True	8.0	62439-5
+1543	51435	Plasma	Other Body Fluid	Hematology	plasma | body fluid | hematology	17803-8	True	11.0	35006-6
+1546	51419	Eosinophils	Other Body Fluid	Hematology	eosinophils | body fluid | hematology	26452-3	True	9.0	60520-4
+1550	51431	Monos	Other Body Fluid	Hematology	monos | body fluid | hematology	26487-9	True	44.0	33251-0
+1552	52352	FETAL LUNG MATURITY - LBC	Other Body Fluid	Hematology	fetal lung maturity lbc | body fluid | hematology	19114-8	True	12.0	47226-6
+1555	52224	Bands#	Cerebrospinal Fluid	Hematology	bands | cerebrospinal fluid csf | hematology	35015-7	True	6.0	12782-9
+1563	52282	Polys#	Cerebrospinal Fluid	Hematology	polys | cerebrospinal fluid csf | hematology	35001-7	False		94818-2
+1565	52271	Metas#	Cerebrospinal Fluid	Hematology	metas | cerebrospinal fluid csf | hematology	35030-6	True	6.0	32190-1
+1569	52222	Atyps#	Cerebrospinal Fluid	Hematology	atyps | cerebrospinal fluid csf | hematology	35043-9	True		48035-0
+1572	52279	Plasma	Cerebrospinal Fluid	Hematology	plasma | cerebrospinal fluid csf | hematology	47413-0	True		48035-0
+1576	52223	Bands	Cerebrospinal Fluid	Hematology	bands | cerebrospinal fluid csf | hematology	26509-0	True	18.0	12782-9
+1579	52277	NRBC#	Cerebrospinal Fluid	Hematology	nrbc | cerebrospinal fluid csf | hematology	26459-8	True	11.0	62437-9
+1585	52276	NRBC	Cerebrospinal Fluid	Hematology	nrbc | cerebrospinal fluid csf | hematology	48778-5	True	15.0	62437-9
+1590	52278	Other	Cerebrospinal Fluid	Hematology	other | cerebrospinal fluid csf | hematology	75374-9	True	27.0	48035-0
+1598	52280	Plasma#	Cerebrospinal Fluid	Hematology	plasma | cerebrospinal fluid csf | hematology	35006-6	True		48035-0
+1599	52221	Atypical Lymphocytes	Cerebrospinal Fluid	Hematology	atypical lymphocytes | cerebrospinal fluid csf | hematology	30416-2	True	10.0	35047-0
+1602	52272	Monocytes	Cerebrospinal Fluid	Hematology	monocytes | cerebrospinal fluid csf | hematology	26486-1	True	11.0	33252-8
+1609	52264	Lymphs	Cerebrospinal Fluid	Hematology	lymphs | cerebrospinal fluid csf | hematology	26479-6	True	9.0	55787-6
+1616	52281	Polys	Cerebrospinal Fluid	Hematology	polys | cerebrospinal fluid csf | hematology	26517-3	False		94818-2
+1619	52266	Macrophage	Cerebrospinal Fluid	Hematology	macrophage | cerebrospinal fluid csf | hematology	30426-1	True	8.0	32191-9
+1620	52262	Immunophenotyping	Cerebrospinal Fluid	Hematology	immunophenotyping | cerebrospinal fluid csf | hematology	55230-7	False		13174-8

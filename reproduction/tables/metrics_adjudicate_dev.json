@@ -1,0 +1,33 @@
+{
+  "stage": "adjudicate",
+  "model": "claude-sonnet-5-5",
+  "effort": "medium",
+  "input": "..\\..\\..\\results\\candidates_rerank_hybrid.parquet",
+  "k": 1,
+  "top_n": 20,
+  "n_queries": 961,
+  "n_scorable": 961,
+  "seconds": 537.5,
+  "n_scorable_adjudicated": 961,
+  "recall_at_1": 0.5098855359001041,
+  "abstention_rate": 0.21227887617065558,
+  "n_answered": 757,
+  "precision_answered": 0.6472919418758256,
+  "outcomes": {
+    "abstain": 204,
+    "chosen": 757
+  },
+  "input_recall_at_1": 0.2903225806451613,
+  "input_recall_at_20": 0.8002081165452654,
+  "usage": {
+    "input_tokens": 1220451,
+    "output_tokens": 208091,
+    "cache_read_input_tokens": 0
+  },
+  "split": "C:\\Users\\Aram\\AppData\\Local\\Temp\\claude\\00afa9385649e623\\b04b0531-9352-4535-b4d0-cb7a3003de43\\scratchpad\\split.json",
+  "part": "dev",
+  "sample": null,
+  "seed": null,
+  "sampled_itemids": null,
+  "candidates": "..\\..\\..\\results\\candidates_adjudicate_dev.parquet"
+}

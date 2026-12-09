@@ -1,0 +1,27 @@
+{
+  "part": "dev",
+  "n_items": 961,
+  "min_auto": 50,
+  "targets": [
+    {
+      "precision": 0.95,
+      "threshold": null,
+      "n_auto": 0
+    },
+    {
+      "precision": 0.9,
+      "threshold": null,
+      "n_auto": 0
+    },
+    {
+      "precision": 0.8,
+      "threshold": null,
+      "n_auto": 0
+    }
+  ],
+  "best": {
+    "precision": 0.7066666666666667,
+    "threshold": 1.95,
+    "n_auto": 75
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "n_items": 1622,
+  "n_in_gold": 1594,
+  "n_with_loinc": 1373,
+  "n_in_gold_without_loinc": 221,
+  "n_absent_from_gold": 28
+}

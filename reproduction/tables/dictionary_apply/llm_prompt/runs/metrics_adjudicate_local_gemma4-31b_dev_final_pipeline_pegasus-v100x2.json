@@ -1,0 +1,52 @@
+{
+  "stage": "adjudicate",
+  "model": "gemma4:31b",
+  "effort": "no-think",
+  "input": "candidates_final_dict_crossfit_dev.parquet",
+  "k": 1,
+  "top_n": 20,
+  "prompt": "pipeline",
+  "n_queries": 961,
+  "n_scorable": 961,
+  "seconds": 4221.3,
+  "n_scorable_adjudicated": 961,
+  "recall_at_1": 0.5234131113423517,
+  "abstention_rate": 0.18210197710718,
+  "n_answered": 786,
+  "precision_answered": 0.6399491094147582,
+  "outcomes": {
+    "abstain": 175,
+    "chosen": 786
+  },
+  "input_recall_at_1": 0.5098855359001041,
+  "input_recall_at_20": 0.8480749219562955,
+  "usage": {
+    "input_tokens": 1384635,
+    "output_tokens": 56701,
+    "cache_read_input_tokens": 0
+  },
+  "answers_from_cache": 21,
+  "split": "split.json",
+  "part": "dev",
+  "sample": null,
+  "seed": null,
+  "sampled_itemids": null,
+  "candidates": "candidates_adjudicate_local_gemma4-31b_dev_final_pipeline_pegasus-v100x2.parquet",
+  "backend": "local",
+  "local": {
+    "base_url": "http://127.0.0.1:28187",
+    "ollama_version": "0.40.16",
+    "think": false,
+    "json_schema": true,
+    "num_ctx": 4096,
+    "calls": 940,
+    "prompt_tokens": 1384635,
+    "output_tokens": 56701,
+    "max_prompt_tokens": 1736,
+    "prompt_tokens_per_second": 909.3,
+    "output_tokens_per_second": 21.6,
+    "model_load_seconds": 46.4,
+    "seconds_per_call": 4.5
+  },
+  "where": "pegasus-v100x2"
+}

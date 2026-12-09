@@ -1,0 +1,52 @@
+{
+  "stage": "adjudicate",
+  "model": "gemma4:12b",
+  "effort": "no-think",
+  "input": "results/candidates_rerank_hybrid.parquet",
+  "k": 1,
+  "top_n": 20,
+  "n_queries": 961,
+  "n_scorable": 961,
+  "seconds": 30492.3,
+  "n_scorable_adjudicated": 961,
+  "recall_at_1": 0.4588969823100936,
+  "abstention_rate": 0.07700312174817898,
+  "n_answered": 887,
+  "precision_answered": 0.4971815107102593,
+  "outcomes": {
+    "abstain": 68,
+    "chosen": 887,
+    "out_of_set": 5,
+    "truncated": 1
+  },
+  "input_recall_at_1": 0.2903225806451613,
+  "input_recall_at_20": 0.8002081165452654,
+  "usage": {
+    "input_tokens": 857929,
+    "output_tokens": 53122,
+    "cache_read_input_tokens": 0
+  },
+  "answers_from_cache": 24,
+  "split": "tools/evaluation/split.json",
+  "part": "dev",
+  "sample": null,
+  "seed": null,
+  "sampled_itemids": null,
+  "candidates": "results/candidates_adjudicate_local_gemma4-12b_dev_nocheckpoints.parquet",
+  "backend": "local",
+  "local": {
+    "base_url": "http://127.0.0.1:11434",
+    "ollama_version": "0.40.16",
+    "think": false,
+    "json_schema": true,
+    "num_ctx": 4096,
+    "calls": 937,
+    "prompt_tokens": 857929,
+    "output_tokens": 53122,
+    "max_prompt_tokens": 1225,
+    "prompt_tokens_per_second": 33.2,
+    "output_tokens_per_second": 11.7,
+    "model_load_seconds": 62.2,
+    "seconds_per_call": 32.5
+  }
+}

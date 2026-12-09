@@ -1,0 +1,17 @@
+{
+  "stage": "adjudicate",
+  "model": "gemma4:31b",
+  "k": 1,
+  "prompt": "plain",
+  "notes": true,
+  "top_n": 20,
+  "effort": "no-think",
+  "sources": {
+    "dev": "candidates_adjudicate_local_gemma4-31b_dev_final_plain_pegasus-v100x2.parquet",
+    "test": "candidates_adjudicate_local_gemma4-31b_test_final_plain_notes_pegasus-v100x2.parquet"
+  },
+  "keep_first_from": {
+    "dev": "chosen on the other folds: 0.75, 0.45, 0.4, 0.4, 0.4",
+    "test": 0.4
+  }
+}

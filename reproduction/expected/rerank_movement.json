@@ -1,0 +1,12 @@
+{
+  "n_scorable": 1373,
+  "retrieval_gold_rank_6_50": 385,
+  "moved_6_50_to_top1": 57,
+  "moved_6_50_to_top5": 178,
+  "moved_6_50_to_top20": 347,
+  "retrieval_top1_lost_after_rerank": 107,
+  "retrieval_top5_lost_after_rerank": 79,
+  "gold_beyond_50_unchanged": 288,
+  "gold_beyond_50_after_rerank": 288,
+  "top1_net_change": 72
+}

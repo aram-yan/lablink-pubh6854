@@ -1,0 +1,12 @@
+{
+  "stage": "retrieval",
+  "model": "sentence-transformers/all-MiniLM-L6-v2",
+  "k": 20,
+  "n_catalog": 62148,
+  "n_queries": 1622,
+  "n_scorable": 1373,
+  "precision_at_1": 0.21922796795338675,
+  "precision_at_5": 0.48943918426802624,
+  "precision_at_20": 0.6817188638018936,
+  "candidates": "results\\candidates_retrieval.parquet"
+}

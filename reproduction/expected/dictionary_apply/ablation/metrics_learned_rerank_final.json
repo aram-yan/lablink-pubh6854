@@ -1,0 +1,7 @@
+{
+  "stage": "learned_rerank",
+  "model": "learned reranker + label cues",
+  "k": 50,
+  "dev": "held out by fold (grouped by gold code)",
+  "test": "trained on all dev items"
+}

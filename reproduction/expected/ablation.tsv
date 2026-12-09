@@ -1,0 +1,25 @@
+run	stage	model	k	part	sample	n_scorable	recall@1	recall@5	recall@20	recall@50	abstention_rate	precision_answered	seconds
+retrieval_v1	retrieval	sentence-transformers/all-MiniLM-L6-v2	20	all		1373	0.21922796795338675	0.48943918426802624	0.6817188638018936				
+retrieval	retrieval	sentence-transformers/all-MiniLM-L6-v2	50	all		1373	0.22505462490895847	0.5098324836125273	0.71959213401311	0.7902403495994174			
+hybrid	hybrid	bm25(k1=1.5,b=0.75)+rrf(c=60)	50	all		1373	0.2658412235979607	0.5695557174071376	0.7931536780772032	0.8390386016023307			10.8
+rerank	rerank	cross-encoder/ms-marco-MiniLM-L-6-v2	50	all		1373	0.27749453750910413	0.5819373634377276	0.7545520757465404	0.7902403495994174			1512.5
+rerank_hybrid	rerank	cross-encoder/ms-marco-MiniLM-L-6-v2	50	all		1373	0.2884195193008012	0.5928623452294246	0.7924253459577567	0.8390386016023307			2678.5
+llm_cascade_haiku_dev	llm_rank	claude-haiku-5-5	50	dev		961	0.5109261186264308	0.777315296566077	0.8345473465140478	0.8387096774193549			1251.3
+llm_cascade_haiku_sample25	llm_rank	claude-haiku-5-5	50	dev	25	25	0.52	0.76	0.8	0.8			42.9
+llm_cascade_sample25	llm_rank	claude-sonnet-5-5	50	dev	25	25	0.6	0.76	0.8	0.8			36.6
+adjudicate_dev	adjudicate	claude-sonnet-5-5	1	dev		961	0.5098855359001041				0.21227887617065558	0.6472919418758256	537.5
+adjudicate_haiku_dev	adjudicate	claude-haiku-5-5	1	dev		961	0.46930280957336107				0.20187304890738814	0.5880052151238592	550.8
+adjudicate_local_gemma4-12b_dev	adjudicate	gemma4:12b	1	dev		961	0.46409989594172735				0.07804370447450572	0.5033860045146726	26241.7
+adjudicate_local_gemma4-12b_dev_nocheckpoints	adjudicate	gemma4:12b	1	dev		961	0.4588969823100936				0.07700312174817898	0.4971815107102593	30492.3
+adjudicate_local_gemma4-12b_sample100	adjudicate	gemma4:12b	1	dev	100	100	0.45				0.1	0.5	3565.2
+adjudicate_local_gemma4-12b_sample25	adjudicate	gemma4:12b	1	dev	25	25	0.44				0.08	0.4782608695652174	1009.0
+adjudicate_local_huihui_ai-gemma-4-abliterated-12b_sample100	adjudicate	huihui_ai/gemma-4-abliterated:12b	1	dev	100	100	0.44				0.01	0.4444444444444444	2738.2
+adjudicate_local_medgemma-4b_sample100	adjudicate	medgemma:4b	1	dev	100	100	0.27				0.06	0.2872340425531915	1004.4
+adjudicate_local_medgemma-4b_sample25	adjudicate	medgemma:4b	1	dev	25	25	0.08				0.04	0.08333333333333333	330.2
+adjudicate_local_ministral-3-14b_sample100	adjudicate	ministral-3:14b	1	dev	100	100	0.38				0.12	0.4318181818181818	3010.0
+adjudicate_local_qwen3-5-9b_dev	adjudicate	qwen3.5:9b	1	dev		961	0.3829344432882414				0.18314255983350677	0.46878980891719746	833.0
+adjudicate_local_qwen3-5-9b_sample100	adjudicate	qwen3.5:9b	1	dev	100	100	0.36				0.19	0.4444444444444444	2363.7
+adjudicate_local_qwen3-5-9b_sample25	adjudicate	qwen3.5:9b	1	dev	25	25	0.32				0.28	0.4444444444444444	723.1
+adjudicate_local_qwen3-8b_sample100	adjudicate	qwen3:8b	1	dev	100	100	0.33				0.05	0.3473684210526316	1774.8
+adjudicate_local_qwen3-8b_sample25	adjudicate	qwen3:8b	1	dev	25	25	0.36				0.0	0.36	555.7
+adjudicate_sample25	adjudicate	claude-sonnet-5-5	1	dev	25	25	0.44				0.28	0.6111111111111112	20.4

@@ -1,0 +1,36 @@
+{
+  "split": {
+    "n_dev": 961,
+    "n_test": 412,
+    "overlap": 0,
+    "covers_scorable_exactly": true
+  },
+  "runs": {
+    "checked": 19,
+    "runs_on_test": [],
+    "with_items_outside_their_part": []
+  },
+  "prompts": {
+    "n": 961,
+    "items_not_in_dev": 0,
+    "itemid_among_fields": 0,
+    "gold_outside_candidate_list": 0,
+    "gold_among_candidates": 769,
+    "system_prompt_names_a_code_or_itemid": false
+  },
+  "twins": {
+    "same_label_fluid_category": {
+      "test_items_with_a_dev_twin": 26,
+      "of_those_same_gold": 20
+    },
+    "same_normalised_query": {
+      "test_items_with_a_dev_twin": 44,
+      "of_those_same_gold": 22
+    },
+    "inside_dev": {
+      "groups_with_identical_fields": 25,
+      "of_those_with_more_than_one_gold": 4
+    }
+  },
+  "ok": true
+}
