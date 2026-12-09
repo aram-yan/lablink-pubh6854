@@ -136,3 +136,53 @@ def test_errors_command_stage_option_picks_candidates_file(tmp_path):
     missing = CliRunner().invoke(cli.main, [*args, "--stage", "rerank"])
     assert missing.exit_code != 0 and "candidates_rerank.parquet" in missing.output
     assert "lablink rerank" in missing.output
+
+
+def test_rerank_movement_counts():
+    from lablink.evaluate import rerank_movement
+
+    gold = pd.Series({i: f"G{i}" for i in range(4)})
+    # before: gold at 7, 1, 2, beyond the list; after: at 1, 3, 9, beyond
+    before = pd.DataFrame(
+        [(0, 7, "G0"), (1, 1, "G1"), (2, 2, "G2"), (3, 1, "X")],
+        columns=["query_idx", "rank", "loinc"])
+    after = pd.DataFrame(
+        [(0, 1, "G0"), (1, 3, "G1"), (2, 9, "G2"), (3, 1, "X")],
+        columns=["query_idx", "rank", "loinc"])
+    m = rerank_movement(before, after, gold)
+    assert m["n_scorable"] == 4 and m["retrieval_gold_rank_6_50"] == 1
+    assert m["moved_6_50_to_top1"] == m["moved_6_50_to_top5"] == 1
+    assert m["retrieval_top1_lost_after_rerank"] == 1
+    assert m["retrieval_top5_lost_after_rerank"] == 1
+    assert m["gold_beyond_50_unchanged"] == m["gold_beyond_50_after_rerank"] == 1
+    assert m["top1_net_change"] == 0
+
+
+def test_movement_and_confidence_commands(tmp_path):
+    _, cands_path, _, out_dir = _write_errors_inputs(tmp_path)
+    runner = CliRunner()
+    r = runner.invoke(cli.main, [
+        "movement", "--before", str(cands_path), "--after", str(cands_path),
+        "--data-dir", str(tmp_path / "data"), "--out", str(out_dir / "movement.json")])
+    assert r.exit_code == 0, r.output
+    assert json.loads((out_dir / "movement.json").read_text())["top1_net_change"] == 0
+    r = runner.invoke(cli.main, [
+        "confidence", "--candidates", str(cands_path), "--data-dir", str(tmp_path / "data")])
+    assert r.exit_code == 0, r.output
+    conf = pd.read_csv(out_dir / "confidence_demo.tsv", sep="\t")
+    assert conf["itemid"].tolist() == [11, 12, 13, 14]
+    assert conf["correct"].tolist()[:3] == [True, False, False]
+
+
+def test_errors_command_runs_on_a_codes_only_catalog(tmp_path):
+    """reproduction/catalog_codes.parquet has codes but no LOINC names."""
+    cat_path, cands_path, _, out_dir = _write_errors_inputs(tmp_path)
+    codes = tmp_path / "codes.parquet"
+    pd.read_parquet(cat_path)[["loinc"]].to_parquet(codes, index=False)
+    r = CliRunner().invoke(cli.main, [
+        "errors", str(cands_path), "--data-dir", str(tmp_path / "data"),
+        "--catalog", str(codes), "-k", "2", "--out-dir", str(out_dir)])
+    assert r.exit_code == 0, r.output
+    tsv = pd.read_csv(out_dir / "errors_demo.tsv", sep="\t")
+    assert tsv["top1_name"].isna().all()
+    assert tsv["gold_name"].tolist() == ["Gamma name", "Zeta gold name"]  # from the gold file

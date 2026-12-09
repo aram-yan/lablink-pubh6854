@@ -1183,6 +1183,73 @@ def errors(
     click.echo(f"wrote {ceiling_path}")
 
 
+@main.command("movement")
+@click.option(
+    "--before", "before_path", type=click.Path(exists=True, path_type=Path),
+    default=Path("results/candidates_retrieval.parquet"), show_default=True,
+    help="candidate table before the reordering stage",
+)
+@click.option(
+    "--after", "after_path", type=click.Path(exists=True, path_type=Path),
+    default=Path("results/candidates_rerank.parquet"), show_default=True,
+    help="the same candidates after the reordering stage",
+)
+@click.option(
+    "--data-dir", type=click.Path(path_type=Path), default=Path("data"), show_default=True
+)
+@click.option(
+    "--out", type=click.Path(path_type=Path),
+    default=Path("results/rerank_movement.json"), show_default=True,
+)
+def movement(before_path: Path, after_path: Path, data_dir: Path, out: Path) -> None:
+    """Where a reranker moved each scorable item's gold code, from two saved tables.
+
+    Counts items whose gold code sat at rank 6-50 before and reached the top
+    1, 5 or 20 after, items the reranker demoted from the top 1 or top 5, and
+    gold codes beyond the list (which a reorder cannot reach).
+    """
+    from lablink import evaluate
+
+    _, _, gold, _ = _load_items_and_queries(data_dir)
+    moved = evaluate.rerank_movement(
+        pd.read_parquet(before_path), pd.read_parquet(after_path), gold
+    )
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(moved, indent=2) + "\n")
+    click.echo(json.dumps(moved, indent=2))
+    click.echo(f"wrote {out}")
+
+
+@main.command("confidence")
+@click.option(
+    "--candidates", "candidates_path", type=click.Path(exists=True, path_type=Path),
+    default=Path("results/candidates_rerank_hybrid.parquet"), show_default=True,
+    help="a saved reranked candidate table",
+)
+@click.option(
+    "--data-dir", type=click.Path(path_type=Path), default=Path("data"), show_default=True
+)
+@click.option(
+    "--out", type=click.Path(path_type=Path), default=None,
+    help="TSV to write (default: confidence_<run>.tsv next to the candidates)",
+)
+def confidence_cmd(candidates_path: Path, data_dir: Path, out: Path | None) -> None:
+    """Per-item top1 - top2 margin with correctness, from a saved table (no model is run).
+
+    Writes the same table `lablink rerank --confidence` writes, so the review
+    threshold can be recomputed from a saved run.
+    """
+    from lablink import rerank
+
+    items, _, gold, _ = _load_items_and_queries(data_dir)
+    table = rerank.confidence_table(pd.read_parquet(candidates_path), items, gold)
+    run = candidates_path.stem.removeprefix("candidates_")
+    out = out or candidates_path.with_name(f"confidence_{run}.tsv")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    table.to_csv(out, sep="\t", index=False)
+    click.echo(f"{len(table)} items, {int(table['correct'].notna().sum())} scorable; wrote {out}")
+
+
 @main.command("export-queue")
 @click.option(
     "--errors", "errors_path", type=click.Path(exists=True, path_type=Path),

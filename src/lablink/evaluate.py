@@ -50,6 +50,29 @@ def gold_rank(candidates: pd.DataFrame, gold: pd.Series) -> pd.Series:
     return hits.reindex(scorable.index).astype("float").rename("gold_rank")
 
 
+def rerank_movement(before: pd.DataFrame, after: pd.DataFrame, gold: pd.Series) -> dict:
+    """Where a reordering stage moved each scorable item's gold code.
+
+    *before* and *after* are candidate tables over the same candidates (a
+    reranker only reorders, so a gold code beyond the list stays beyond it).
+    Counts are over the scorable items of *gold*.
+    """
+    b, a = gold_rank(before, gold), gold_rank(after, gold)
+    mid = b.between(6, 50)
+    return {
+        "n_scorable": int(len(b)),
+        "retrieval_gold_rank_6_50": int(mid.sum()),
+        "moved_6_50_to_top1": int((mid & a.eq(1)).sum()),
+        "moved_6_50_to_top5": int((mid & a.le(5)).sum()),
+        "moved_6_50_to_top20": int((mid & a.le(20)).sum()),
+        "retrieval_top1_lost_after_rerank": int((b.eq(1) & ~a.eq(1)).sum()),
+        "retrieval_top5_lost_after_rerank": int((b.le(5) & ~a.le(5)).sum()),
+        "gold_beyond_50_unchanged": int((b.isna() & a.isna()).sum()),
+        "gold_beyond_50_after_rerank": int(a.isna().sum()),
+        "top1_net_change": int(a.eq(1).sum() - b.eq(1).sum()),
+    }
+
+
 def recall_ceiling(
     gold: pd.Series, catalog_codes: pd.Series, loinc_table: pd.DataFrame | None = None
 ) -> dict:
@@ -111,7 +134,9 @@ def error_report(
         index=pd.RangeIndex(len(items), name="query_idx"),
     )
     err = error_table(candidates, gold, k).set_index("query_idx")
-    names = catalog.set_index("loinc")["LONG_COMMON_NAME"]
+    # a codes-only catalog (reproduction/catalog_codes.parquet) has no names: leave them blank
+    names = (catalog.set_index("loinc")["LONG_COMMON_NAME"] if "LONG_COMMON_NAME" in catalog
+             else pd.Series(pd.NA, index=pd.Index(catalog["loinc"]), dtype="string"))
     gold_names = gold_table.set_index("itemid")["loinc_name"]
     rows = items.loc[err.index, ["itemid", "label", "fluid", "category"]].copy()
     rows.index.name = "query_idx"
