@@ -131,7 +131,7 @@ if [ "$MODE" = check ]; then                        # --full: written by lablink
   lablink confidence --candidates results/candidates_rerank.parquet
   lablink confidence --candidates results/candidates_rerank_hybrid.parquet
 fi
-lablink annotations check                           # -> results/annotation_check.json
+lablink annotations check --queue results/errors_retrieval.tsv   # -> results/annotation_check.json
 python tools/checkpoints/route_dev.py               # -> results/checkpoint_routing_dev.tsv
 python tools/local_llm/compare_sample.py            # -> results/local_sample_{comparison,pairs}.tsv
 if [ "$MODE" = full ]; then
