@@ -96,3 +96,10 @@ def test_loinc_version_unknown_is_pending_not_a_crash(tmp_path):
     (results.dir / "recall_ceiling.json").write_text(json.dumps({"loinc_table": None}))
     with pytest.raises(build.Pending):
         build._loinc_version(results)
+
+
+def test_absent_code_table_without_the_loinc_table_is_pending(tmp_path):
+    results = _results(tmp_path)
+    (results.dir / "recall_ceiling.json").write_text(json.dumps({"n_gold_absent": 3}))
+    with pytest.raises(build.Pending, match="LOINC release"):
+        build.table_ceiling_absent(results)
