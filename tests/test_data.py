@@ -52,3 +52,22 @@ def test_live_coverage_matches_recorded_numbers(tmp_path):
     assert cov["n_items"] == 1622
     assert cov["n_with_loinc"] == 1373
     assert cov["n_absent_from_gold"] == 28
+
+
+def test_gold_url_is_pinned_to_a_commit():
+    """`main` changed after the results were scored (mimic-code 33b7cf4)."""
+    assert "/main/" not in data.GOLD_URL
+    assert data.MIMIC_CODE_COMMIT in data.GOLD_URL
+
+
+def test_existing_file_with_wrong_hash_is_refused(tmp_path):
+    f = tmp_path / "d_labitems_to_loinc.csv"
+    f.write_text("not the pinned file\n")
+    with pytest.raises(ValueError, match="not the version"):
+        data.download("http://unused.invalid", f, expected_sha256="0" * 64)
+
+
+def test_existing_file_with_right_hash_is_kept(tmp_path):
+    f = tmp_path / "x.csv"
+    f.write_text("a,b\n1,2\n")
+    assert data.download("http://unused.invalid", f, expected_sha256=data.sha256(f)) == f
