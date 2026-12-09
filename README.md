@@ -8,8 +8,11 @@ Final project for PUBH 6854 Applied Computing in Health Data Science (George
 Washington University, Fall 2026). Team: Aram Ghulijanyan and Isabel Berdecio.
 Proposal: [docs/proposal/LabLink_proposal.pdf](docs/proposal/LabLink_proposal.pdf).
 Class presentation: https://claude.ai/artifact/8ZMD1BZTBPT1rnzC5GeuHX.
-Report draft: [docs/report/report.md](docs/report/report.md) (built with its
-numbers by `tools/report/build_report.py`).
+Report: the final report is a separate deliverable (due 2026-12-14). The draft
+in [docs/report/report.md](docs/report/report.md) is work in progress: it still
+carries marked placeholders (`[PENDING: ...]`, `[ISABEL: ...]`, ...) and predates
+the final `gemma4:31b` runs; `tools/report/build_report.py` fills its numbers
+from `results/`.
 
 **Question.** How accurately can a retrieval pipeline with an LLM assign LOINC
 codes to free-text lab items, scored against the curated MIMIC mapping, and
@@ -21,7 +24,7 @@ which pipeline stages earn their place?
 git clone https://github.com/aram-yan/lablink-pubh6854.git
 cd lablink-pubh6854
 conda env create -f environment.yml    # conda-forge only; installs this package too
-conda activate lablink
+conda activate lablink                 # (have an env of that name? add -n another-name above)
 bash reproduce.sh                      # a few minutes; no LOINC account, GPU or API key
 ```
 
@@ -30,7 +33,8 @@ versions, SHA-256 checked), recomputes every number in the report, the class
 presentation and the notebooks with the project's own code, and compares each
 result file with the reference copy in `reproduction/expected/`. It ends with
 `N of N reference files reproduced` and exit status 0; the per-file verdicts
-are in `results/reproduction_check.json`. It needs internet access for the
+are in `results/reproduction_check.json`. (The notebook step prints a Jupyter
+warning about an unencrypted local kernel connection; it is harmless.) It needs internet access for the
 downloads (PhysioNet, GitHub, and Hugging Face models with `--loinc`). It was
 tested from a fresh clone and a new environment on macOS (Apple silicon); it
 needs only bash, so Linux works the same way, and on Windows run it from Git
