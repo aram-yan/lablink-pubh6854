@@ -10,9 +10,10 @@ recompute every reported number (see reproduction/README.md):
              No LOINC names; the LLM's free-text rationale and raw reply are
              blanked (they can quote LOINC names); absolute paths in the run
              records are cut to the file name.
-  catalog_codes.parquet
+  catalog_codes_<release>.parquet
              the LOINC codes of the lab catalog, codes only, for the recall
-             ceiling and the "gold in catalog" column of the error tables.
+             ceiling and the "gold in catalog" column of the error tables; the
+             file name records the LOINC release (the report cites it).
   expected/  the result files the reported numbers were read from, as the
              original runs wrote them (LOINC name columns dropped). The
              reproduction rebuilds these and compares (compare.py).
@@ -20,7 +21,8 @@ recompute every reported number (see reproduction/README.md):
 Paths inside tables/ and expected/ mirror results/, so restoring is a copy.
 
     python tools/reproduction/export_tables.py \\
-        --results results --final-results results --out reproduction
+        --results results --final-results results --loinc-release Loinc_2.83 \\
+        --out reproduction
 """
 from __future__ import annotations
 
@@ -106,6 +108,8 @@ def main() -> None:
     ap.add_argument("--final-results", type=Path, default=Path("results"),
                     help="results folder holding dictionary_apply/ (the final lists and LLM runs)")
     ap.add_argument("--catalog", type=Path, default=Path("data/processed/loinc_catalog.parquet"))
+    ap.add_argument("--loinc-release", required=True,
+                    help="name of the LOINC release the catalog was built from, e.g. Loinc_2.83")
     ap.add_argument("--out", type=Path, default=Path("reproduction"))
     args = ap.parse_args()
 
@@ -123,8 +127,9 @@ def main() -> None:
     print(f"{n} runs and {len(FINAL_LISTS)} final lists -> {tables}")
 
     codes = pd.read_parquet(args.catalog, columns=["loinc"]).sort_values("loinc")
-    codes.to_parquet(args.out / "catalog_codes.parquet", index=False)
-    print(f"{len(codes)} catalog codes -> {args.out / 'catalog_codes.parquet'}")
+    codes_path = args.out / f"catalog_codes_{args.loinc_release}.parquet"
+    codes.to_parquet(codes_path, index=False)
+    print(f"{len(codes)} catalog codes -> {codes_path}")
 
     for name in EXPECTED_MAIN:
         copy_expected(args.results / name, expected / name)

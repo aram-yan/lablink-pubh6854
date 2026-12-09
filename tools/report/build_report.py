@@ -150,7 +150,11 @@ def pair_value(a: str, b: str, column: str, fmt=count) -> Callable[[Results], st
 
 
 def _loinc_version(r: Results) -> str:
-    found = re.search(r"Loinc_([0-9.]+)\.zip", r.json("recall_ceiling.json").get("loinc_table", ""))
+    # the LOINC zip the run read, else the release named in the catalog file
+    # (reproduce.sh without LOINC uses reproduction/catalog_codes_Loinc_<version>.parquet)
+    ceiling = r.json("recall_ceiling.json")
+    paths = " ".join(str(ceiling.get(k) or "") for k in ("loinc_table", "catalog"))
+    found = re.search(r"Loinc_([0-9]+(?:\.[0-9]+)*)(?:\.zip|\.parquet|/|\b)", paths)
     if not found:
         raise Pending("needs the LOINC release in results/recall_ceiling.json")
     return found.group(1)

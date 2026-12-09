@@ -99,7 +99,7 @@ if [ "$MODE" = full ]; then
   python tools/reproduction/compare_tables.py
   CATALOG=data/processed/loinc_catalog.parquet
 else
-  CATALOG=reproduction/catalog_codes.parquet
+  CATALOG=$(ls reproduction/catalog_codes_Loinc_*.parquet | head -n 1)
 fi
 
 step "Restore the saved stage outputs that were not rebuilt (all of them in check mode)"

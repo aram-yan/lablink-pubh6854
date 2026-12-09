@@ -79,3 +79,20 @@ def test_every_placeholder_in_the_report_is_defined():
     defined = {True: build.TABLES, False: build.NUMBERS}
     assert [n for is_table, n in names if n not in defined[bool(is_table)]] == []
     assert build.typed_numbers(template) == []
+
+
+@pytest.mark.parametrize("ceiling, version", [
+    ({"loinc_table": "data/raw/Loinc_2.83.zip", "catalog": "data/processed/x.parquet"}, "2.83"),
+    ({"loinc_table": None, "catalog": "reproduction/catalog_codes_Loinc_2.83.parquet"}, "2.83"),
+])
+def test_loinc_version_from_the_zip_or_the_codes_file(tmp_path, ceiling, version):
+    results = _results(tmp_path)
+    (results.dir / "recall_ceiling.json").write_text(json.dumps(ceiling))
+    assert build._loinc_version(results) == version
+
+
+def test_loinc_version_unknown_is_pending_not_a_crash(tmp_path):
+    results = _results(tmp_path)
+    (results.dir / "recall_ceiling.json").write_text(json.dumps({"loinc_table": None}))
+    with pytest.raises(build.Pending):
+        build._loinc_version(results)

@@ -175,7 +175,7 @@ def test_movement_and_confidence_commands(tmp_path):
 
 
 def test_errors_command_runs_on_a_codes_only_catalog(tmp_path):
-    """reproduction/catalog_codes.parquet has codes but no LOINC names."""
+    """reproduction/catalog_codes_Loinc_<version>.parquet has codes but no LOINC names."""
     cat_path, cands_path, _, out_dir = _write_errors_inputs(tmp_path)
     codes = tmp_path / "codes.parquet"
     pd.read_parquet(cat_path)[["loinc"]].to_parquet(codes, index=False)

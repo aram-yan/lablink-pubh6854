@@ -134,7 +134,7 @@ def error_report(
         index=pd.RangeIndex(len(items), name="query_idx"),
     )
     err = error_table(candidates, gold, k).set_index("query_idx")
-    # a codes-only catalog (reproduction/catalog_codes.parquet) has no names: leave them blank
+    # a codes-only catalog (reproduction/catalog_codes_Loinc_<version>.parquet) has no names: leave them blank
     names = (catalog.set_index("loinc")["LONG_COMMON_NAME"] if "LONG_COMMON_NAME" in catalog
              else pd.Series(pd.NA, index=pd.Index(catalog["loinc"]), dtype="string"))
     gold_names = gold_table.set_index("itemid")["loinc_name"]
