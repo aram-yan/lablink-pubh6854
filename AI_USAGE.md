@@ -1869,6 +1869,122 @@ LOINC release; a rebuild loads to the same dictionary as the reviewed one);
 `lablink ablation-by-split` as CLAUDE.md asks; CLAUDE.md and README updated;
 this log.
 
+## 2026-11-23: the report draft and a build that fills its numbers from results/ (Aram)
+
+**Model:** Claude Opus 5.5 via Claude Code.
+
+**Prompt / ask:** to the AI's question "Start the report draft now, with
+marked placeholders for the pending results?": "Yes, start it".
+
+**What the AI generated:**
+- `docs/report/report.md`, the report source in journal form (abstract,
+  introduction, methods, results, discussion, use of generative AI,
+  contributions, data and code availability, references). Text drafted by
+  the AI from the approved proposal, `README.md`, `CHECKPOINTS.md`, this log
+  and the files in `results/`; every section is for the team to rewrite.
+- `tools/report/build_report.py`: the source never contains a typed result.
+  `{{name}}` and `{{table:name}}` are filled from named files in `results/`
+  (each one defined in the script with its file); a value whose file or row
+  does not exist yet builds as a visible PENDING marker, so the LLM stage's
+  test rows and issue 3's threshold fill in by themselves once their files
+  exist. It counts the hand-written markers (PENDING, DECIDE, ISABEL, CHECK,
+  CITE, DRAFT) and warns about digits typed into the prose.
+- `tests/test_build_report.py`: four offline tests, one of them checks that
+  every placeholder in the real report is defined and that the report has
+  no typed result.
+
+**Left to the team** (DECIDE markers in the source): which LLM
+configuration is reported, decided before the test run; whether the local
+open-weights rows go in; how the dev–test twins are reported; how the
+reliability of the hand-made error categories is described; access to the
+private repository; the shared parts of the Contributions section. Isabel
+writes her contributions, the error analysis and her AI use (ISABEL
+markers).
+
+**What the AI got wrong, and how it was caught:**
+- The references were drafted from memory, not looked up. The reference
+  list carries a CHECK marker saying so; each one must be verified before
+  submission.
+- The first build stopped: the author note at the top of the source
+  contained two example placeholders, which the build tried to fill. HTML
+  comments are now skipped.
+- The digit check found six numbers typed into the prose (for example "the
+  top 20", "among those 20"); they are placeholders now, read from the
+  metrics files.
+- While setting up the build the AI ran a command that created a symbolic
+  link to `results/` inside `results/`; it was seen in the command's output
+  and removed at once. Nothing else in `results/` was touched.
+
+**How verified:** the built draft (`docs/report/build/report.md`,
+git-ignored) was read in full; its tables are the dev and test rows of
+`results/ablation_by_split.tsv`, the pairs of `results/local_sample_pairs.tsv`
+and `results/checkpoint_routing_dev.tsv`; five values stay pending (the LLM
+stage on test, issue 3). `ruff check src tests tools` clean, `pytest` 154
+passed.
+
+**Not done:** slides; the PDF of the report; the table of where each stage
+loses the gold code; the review session.
+
+## 2026-11-28: the calibration labels, and their agreement as a limitation in the report (Aram)
+
+**Model:** Claude Fable 5.2 via Claude Code.
+
+**Prompt / ask:** Isabel's request, passed on by Aram: to put
+`error_labels_calibration.tsv` in git so that she can run the check on it,
+since she could not download the calibration labels from the labelling
+tool. Then, from Aram: "Am I right,
+that if we'll use just Isabel's labelling, we'll have better numbers for
+the next step? calibration gap is clearly for the assignment, and may be
+presented as a limitation and possible future improvement", and to the
+AI's question "Should the calibration result now go into the report as a
+limitation?": "Yes, as limitation".
+
+**Earlier, same topic:** on 2026-11-22 Aram asked the AI for "the best
+answer" on calibration items 50943 and 51058 before saving them. For 50943
+the AI suggested `axis` with `specimen` as the runner-up and Aram saved
+`specimen`; for 51058 it suggested `specimen`, which he saved. The AI said
+at the time that calibration items are meant to be answered alone.
+
+**What the AI generated:**
+- `annotations/error_labels_calibration.tsv` on the `error-taxonomy`
+  branch: the labelling tool's `calibration` collection (100 documents: 50
+  items, two reviewers) written as itemid, reviewer, error_category, note,
+  labelled_at, sorted by itemid then reviewer; one row for it in
+  `annotations/README.md`.
+- In `docs/report/report.md`: a paragraph in Error analysis replacing the
+  DECIDE marker on reliability, one clause in the limitations, one
+  future-work point. Their three numbers (`calibration_n`,
+  `calibration_n_agree`, `calibration_kappa`) are read by
+  `tools/report/build_report.py` from `results/annotation_check.json`; one
+  new test.
+
+**Corrected or rejected:**
+- Aram's "better numbers": the AI answered that Isabel's labels alone give
+  consistent numbers, not better ones, since the next step uses her file
+  either way and a second reviewer would split the categories differently.
+  Kept: category counts use Isabel's labels only and are worded as one
+  reviewer's reading.
+- The AI did not upload the file when first asked, because on 2026-11-22
+  Aram had said the comparison should stay out of the report; it exported
+  the file to the git-ignored `results/` and asked. Aram reversed that
+  decision on 2026-11-28.
+- The first edit of `annotations/README.md` failed with "TypeError:
+  write_text() got an unexpected keyword argument 'newline'" (the system
+  Python is older than the conda one); seen in the command's output, redone
+  and folded into the same commit before anything was pushed.
+
+**How verified:** `lablink annotations check` on the branch exits 0: 673
+rows, 673 labelled; "50 of 50 items labelled by both, agreement 0.140,
+Cohen's kappa -0.014". The built draft shows the three values filled from
+`results/annotation_check.json`. `ruff check src tests tools` clean,
+`pytest` 155 passed.
+
+**Not done:** the label of itemid 50802 in the main file was saved by Aram
+on 2026-11-03, so Isabel has not labelled that item herself; no sharper
+category definitions and no second labelling pass (named as future work);
+the item-by-item comparison stays a working file outside the repository.
+
+
 # Isabel
 
 ## 2026-11-20 - 2026-11-25: Verifying if two tests were the the same for error analysis

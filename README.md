@@ -63,6 +63,8 @@ lablink ablation-by-split           # the stages side by side on the same items:
                                     # answering next to recall@k -> results/ablation_by_split.tsv
 python tools/evaluation/leak_audit.py   # split disjoint, saved runs inside their part, no gold or itemid in
                                     # the dev prompts, test items with a dev twin -> results/leak_audit.json
+python tools/report/build_report.py # the report draft with every number filled from results/
+                                    # -> docs/report/build/report.md (source: docs/report/report.md)
 ```
 
 `tools/evaluation/split.json` holds itemids only: 30% of the scorable items
