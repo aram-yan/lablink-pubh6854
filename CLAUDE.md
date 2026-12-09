@@ -41,7 +41,7 @@ MIMIC mapping:
 | What | Where | Committed? |
 |---|---|---|
 | Input: `d_labitems.csv.gz` (1,622 items) | https://physionet.org/files/mimic-iv-demo/2.2/hosp/d_labitems.csv.gz (ODbL, open) | no, fetched by `lablink fetch` |
-| Gold: `d_labitems_to_loinc.csv` (1,630 rows, all LOINC, no duplicate itemids) | https://raw.githubusercontent.com/MIT-LCP/mimic-code/main/mimic-iv/mapping/d_labitems_to_loinc.csv (itemid column is literally named `itemid (omop_source_code)`; code is in `omop_concept_code`) | no, fetched |
+| Gold: `d_labitems_to_loinc.csv` (1,630 rows, all LOINC, no duplicate itemids) | https://raw.githubusercontent.com/MIT-LCP/mimic-code/9d2d4dc6cbd40cf353de6e4dee6dfaae084b31a8/mimic-iv/mapping/d_labitems_to_loinc.csv, pinned since 2026-12-09: every result was scored on this version, and `main` changed three codes on 2026-11-23 (commit 33b7cf4). `lablink fetch` checks both inputs' SHA-256 (itemid column is literally named `itemid (omop_source_code)`; code is in `omop_concept_code`) | no, fetched |
 | LOINC table (`Loinc.csv` inside the LOINC zip) | https://loinc.org/downloads/ , free registration; licence forbids redistribution | NEVER commit; user drops the zip in `data/raw/` |
 
 Gold coverage measured 2026-11-01: 1,373 of the 1,622 demo items have a gold
@@ -56,9 +56,15 @@ without a code. Evaluate on the 1,373; report the others separately.
   does not work in PowerShell there).
 - Tests: `pytest` from the repo root. Tests must run offline; network tests
   carry `@pytest.mark.network` and are deselected by default.
-- Style: `ruff check src tests` clean; modules small and single-purpose.
+- Style: `ruff check src tests tools` clean; modules small and single-purpose.
 - Never commit anything under `data/` or `results/` except `.gitkeep`
-  and `README.md`. Never commit LOINC content or API keys. The Anthropic key
+  and `README.md`. Never commit LOINC names or other LOINC text, or API keys.
+  Exception decided by Aram on 2026-12-09 for the course submission:
+  `reproduction/` holds codes-only per-item stage outputs and the reference
+  result files, written by `tools/reproduction/export_tables.py`, so a grader
+  without a LOINC licence can reproduce every number (`bash reproduce.sh`).
+  Re-export after any reported run changes; `bash reproduce.sh` must end with
+  exit status 0 before a submission push. The Anthropic key
   is `ANTHROPIC_API_KEY`, read from a git-ignored `.env` file at the repo
   root (template: `.env.example`) or, without one, from the environment.
 - AI assistance log: `AI_USAGE.md`, same standard as the labs: quote the
