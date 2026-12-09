@@ -102,8 +102,24 @@ assert a["dev"] == b["dev"] and a["test"] == b["test"], "the redrawn split diffe
 print(f"same split: {len(a['dev'])} dev and {len(a['test'])} test items (seed {a['seed']})")
 PY
 
+step "Restore the saved per-item stage outputs (reproduction/tables/, LOINC codes only)"
+python - <<'PY'
+import shutil
+from pathlib import Path
+src, dest = Path("reproduction/tables"), Path("results")
+files = sorted(p for p in src.rglob("*") if p.is_file())
+for f in files:
+    target = dest / f.relative_to(src)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(f, target)
+print(f"restored {len(files)} files into results/")
+PY
+
 if [ "$MODE" = full ]; then
-  step "Rebuild the stage outputs from the LOINC release"
+  step "Rebuild the stage outputs from the LOINC release (the LLM runs stay the saved ones)"
+  # remove what is rebuilt, so a step that writes nothing shows up as missing
+  rm -f results/candidates_{retrieval,hybrid,rerank,rerank_hybrid}.parquet \
+      results/dictionary_apply/llm_prompt/candidates_final_dict_{crossfit_dev,test}.parquet
   lablink build-catalog --loinc "$LOINC_ZIP"
   lablink retrieve --rebuild                         # dense retrieval (MiniLM + FAISS), top 50
   lablink hybrid                                     # + BM25, reciprocal rank fusion
@@ -130,25 +146,6 @@ else
   CATALOG=$(ls reproduction/catalog_codes_Loinc_*.parquet | head -n 1)
   ERRORS_LOINC=()
 fi
-
-step "Restore the saved stage outputs that were not rebuilt (all of them in check mode)"
-MODE="$MODE" python - <<'PY'
-import os
-import shutil
-from pathlib import Path
-src, dest = Path("reproduction/tables"), Path("results")
-full = os.environ["MODE"] == "full"
-copied = kept = 0
-for f in sorted(p for p in src.rglob("*") if p.is_file()):
-    target = dest / f.relative_to(src)
-    if full and target.exists():
-        kept += 1          # rebuilt by --full: keep the rebuilt file
-        continue
-    target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(f, target)
-    copied += 1
-print(f"restored {copied} files, kept {kept} rebuilt ones")
-PY
 
 step "Metrics and tables of the main pipeline"
 lablink ablation                                    # -> results/ablation.tsv
