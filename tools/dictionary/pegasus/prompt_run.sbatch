@@ -1,4 +1,9 @@
 #!/bin/bash
+# How the reported LLM runs were made. It needs the authors' Pegasus setup (the
+# container helper common.sh is not in this repository); anywhere else use
+# tools/dictionary/run_llm.sh, which makes the same `lablink adjudicate` calls
+# against an Ollama server you start yourself.
+#
 # One LLM-stage run on the improved lists (tools/dictionary/llm_prompt_inputs.py) on
 # Pegasus GPUs, with the usual prompt or the one that explains the retrieval steps.
 # PART (environment; dev by default, or test) picks the items and their lists:

@@ -8,13 +8,15 @@
 # tools/dictionary/llm_prompt_inputs.py (--part dev, and --part test when made).
 # CODE_FOLDER (default code-near) is the folder
 # under ~/lablink-llm the code goes to; use another one while a job runs from it.
+# PEGASUS_LOGIN (environment) is the account, user@pegasus.arc.gwu.edu.
+# Elsewhere than Pegasus use tools/dictionary/run_llm.sh instead.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 lists="${1:-results/dictionary_apply/llm_prompt}"
 dest="${2:-code-near}"
 case "$dest" in */*|..|.|"") echo "CODE_FOLDER: a plain folder name" >&2; exit 2 ;; esac
 peg() { ssh -o ControlPath="$HOME/.ssh/ctrl/%C" -o ControlMaster=no -o BatchMode=yes \
-  g27465481@pegasus.arc.gwu.edu "$@"; }
+  "${PEGASUS_LOGIN:?set PEGASUS_LOGIN=user@pegasus.arc.gwu.edu}" "$@"; }
 export COPYFILE_DISABLE=1
 tarc() { tar --no-xattrs --no-mac-metadata --exclude __pycache__ --exclude '._*' -cf - "$@"; }
 peg "umask 077; rm -rf ~/lablink-llm/$dest; mkdir -p ~/lablink-llm/$dest ~/lablink-llm/inputs/near"
