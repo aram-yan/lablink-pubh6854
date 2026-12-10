@@ -2075,6 +2075,41 @@ draft was not changed: it still says the repository never stores LOINC
 content and names `aram-yan/lablink` as the code, which the authors settle in
 the final report.
 
+## 2026-12-10: a grader with LOINC and a GPU can ask the LLM again (Aram)
+
+**Model:** Claude Opus 5.5 via Claude Code.
+
+**Prompt / ask:** "what if grader wants to download loinc, and use gpu? can he
+choose that path?" Then "push it and make the repo public", and, while the
+end-to-end test ran: "do not run local llm on this machine".
+
+**What was generated:** `reproduce.sh --llm` (with `--llm-model` and
+`--llm-prompts main|all`): after everything `--loinc` does, it asks the LLM again
+through `tools/dictionary/run_llm.sh` and prints the new answers beside the saved
+ones; `tools/reproduction/check_ollama.py` (fails in seconds when the server or
+the model is missing, before the rebuild); `tools/reproduction/compare_llm.py`
+(share right first, share abstained and same answer, saved vs rerun, on the
+items the rerun asked, plus the dev/test table with the keep-first runs);
+`PROMPTS=main` in `run_llm.sh`; `ablation_runs.py` scores whichever prompts were
+run; the README section "Your LOINC and your GPU" (Ollama 0.40.16 in Docker, the
+GPU-hours summed from the `seconds` of the six saved run records). The LLM step
+reports and never fails the script, since LLM runs repeat closely, not exactly.
+
+**How verified:** `pytest` 286 passed (two new tests: `compare_runs` on a
+sample, `check_ollama.py` without a server), `ruff check src tests tools` clean.
+In a fresh clone with a new environment: `--llm` without `--loinc`, with no
+server, and with the model not pulled each stop at once with exit status 2.
+`SAMPLE=2 bash reproduce.sh --loinc Loinc_2.83.zip --llm --llm-model qwen3.5:9b`
+passed every step before the LLM ("25 of 25 reference files reproduced") and had
+made five of the six sample runs with the small stand-in model in the Lima VM
+when it was stopped at Aram's instruction, with the VM; `compare_llm.py` did not
+run end to end. The rerun's scoring step (`ablation_runs.py` on runs laid out
+the way `run_llm.sh` writes them) had reproduced the saved table byte for byte
+on 2026-12-09, when `run_llm.sh` also ran a six-run smoke test in the same VM.
+
+**Not done:** no gemma4:31b run on a GPU (none here); no local LLM runs on this
+machine from now on, the VM included.
+
 # Isabel
 
 ## 2026-11-20 - 2026-11-25: Verifying if two tests were the the same for error analysis
