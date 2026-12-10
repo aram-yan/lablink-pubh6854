@@ -2,12 +2,15 @@
 # Reproduce every reported LabLink result and check it against the reference copies.
 #
 #   conda env create -f environment.yml && conda activate lablink
-#   bash reproduce.sh                      # no LOINC licence, GPU or API key needed (~1 min)
-#   bash reproduce.sh --loinc PATH.zip     # also rebuild every stage from your own LOINC download
-#                                          # (~12 min on an Apple M3 CPU); --full finds the zip
-#                                          # in data/raw/ instead
+#   bash reproduce.sh                        # no LOINC licence, GPU or API key needed (~1 min)
+#   bash reproduce.sh --loinc PATH.zip       # also rebuild every stage from your own LOINC
+#                                            # download (~12 min on an Apple M3 CPU); --full
+#                                            # finds the zip in data/raw/ instead
+#   bash reproduce.sh --loinc PATH.zip --llm # and ask gemma4:31b again on your GPU server
+#                                            # (Ollama at $OLLAMA_URL, default 127.0.0.1:11434;
+#                                            # ~1.5 GPU-hours with --llm-prompts main, ~4.75 all)
 #
-# What each mode does is in README.md, "Reproducing the results". In short:
+# What each mode does is in README.md, "For graders". In short:
 #   default  fetch the two public inputs (pinned, hash-checked), run the tests,
 #            restore the committed per-item stage outputs (reproduction/tables/,
 #            LOINC codes only), recompute every metric, table and notebook output
@@ -19,8 +22,13 @@
 #            https://loinc.org/downloads/) and compared with the committed ones.
 #            The results used LOINC 2.83; another release runs too, and the
 #            comparison then shows what the release changed instead of failing.
-#            The LLM answers are always the saved ones: asking gemma4:31b again
-#            needs a GPU server (README, "The LLM stage").
+#            The checked numbers always use the saved LLM answers.
+#   --llm    after all that, ask the LLM again on the rebuilt lists
+#            (tools/dictionary/run_llm.sh) and print the new answers beside the saved
+#            ones (tools/reproduction/compare_llm.py). Options: --llm-model TAG
+#            (default gemma4:31b), --llm-prompts main|all (default all). SAMPLE=N in the
+#            environment asks only N items per part, to try the setup first.
+#            LLM runs repeat closely, not exactly, so this part informs and never fails.
 # Exit status 0 means every reference file was reproduced (or, with another
 # LOINC release, that the pipeline ran through).
 set -euo pipefail
@@ -29,13 +37,19 @@ cd "$(dirname "$0")"
 MODE=check
 RUN_TESTS=1
 LOINC_ZIP=""
+LLM=0
+LLM_MODEL=gemma4:31b
+LLM_PROMPTS=all
 while [ $# -gt 0 ]; do
   case "$1" in
     --full) MODE=full ;;
     --loinc) MODE=full; LOINC_ZIP="${2:?--loinc needs the path of the LOINC zip}"; shift ;;
     --loinc=*) MODE=full; LOINC_ZIP="${1#--loinc=}" ;;
+    --llm) LLM=1 ;;
+    --llm-model) LLM_MODEL="${2:?--llm-model needs an Ollama tag}"; shift ;;
+    --llm-prompts) LLM_PROMPTS="${2:?--llm-prompts needs main or all}"; shift ;;
     --skip-tests) RUN_TESTS=0 ;;
-    -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,34p' "$0"; exit 0 ;;
     *) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
   esac
   shift
@@ -81,6 +95,17 @@ if [ "$MODE" = full ]; then
   fi
 else
   echo "mode: check (no LOINC release needed; add --loinc PATH to rebuild from LOINC)"
+fi
+
+if [ "$LLM" = 1 ]; then
+  if [ "$MODE" != full ]; then
+    echo "--llm needs --loinc ZIP: the prompts show LOINC names, which only your LOINC" >&2
+    echo "release provides." >&2
+    exit 2
+  fi
+  case "$LLM_PROMPTS" in main|all) ;; *) echo "--llm-prompts: main or all" >&2; exit 2 ;; esac
+  # fail now, not after the rebuild, when the server or the model is missing
+  python tools/reproduction/check_ollama.py "${OLLAMA_URL:-http://127.0.0.1:11434}" "$LLM_MODEL"
 fi
 
 if [ "$RUN_TESTS" = 1 ]; then
@@ -186,5 +211,14 @@ else
   python tools/reproduction/compare.py || {
     echo "The differences above come from $RELEASE versus $REF_RELEASE (see the NOTE at the top)."
     echo "The pipeline itself ran through; your own numbers are in results/."
+  }
+fi
+
+if [ "$LLM" = 1 ]; then
+  step "Ask the LLM again on your GPU server and compare with the saved answers"
+  PROMPTS="$LLM_PROMPTS" bash tools/dictionary/run_llm.sh "$LLM_MODEL" || {
+    echo "The LLM rerun stopped early (see above). Answers already given are kept: run"
+    echo "  PROMPTS=$LLM_PROMPTS bash tools/dictionary/run_llm.sh $LLM_MODEL"
+    echo "to ask for the rest. The checked results above are not affected."
   }
 fi

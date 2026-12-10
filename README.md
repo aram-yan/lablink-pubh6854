@@ -62,21 +62,55 @@ results used LOINC 2.83 (in LOINC's archive of past releases); a newer release
 runs too, and the final comparison then lists what the release changed
 instead of failing.
 
-**Ask the LLM again.** The LLM answers are the saved ones in both modes.
-`tools/dictionary/run_llm.sh` repeats the six `gemma4:31b` runs (three prompts,
-dev and test) against an [Ollama](https://ollama.com) server you start
-yourself, after a `--loinc` run; see "The LLM stage" below.
+**Your LOINC and your GPU: ask the LLM again.** In the two modes above the
+LLM answers are the saved ones. With a GPU you can also ask `gemma4:31b` again,
+on the lists rebuilt from your LOINC file:
+
+```bash
+# 1. an Ollama server on a machine with an NVIDIA GPU (about 24 GB of GPU memory;
+#    the model is a 20 GB download). With Docker and the NVIDIA container toolkit:
+docker run -d --gpus=all -p 127.0.0.1:11434:11434 -v ollama:/root/.ollama \
+    --name ollama ollama/ollama:0.40.16          # the Ollama version of the reported runs
+docker exec ollama ollama pull gemma4:31b
+#    (or install Ollama from https://ollama.com/download and run  ollama pull gemma4:31b)
+# 2. from the repository, with the lablink environment active:
+SAMPLE=3 bash reproduce.sh --loinc /path/to/Loinc_2.83.zip --llm    # try the setup: 3 items
+bash reproduce.sh --loinc /path/to/Loinc_2.83.zip --llm --llm-prompts main   # ~1.5 GPU-hours
+bash reproduce.sh --loinc /path/to/Loinc_2.83.zip --llm                      # all three prompts, ~4.75
+```
+
+The server may run on another machine: point `OLLAMA_URL` at it (for example
+through `ssh -L 11434:127.0.0.1:11434 gpu-host`); only the server needs the GPU.
+`reproduce.sh` checks first that the server answers and has the model, so a
+missing piece fails in seconds, not after the rebuild. It then does everything
+`--loinc` does, checks the saved results as before, and finally runs
+`tools/dictionary/run_llm.sh`: the same `lablink adjudicate` calls as the
+reported runs (temperature 0, no thinking, answers held to a JSON schema, a
+4,096-token context), scored the same way, keep-first included. The new
+answers go to `results/dictionary_apply/llm_rerun/` and their dev/test table to
+`results/dictionary_apply/ablation_rerun/`, and `tools/reproduction/compare_llm.py`
+prints them beside the saved runs (`results/llm_rerun_comparison.tsv`): the
+share right first, the share abstained, and how often the new answer equals the
+saved one. `--llm-prompts main` asks only with the prompt of the main result
+(plain, without the lists' notes); the GPU-hours are those of the reported
+runs on two V100s. An LLM run is not repeated exactly by another, even at
+temperature 0 (see [docs/local_llm.md](docs/local_llm.md)), so expect close,
+not identical, numbers; this step reports and never fails the script. A run
+cut short keeps its answers: running `tools/dictionary/run_llm.sh` again asks
+only for the rest. `--llm-model TAG` asks another model, whose numbers then
+answer another question.
 
 ### What a grader can and cannot reproduce
 
-| | Without LOINC (`bash reproduce.sh`) | With your LOINC zip (`--loinc`) |
-|---|---|---|
-| Unit tests, public inputs, the fixed dev/test split (redrawn and compared) | yes | yes |
-| Every metric, ablation table, error table, threshold curve, notebook output and report number | yes, recomputed from the committed per-item stage outputs | yes, from the stage outputs rebuilt from your file |
-| Catalog, retrieval, hybrid search, rerankers, dictionary, learned reranker | not re-run: their saved per-item outputs are used | re-run and compared with the saved ones |
-| LOINC names in the error tables | blank (codes only) | filled in |
-| Leak audit of the LLM prompts; absent gold codes by LOINC status | skipped (they quote LOINC) | yes |
-| LLM answers (gemma4:31b, and the earlier Claude and local runs) | saved answers | saved answers; `run_llm.sh` asks again with a GPU server |
+| | Without LOINC (`bash reproduce.sh`) | Your LOINC zip (`--loinc ZIP`) | Your LOINC and GPU (`--loinc ZIP --llm`) |
+|---|---|---|---|
+| Unit tests, public inputs, the fixed dev/test split (redrawn and compared) | yes | yes | yes |
+| Every metric, ablation table, error table, threshold curve, notebook output and report number | yes, recomputed from the committed per-item stage outputs | yes, from the stage outputs rebuilt from your file | as `--loinc` |
+| Catalog, retrieval, hybrid search, rerankers, dictionary, learned reranker | not re-run: their saved per-item outputs are used | re-run and compared with the saved ones | as `--loinc` |
+| LOINC names in the error tables | blank (codes only) | filled in | filled in |
+| Leak audit of the LLM prompts; absent gold codes by LOINC status | skipped (they quote LOINC) | yes | yes |
+| gemma4:31b answers (final runs) | saved | saved | saved for the checked results, and asked again on your GPU, printed beside the saved ones |
+| Earlier LLM runs (Claude Sonnet and Haiku through the paid API, small local models) | saved | saved | saved |
 
 Limitations a grader should know:
 
@@ -218,17 +252,17 @@ The reported runs used `gemma4:31b` without thinking, on two V100 GPUs of GW's
 Pegasus cluster, with three prompts: the usual one, the same without the lists'
 notes, and one that explains the retrieval steps (`--prompt pipeline`).
 `tools/dictionary/pegasus/` holds the Slurm scripts as they were used (they
-need the authors' container setup). Anywhere else, after `reproduce.sh --loinc`:
+need the authors' container setup). Anywhere else use
+`bash reproduce.sh --loinc ZIP --llm` (above, "Your LOINC and your GPU") or, after
+a `--loinc` run, the script it calls:
 
 ```bash
-# start an Ollama server with the model, e.g.  ollama serve & ollama pull gemma4:31b
-OLLAMA_URL=http://127.0.0.1:11434 bash tools/dictionary/run_llm.sh          # all six runs
-SAMPLE=5 OLLAMA_URL=http://127.0.0.1:11434 bash tools/dictionary/run_llm.sh # a smoke test
+OLLAMA_URL=http://127.0.0.1:11434 bash tools/dictionary/run_llm.sh                  # all six runs
+PROMPTS=main OLLAMA_URL=http://127.0.0.1:11434 bash tools/dictionary/run_llm.sh     # main prompt
+SAMPLE=5 OLLAMA_URL=http://127.0.0.1:11434 bash tools/dictionary/run_llm.sh         # a smoke test
 ```
 
-It writes the runs to `results/dictionary_apply/llm_rerun/` and their dev/test
-table to `results/dictionary_apply/ablation_rerun/ablation_by_split.tsv`, next to
-the saved ones. Keep-first (`--keep-first-from`) keeps the learned reranker's
+Keep-first (`--keep-first-from`) keeps the learned reranker's
 first code where its score reaches a threshold and asks the model about the
 rest; `tools/dictionary/ablation_runs.py` applies it to the saved answers, with
 the threshold chosen on the other dev folds for dev items and 0.4 (fixed on dev)
