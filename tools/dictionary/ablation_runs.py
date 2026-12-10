@@ -7,7 +7,8 @@ chosen here. Runs written (candidates_<run>.parquet + metrics_<run>.json):
 
 - learned_rerank_final: the learned reranker followed by the label's result-type
   cues, top 50 (dev: held out by fold; test: trained on all dev items);
-- adjudicate_local_gemma4-31b_final_<prompt>: each prompt run alone, top 20 shown;
+- adjudicate_local_gemma4-31b_final_<prompt>: each prompt run alone, top 20 shown
+  (every prompt found in both runs/ and runs_test/);
 - adjudicate_local_gemma4-31b_final_<prompt>_keepfirst: the reranker's first code
   where its score reaches a threshold, the run's answer elsewhere (outcome
   `kept_first`, as `lablink adjudicate --keep-first-from` writes it). On dev the
@@ -102,7 +103,11 @@ def main() -> None:
            "dev": "held out by fold (grouped by gold code)", "test": "trained on all dev items"})
 
     fold_of = lr.grouped_folds(dev_gold, folds=FOLDS)
-    for tag in PROMPTS:
+    # every prompt that was run on both parts (a rerun may cover only the main one)
+    tags = [t for t in PROMPTS if t in runs["dev"]]
+    if not tags:
+        raise SystemExit(f"no prompt runs in {args.lists / 'runs'}")
+    for tag in tags:
         tables = {p: pd.read_parquet(runs[p][tag][0]) for p in runs}
         meta = {p: runs[p][tag][1] for p in runs}
         base = {"stage": "adjudicate", "model": meta["test"]["model"], "k": 1,
