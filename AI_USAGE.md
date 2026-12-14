@@ -2110,6 +2110,243 @@ on 2026-12-09, when `run_llm.sh` also ran a six-run smoke test in the same VM.
 **Not done:** no gemma4:31b run on a GPU (none here); no local LLM runs on this
 machine from now on, the VM included.
 
+## 2026-12-03: the report draft rewritten on the current results, and a Word export (Aram)
+
+**Model:** Claude Opus 5.5 via Claude Code.
+
+**Prompt / ask:** "look at the report draft we have now, and rewrite it
+based in the current data we have. make sure not to making up anything and
+state clearly which parts are not yet decided by highlighting them. output a
+docx document".
+
+**What the AI generated:**
+- `docs/report/report.md` rewritten. The Nov 23 draft was built around a
+  Claude Sonnet 5.5 test run that was never made (no paid API calls since
+  Nov 28); the new text reports the final pipeline of the near-codes branch
+  (pull request 14: dictionary queries, learned reranker, `gemma4:31b` with
+  keep-first), its test run scored once by the committed protocol, the
+  earlier Claude and small local runs as dev-only, and Isabel's issues 1, 3
+  and 4. Every number is a placeholder. 40 markers remain open (PENDING 3,
+  DECIDE 6, ISABEL 5, DRAFT 2, CHECK 11, CITE 13).
+- `tools/report/build_report.py`: `--results-dir` repeatable (first match
+  wins), so the near-codes worktree's `results/dictionary_apply/` is read
+  where it was built; the values and tables of the final runs, the prompt
+  comparisons, the score bands, the dictionary, issue 3 and issue 4; the
+  files read are written into the built file.
+- `tools/report/to_docx.py` (standard library only; no pandoc, node or
+  python-docx on this Mac): the built markdown as a Word file, markers
+  highlighted (yellow: not decided or not done; turquoise: to verify), a
+  legend with counts, an appendix listing every open item, and the source
+  files. `tests/test_to_docx.py`.
+- Isabel's outputs `threshold_rerank_hybrid.json`, `threshold_curve.tsv`
+  and `error_categories_by_stage.tsv` in the git-ignored `results/`, made by
+  running the code of her two notebooks (branches `review-threshold` and
+  `error-categories-by-stage`) unchanged except for the plotting.
+
+**Errors quoted:** running her notebooks in the conda env failed with
+"ModuleNotFoundError: No module named 'matplotlib'"; the plotting calls were
+stubbed instead of installing anything, since the plots carry no numbers. The
+docx skill's XML validator failed with "ModuleNotFoundError: No module named
+'defusedxml'", so the file was not checked against the schema.
+
+**Corrected or rejected (by the AI, checking its own sentences against the
+tables before keeping them):** "Retrieval, not the LLM, now limits accuracy"
+was wrong (test: the gold code is shown for 0.830 of items, the pipeline is
+right for 0.563, so more is lost in choosing than in retrieving) and was
+reversed; "declined instead of giving a wrong code" claimed more than the
+data shows and was cut; "a local open-weights model is enough" was replaced
+by what was and was not tested; "the LLM declined on most items" where the
+gold code was not shown became "about half" (test 35 of 70); "in a virtual
+machine on a laptop" lost "on a laptop", which the log does not say; an
+example of an AI error that is not in this log was dropped from the report's
+list.
+
+**How verified:** her notebooks' outputs match her pull requests (best
+precision 0.707 at margin 1.95 with 75 items; 178 of 673 misses fixed, 495
+left). The build fills every placeholder (no pending values) and finds no
+digits typed into the prose. `pytest` 158 passed, `ruff check tools/report
+tests` clean. The Word file's parts all parse, and Quick Look renders it
+with both highlight colours, the tables and the appendix.
+
+**Not done:** not opened in Word itself; no schema validation; references
+still unverified (marked CHECK); nothing committed; the class presentation
+was not rebuilt with Isabel's results.
+
+## 2026-12-03: suggested answers to the report's open items, and a review page for Isabel (Aram)
+
+**Model:** Claude Opus 5.5 via Claude Code; one subagent (same model) checked the references.
+
+**Prompt / ask:** "for each of the open items add the best possible answer. transform this docx into an html. and let Isabel confirm each suggestion or write her own option instead. I'll share that artefact with her to finalize the report."
+
+**What the AI generated:**
+- `docs/report/open_items.md`: a suggested answer, with its reason, for each of the 40 open items. Its numbers are placeholders filled by `tools/report/build_report.py`, which now also builds this file; new values for the counts the suggestions use.
+- `tools/report/to_review_html.py` and `tools/report/review_page.html`: the built report as a page, each open item numbered and highlighted with a card under it (accept the suggestion, or write your own, plus a note). Answers go to the artifact's database, one document per reviewer (`answers/<reviewer id>`); everyone signed in reads all, each writes only their own, the owner may tidy. Published privately as https://claude.ai/artifact/GYWAqh4rDWHoNEgMvjd8wz. `tests/test_to_review_html.py`.
+- Reference check: every reference checked against PubMed, Crossref, the ACL Anthology, arXiv, PhysioNet or the project's own page, plus the citations still missing (Friedman 2001 and scikit-learn for the learned reranker, the Gemma 4 technical report) and the MIMIC-IV claim in the introduction.
+
+**Corrected or rejected:** the proposal's "MIMIC-IV removed LOINC codes because the mappings were unreliable" is only partly supported: the v2.0 release notes give collaborative improvement as the reason, after errors were reported (mimic-code issue #938); the suggestion uses that wording. "Audits have found frequent errors" overstates Lin et al. 2010; the suggestion quotes its counts. The draft's FAISS citation is the GPU paper, but LabLink uses the CPU index; the suggestion cites the FAISS library paper. "Twelve" references corrected to thirteen before publishing.
+
+**Found on the way:** the gold file in `data/raw/` is the mimic-code version before commit 33b7cf4 (2026-11-23), which restored two spreadsheet-mangled gold codes (items 51643 and 51777, both dev). Checked by comparing the local file's git blob with both upstream versions; these are the two "not in the release" gold codes of the recall ceiling. A fresh `lablink fetch` would get the corrected file, so the reproducibility suggestion is to pin the fetch to the scored commit.
+
+**How verified:** every item matched to exactly one suggestion (the build stops otherwise); the filled numbers read against the tables; three PubMed records re-checked directly; the page rendered locally in light and dark at desktop and narrow widths; the database rules tested with the artifact tools (a contributor-level write to another reviewer's document refused, a view-level read allowed, an owner probe written and deleted). `pytest` 160 passed, `ruff check src tests tools` clean.
+
+**Not verified:** the page inside claude.ai (the browser pane was not signed in), so saving from the page itself is untested; Isabel's view of it.
+
+## 2026-12-03: every suggested reference opened at its source in Chrome (Aram)
+
+**Model:** Claude Opus 5.5 via Claude Code, driving Aram's Chrome (Claude in Chrome).
+
+**Prompt / ask:** "verify each suggested reference you have by opening it in chrome and looking into text. if you have any blocks, let me know, and I'll pass captchas for you, do not fall back".
+
+**Checked:** the 13 references and the supporting pages behind the suggestions: publisher pages (Oxford Academic, Nature, NEJM AI, Project Euclid, PLOS, JMLR, Emerald, IEEE Xplore, ACM DL), PubMed Central, the ACL Anthology, arXiv, PhysioNet (the demo's "cite as" text and the MIMIC-IV v2.0 release notes), GitHub (mimic-code README and issue #938, the FAISS and Apptainer READMEs), scikit-learn, the Gemma 4 model card, Ollama and Hugging Face. Four browser checks (PMC, NEJM AI, Oxford Academic, Emerald) cleared on their own; none needed Aram. The Wayback Machine was refused by the session's permission check and was not tried another way.
+
+**Corrected:** Robertson and Zaragoza is volume 4(1-2):1-174 (2009) on the DOI's publisher page and Crossref record, not the 3(4):333-89 the earlier check had kept; the PhysioNet platform paper's issue number was dropped (the article page gives none); the claim that Ollama's `gemma4:31b` tag does not state its build was wrong (its llama.cpp build is 30.7B parameters, Q4_K_M, digest 17ba34c06c80), so the suggestion now asks Aram to confirm the build on Pegasus. Cormack et al. gained the conference dates and ACM's place of publication.
+
+**Not verified:** which `gemma4:31b` build ran on Pegasus (not recorded in the run files).
+
+## 2026-12-03: class presentation updated with Isabel's issues #3 and #4 (Aram)
+
+**Model:** Claude Opus 5.5 via Claude Code.
+
+**Prompt / ask:** "now look at the commits from isabel in github and update the presentation html accordingely".
+
+**What the AI did:** read Isabel's merged pull requests #15 (review threshold) and #16 (errors by stage) and her edits to `docs/error_analysis.md` and `AI_USAGE.md`; reran the code cells of both notebooks as merged on `main` (plots stubbed, since matplotlib is not in the env) and compared their outputs with the files in `results/`. Then rebuilt the presentation (`learn/class-presentation/`, not committed): the review scene now draws her margin curve for thresholds where at least 50 items skip review, with the 80% target and her best point, and states her answer; the errors-by-stage scene shows, per category, the misses the cross-encoder moved into the top 5 and those left, plus the 79 items reranking pushed out of the top 5 (from `rerank_movement.json`); the takeaways gain one line for each issue. `build_data.py` reads the two extra files and stops if 495 labelled + 79 new misses do not equal the 574 rows of `errors_rerank.tsv`.
+
+**Corrected before keeping:** the total row's bar was drawn on the category scale (673 of 344, twice too wide); a chart label sat on the precision line; the bars stacked under their labels at the figure's width, making the scene taller than the screen.
+
+**How verified:** her notebooks reproduce `threshold_rerank_hybrid.json`, `threshold_curve.tsv` and `error_categories_by_stage.tsv` byte for byte; her category counts and calibration agreement (7 of 50, kappa -0.014) match `results/annotation_check.json`; each scene stepped through in the browser pane, no console errors.
+
+**Published:** at Aram's go-ahead ("Publish it"; the artifact's link had been made public), to the same artifact; the served file's SHA-256 matches the local page. **Not verified:** the page inside claude.ai itself.
+
+## 2026-12-03: making sure Isabel can answer on the review page (Aram)
+
+**Model:** Claude Opus 5.5 via Claude Code.
+
+**Prompt / ask:** "make sure Isabel can accept the suggestions in the report".
+
+**Found:** the review page's link had been made public. Its database lets a reviewer save only with Contributor or Editor access: a write at Viewer level was refused and one at Contributor level allowed (tested with the artifact tools, then deleted). The project's notes record that a public link turns an outside Editor read-only, and the page disabled every Accept button for anyone who could not save, so on a view-only share Isabel could not answer at all.
+
+**What the AI changed:** `tools/report/review_page.html` now keeps each answer in the reviewer's browser first and removes it from there once the shared save succeeds. Without the right to save (view-only, signed out, or a refused save) the buttons still work, the top of the page says the answers are kept in this browser, and "Copy my answers" gives the text to send. On a later visit with the right to save, the kept answers are written to the reviewer's shared document in one save, and a newer shared answer is never overwritten by an older one kept in the browser. Republished to the same artifact; the report text did not change.
+
+**How verified:** in the browser pane, with a stand-in for claude.ai's runtime (built in the git-ignored build folder, then deleted): view-only (answers kept, nothing written), a refused save (answer kept, page switches to keeping answers locally), and edit access with two answers already kept in the browser plus one older shared answer (one write with all three, browser copy emptied), then a normal save and a clear. `pytest` 160 passed, `ruff check src tests tools` clean; the answer store holds no documents after the test.
+
+**Not verified:** the page on claude.ai as Isabel. Who the page is shared with, and at which role, can only be changed or seen by Aram in its share menu.
+
+## 2026-12-03: report draft and class presentation aligned (Aram)
+
+**Model:** Claude Opus 5.5 via Claude Code.
+
+**Prompt / ask:** "now make sure that the report is aligned with the presentation too".
+
+**Compared:** every claim and number of the built report (`docs/report/build/report.md`) against the presentation's scenes, captions and takeaways (`learn/class-presentation/index.html`, git-ignored), with `CHECKPOINTS.md` as the source for the review rule. Every number shown on both agreed; the differences were in wording, in which part (dev or test) a takeaway used, and in notes made stale by Isabel's merges.
+
+**Report changed:** the two ISABEL notes and the data-availability note no longer say pull requests #15 and #16 are unmerged (merged 2026-12-03; #14 still open, mergeable); the issue #4 paragraph gives the misses after the cross-encoder (673 to 574, new placeholder `misses_after_rerank` from `results/errors_rerank.tsv`), as the presentation and `docs/error_analysis.md` do, and says no reranker can return a code "not in the catalog" instead of "never retrieved". Matching suggestions in `docs/report/open_items.md` updated.
+
+**Presentation changed (it was wrong on these):** it said only "the unsure ones" go to a person, where `CHECKPOINTS.md` and the report say every code does (the unsure first); "before tuning anything" the test set was locked, though the first three stages were built before the split; "rerankers" were tuned on dev (only the learned one was); the leak audit "checks the prompts" (only the earlier runs'); "nearly doubled" for 0.290 to 0.510, now "the largest single gain", as in the report; the dictionary's contents left out the analyte relations; "the prompt" for the three prompts; and the takeaways mixed dev and test numbers without saying so; they now use the test numbers of the report's abstract (22%, 51%, 56%, 15% not among the 50 candidates). The typed "0.4" in the test scene is now read from the data like the other numbers.
+
+**How verified:** report rebuilt (no unfilled placeholders, no typed numbers), Word file and review page rebuilt, `pytest` 160 passed, `ruff check src tests tools` clean; the presentation's changed scenes read back from the page in the browser pane, no console errors.
+
+**Published:** both pages, at Aram's go-ahead ("Publish both"); each served file's SHA-256 matches the local page. By then the review page was no longer public but private to its owner.
+
+## 2026-12-09: class presentation waits for Play (Aram)
+
+**Model:** Claude Opus 5.5 via Claude Code.
+
+**Prompt / ask:** "right now the class presentation animations are playing by default. change the default setting to stop and wait till the play button activation. let each next step appear after 3 seconds in automatic mode".
+
+**What the AI changed** (`learn/class-presentation/index.html`, git-ignored, and its README): every figure, and the pipeline figure at the top, now loads at its first step and waits; scrolling a figure into view no longer starts it, and the arrow keys move to a scene and set its figure back to the start. Pressing Play shows the first step at once and each next one 3 seconds after the previous one has fully appeared (one constant, `STEP_MS`, replacing 44 per-step pauses of 1.2 to 3.4 s); play still loops until paused, and a playing figure pauses when it scrolls out of view.
+
+**How verified:** in the browser pane: after load every figure read step 0 and not playing, and none started after being scrolled into view and left for 4 s; after Play, a figure's steps changed at 0.0, 3.0, 6.0 and 9.0 s, and the pipeline figure stepped every 3.0 s after its first wait; Pause stopped both; no console errors.
+
+**Published:** at Aram's go-ahead ("Publish it") to the same public artifact; the served file's SHA-256 matches the local page.
+
+## 2026-12-14: Isabel's answers put into the report, and the review form cut to what is left (Aram)
+
+**Model:** Claude Opus 5.5 via Claude Code.
+
+**Prompt / ask:** "update the report with the new repo link. and check if Isabel has
+submitted anything", then "put her answers into the report. fix the points you've
+found, update the form, so I can work on just the remaining ones".
+
+**What was done:**
+- Data and code availability now names https://github.com/aram-yan/lablink-pubh6854
+  and what `reproduce.sh` (default, `--loinc`, `--llm`) lets a reader do; the markers
+  on the private repository and on pull request #14 went with it.
+- Isabel's 24 answers on the review page (saved 2026-12-12) were applied: accepted
+  suggestions as suggested, her own words where she wrote them, her typed figures
+  replaced by placeholders (`{{n_misses}}`, `{{calibration_n}}`, and the new
+  `{{cryptic_misses}}` and `{{cryptic_still_missing}}` from
+  `results/error_categories_by_stage.tsv`).
+- Points of hers that were corrected, each told to Aram: the limitation that put
+  the new misses on the LLM (they came from the cross-encoder,
+  `results/rerank_movement.json`); a citation of the embedder to a third-party
+  GitHub copy (now the Sentence-BERT paper and the official Hugging Face card);
+  her question whether gradient boosting needs a reference (yes: Friedman 2001 and
+  scikit-learn, which the learned reranker uses); the cross-encoder cited by its
+  card only (now the paper and the card); her discussion paragraph, which stopped
+  mid-sentence (completed with "no stage, the LLM included, was accurate enough for
+  its codes to be accepted without review"); her feature sentence, joined into one
+  sentence with "LOINC category" read as "LOINC family".
+- Also fixed: "the repository ... never stores LOINC content" (it keeps codes and the
+  labellers' names, not the table); the fresh-clone re-run marked done, with what
+  `reproduce.sh` showed; the Data section names the pinned gold version and its two
+  mangled codes (items 51643 and 51777, both dev, checked by diffing the two upstream
+  versions).
+- Citations are now keys (`[@lin2010]`) that `tools/report/build_report.py` numbers in
+  order of first citation (`number_citations`, three new tests), so accepting a
+  pending reference no longer means renumbering by hand. The two unanswered
+  references (Cormack et al., the Gemma report) are in the list with their markers
+  kept for confirmation.
+- `docs/report/open_items.md` keeps the 13 items no one has settled; the review page
+  was rebuilt from it (with the search description the artifact server asks for) and
+  republished to the same artifact.
+
+**How verified:** each of the 28 text replacements matched exactly once; the build
+reports 13 markers (CHECK 6, CITE 2, DECIDE 3, PENDING 2), equal to the 13 open items,
+with no typed digits and no uncited entry; the built report shows the numbered
+citations and Isabel's figures filled from the results files; `to_review_html.py`
+matched every item to its marker; the published page's SHA-256 equals the local
+build's; `pytest tests/test_build_report.py` passed.
+
+**Not done:** the 13 open items; committing this report work; the Word export.
+
+## 2026-12-14: the final draft, its style and references checked, and a package for Isabel (Aram)
+
+**Model:** Claude Opus 5.5 via Claude Code.
+
+**Prompt / ask:** "check my answers and create a final draft. then check that draft
+against the writing preferences I have for all the sessions. then check the existence
+of all the cited links. then make sure that the references are correct and fully
+related to the cited article. after all those steps prepare all the parts of the
+future submission to send to Isabel for the final check". Aram supplied the writing
+preferences in the session; they were saved to memory for later sessions.
+
+**What was done:** Aram's 13 answers on the review page (all "accept") were checked
+before use: the MIMIC-IV release notes (v2.0, 12 June 2022) and mimic-code issue #938
+confirm the sentence on the removed `loinc_code` column, and both were added as
+references; the final list is stage 5 of `tools/dictionary/pipeline_lists.py`, so the
+specimen defaults (stage 3 only) are indeed not used; the "which model did which part"
+sentence matches the model lines of `AI_USAGE.md`. The suggestions that needed work
+not possible today were applied as their own fallback texts (the leak audit and the
+review session as limitations; the Gemma build as Ollama's library listing, since the
+run files do not record it). The draft has no open markers. The style pass removed
+colon reveals, "X, not Y" contrasts and a short aphoristic opener, wrote the
+Discussion as paragraphs with one idea each, and removed repeated statements (one of
+Isabel's sentences repeated the Results). The Word export drops its legend and the
+open-items appendix when nothing is open.
+
+**How verified:** every DOI is registered (doi.org handle API), every PMID, PMCID and
+arXiv id resolves, and every URL returns HTTP 200. Each entry was compared with the
+publisher's record: Pollard et al. gained its issue and full initials, scikit-learn its
+issue and link; the Sentence-BERT pages stay 3982-92 as on the ACL Anthology page,
+where the DOI record says 3980-90. The Lin et al. figures and the Soroush et al.
+conclusion were read in their PubMed abstracts. Crossref and PubMed show no
+retraction or expression of concern (the MIMIC-IV data paper has two author
+corrections). Scite could not be used (no paid plan). The build reports no markers,
+no typed digits and no uncited entries; `pytest` of the report tools passed.
+
+**Not done:** committing the report work and these log entries to the submission
+repository; that follows Isabel's check.
+
 # Isabel
 
 ## 2026-11-20 - 2026-11-25: Verifying if two tests were the the same for error analysis
