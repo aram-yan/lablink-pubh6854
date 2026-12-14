@@ -8,11 +8,11 @@ Final project for PUBH 6854 Applied Computing in Health Data Science (George
 Washington University, Fall 2026). Team: Aram Ghulijanyan and Isabel Berdecio.
 Proposal: [docs/proposal/LabLink_proposal.pdf](docs/proposal/LabLink_proposal.pdf).
 Class presentation: https://claude.ai/artifact/8ZMD1BZTBPT1rnzC5GeuHX.
-Report: the final report is a separate deliverable (due 2026-12-14). The draft
-in [docs/report/report.md](docs/report/report.md) is work in progress: it still
-carries marked placeholders (`[PENDING: ...]`, `[ISABEL: ...]`, ...) and predates
-the final `gemma4:31b` runs; `tools/report/build_report.py` fills its numbers
-from `results/`.
+Final report: [docs/report/LabLink_report.docx](docs/report/LabLink_report.docx)
+(also as Markdown, [docs/report/LabLink_report.md](docs/report/LabLink_report.md)).
+It is built from [docs/report/report.md](docs/report/report.md) by
+`tools/report/build_report.py`, which reads every number from `results/`, and
+`tools/report/to_docx.py`; `reproduce.sh` rebuilds its Markdown version.
 
 **Question.** How accurately can a retrieval pipeline with an LLM assign LOINC
 codes to free-text lab items, scored against the curated MIMIC mapping, and
@@ -325,7 +325,7 @@ tools/                scripts around the package: evaluation/ (split, leak audit
 reproduction/         codes-only stage outputs and reference results for reproduce.sh
 annotations/          hand labels (Isabel; ground truth for the error analysis)
 notebooks/            Isabel's analyses, committed with outputs cleared
-docs/                 proposal, report draft, error analysis, milestones, local LLM notes
+docs/                 proposal, final report, error analysis, milestones, local LLM notes
 data/, results/       inputs and outputs, rebuilt, never committed
 reproduce.sh          one command to rebuild and check every reported result
 environment.yml       the conda environment (conda-forge)
