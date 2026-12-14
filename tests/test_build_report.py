@@ -81,25 +81,44 @@ def test_every_placeholder_in_the_report_is_defined():
     assert build.typed_numbers(template) == []
 
 
+def test_citations_are_numbered_by_first_use_and_the_list_follows():
+    text = ("Intro [@b] and [@a; @b].\n\nMore [@c].\n\n## References\n\n[CHECK: x]\n\n"
+            "[@a]: Alpha 2001.\n[@b]: Beta 2002.\n[@c]: Gamma 2003.\n[@d]: Delta, never cited.\n")
+    out, uncited = build.number_citations(text)
+    assert "Intro [1] and [2, 1]." in out and "More [3]." in out
+    assert out.rstrip().endswith("1. Beta 2002.\n2. Alpha 2001.\n3. Gamma 2003.")
+    assert "[CHECK: x]" in out and "Delta" not in out
+    assert uncited == ["d"]
+
+
+def test_a_citation_without_an_entry_stops_the_build():
+    with pytest.raises(KeyError, match="zz"):
+        build.number_citations("See [@zz].\n\n## References\n\n[@a]: Alpha.\n")
+
+
+def test_citation_keys_are_not_typed_numbers():
+    assert build.typed_numbers("Shown in [@lin2010; @mcdonald2003].\n") == []
+
+
 @pytest.mark.parametrize("ceiling, version", [
     ({"loinc_table": "data/raw/Loinc_2.83.zip", "catalog": "data/processed/x.parquet"}, "2.83"),
     ({"loinc_table": None, "catalog": "reproduction/catalog_codes_Loinc_2.83.parquet"}, "2.83"),
 ])
 def test_loinc_version_from_the_zip_or_the_codes_file(tmp_path, ceiling, version):
     results = _results(tmp_path)
-    (results.dir / "recall_ceiling.json").write_text(json.dumps(ceiling))
+    (results.dirs[0] / "recall_ceiling.json").write_text(json.dumps(ceiling))
     assert build._loinc_version(results) == version
 
 
 def test_loinc_version_unknown_is_pending_not_a_crash(tmp_path):
     results = _results(tmp_path)
-    (results.dir / "recall_ceiling.json").write_text(json.dumps({"loinc_table": None}))
+    (results.dirs[0] / "recall_ceiling.json").write_text(json.dumps({"loinc_table": None}))
     with pytest.raises(build.Pending):
         build._loinc_version(results)
 
 
 def test_absent_code_table_without_the_loinc_table_is_pending(tmp_path):
     results = _results(tmp_path)
-    (results.dir / "recall_ceiling.json").write_text(json.dumps({"n_gold_absent": 3}))
+    (results.dirs[0] / "recall_ceiling.json").write_text(json.dumps({"n_gold_absent": 3}))
     with pytest.raises(build.Pending, match="LOINC release"):
         build.table_ceiling_absent(results)

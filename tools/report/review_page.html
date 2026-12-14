@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LabLink report: open items</title>
+<meta name="claude:search" content="A review form for a project report draft: the report text with its open items highlighted and numbered, each with a suggested answer that a reviewer accepts or replaces with their own words and a note. Answers are saved per reviewer. Also known as a report checklist or sign-off sheet.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a planning office's working copy of a manuscript: calm, exact, nothing decorative.
+   IDEA: a marked-up draft with a decision slip clipped under every open passage.
+   PICTURE: the report itself, its open passages highlighted and numbered, the slips beneath.
+   COLOUR and TYPE: stone ground, white sheet, black ink, brick accent; marker yellow and turquoise
+   as in the Word draft. Schibsted Grotesk throughout.
+   LAYOUT: one reading column; a sticky index of the open items beside it on wide screens. */
+:root{color-scheme:light dark;
+ --bg:light-dark(#e7e4df,#171513);--sheet:light-dark(#fff,#211e1b);--ink:light-dark(#111,#ece8e2);
+ --mute:light-dark(#5b5750,#a8a199);--rule:light-dark(#d3cec6,#3a3530);--brick:light-dark(#c8371e,#ff7a5c);
+ --y:light-dark(#fff07a,#5a4c00);--yi:light-dark(#111,#fff3b0);--c:light-dark(#9ff0ec,#0b4d4b);--ci:light-dark(#111,#c6fbf8);
+ --ok:light-dark(#1f6b3a,#7fd69b);--card:light-dark(#faf9f7,#1b1916)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{scroll-padding-top:84px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+a{color:inherit}
+code{font:0.9em ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+button{font:inherit;cursor:pointer}
+.top{position:sticky;top:0;z-index:5;background:var(--ink);color:var(--sheet);padding:10px max(4vw,14px);display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.top b{font-weight:700}
+.bar{flex:1 1 160px;height:8px;background:color-mix(in srgb,var(--sheet) 25%,transparent);border-radius:4px;overflow:hidden;min-width:120px}
+.bar i{display:block;height:100%;width:0;background:var(--brick);transition:width .3s}
+.top button{background:transparent;color:var(--sheet);border:1px solid color-mix(in srgb,var(--sheet) 45%,transparent);border-radius:6px;padding:8px 12px;min-height:40px}
+.top button[aria-pressed=true]{background:var(--sheet);color:var(--ink)}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:28px;max-width:1240px;margin:0 auto;padding:28px max(4vw,14px) 80px}
+@media(min-width:1100px){.wrap{grid-template-columns:minmax(0,1fr) 270px}}
+.sheet{background:var(--sheet);border:1px solid var(--rule);padding:clamp(20px,4vw,56px);max-width:860px}
+.intro h1{font-size:clamp(28px,4vw,40px);line-height:1.08;margin:0 0 12px;text-wrap:balance}
+.intro p{margin:0 0 12px;max-width:68ch}
+.who{color:var(--mute);font-size:14px}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin:14px 0 4px;font-size:14px}
+.legend span{display:inline-flex;gap:8px;align-items:center}
+.sw{width:18px;height:14px;border-radius:3px;display:inline-block}
+.notice{margin:14px 0 0;padding:10px 14px;border:1px solid var(--brick);color:var(--brick);border-radius:6px;font-size:15px}
+.notice:empty{display:none}
+.notice.info{border-color:var(--rule);color:var(--ink);background:var(--card)}
+.card.local .c-state{color:var(--brick)}
+.doc{margin-top:36px;border-top:3px solid var(--ink);padding-top:28px}
+.doc-title{font-size:clamp(24px,3vw,32px);line-height:1.15;margin:0 0 14px;text-wrap:balance}
+.doc h2{font-size:24px;margin:44px 0 10px;padding-top:12px;border-top:1px solid var(--rule)}
+.doc h3{font-size:18px;margin:28px 0 8px}
+.doc p,.doc li{max-width:72ch}
+.doc p.front{color:var(--mute);margin:4px 0}
+.doc p.cap{color:var(--mute);font-size:14px;font-style:italic;margin-top:6px}
+.doc ol,.doc ul{padding-left:1.3em}.doc li{margin:0 0 10px}
+.scroll{overflow-x:auto;margin:14px 0 4px}
+table{border-collapse:collapse;font-size:14px;width:100%}
+th,td{border-bottom:1px solid var(--rule);padding:6px 8px;text-align:left;vertical-align:top}
+th{border-bottom:2px solid var(--ink);font-weight:700}
+td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+mark.mk{color:var(--yi);background:var(--y);padding:1px 4px;border-radius:3px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+mark.k-check,mark.k-cite{background:var(--c);color:var(--ci)}
+.mk-n{display:inline-block;font-size:12px;font-weight:700;background:var(--ink);color:var(--sheet);border-radius:9px;padding:0 6px;margin-right:6px;text-decoration:none;line-height:18px;vertical-align:1px}
+.cards{display:grid;gap:12px;margin:12px 0 18px}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:8px;padding:14px 16px;font-size:15px}
+.card.done{border-color:var(--ok)}
+.c-head{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:13px;color:var(--mute)}
+.c-n{font-weight:700;color:var(--ink);text-decoration:none}
+.c-kind{font-weight:700;padding:1px 8px;border-radius:10px;background:var(--y);color:var(--yi)}
+.t-c .c-kind{background:var(--c);color:var(--ci)}
+.c-state{margin-left:auto;font-weight:500}
+.done .c-state{color:var(--ok)}
+.c-q{margin:8px 0 10px;font-weight:500}
+.c-sug{border-left:3px solid var(--ink);padding:2px 0 2px 12px;margin:0 0 12px}
+.c-sug p{margin:0 0 8px}
+.c-lab{font-size:13px;font-weight:700;color:var(--mute);margin-bottom:2px}
+.c-why{color:var(--mute);font-size:14px}
+.c-act,.c-foot{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.c-act button,.c-foot button{min-height:44px;padding:8px 14px;border-radius:6px;border:1px solid var(--ink);background:var(--sheet);color:var(--ink)}
+.c-act button.on{background:var(--ink);color:var(--sheet)}
+.c-foot button.primary{background:var(--brick);border-color:var(--brick);color:#fff}
+.c-foot button.ghost{border-color:var(--rule);color:var(--mute)}
+label.f{display:block;margin:10px 0 0;font-size:13px;color:var(--mute)}
+label.f textarea,label.f input{display:block;width:100%;margin-top:4px;font-size:16px;line-height:1.5;font-family:inherit;color:var(--ink);background:var(--sheet);border:1px solid var(--rule);border-radius:6px;padding:8px 10px}
+textarea{resize:vertical}
+:focus-visible{outline:3px solid var(--brick);outline-offset:2px}
+.c-msg{font-size:13px;color:var(--mute)}
+.c-msg.bad{color:var(--brick)}
+.c-others{margin-top:10px;font-size:14px}
+.c-others:empty{display:none}
+.c-others div{border-top:1px dashed var(--rule);padding-top:6px;margin-top:6px}
+.hide-done .card.done{display:none}
+.index{display:none}
+@media(min-width:1100px){.index{display:block;position:sticky;top:76px;align-self:start;max-height:calc(100vh - 96px);overflow:auto;background:var(--sheet);border:1px solid var(--rule);padding:14px;font-size:14px}}
+.index h2{font-size:15px;margin:0 0 8px}
+.index .sec{color:var(--mute);font-size:12px;margin:10px 0 4px}
+.index a{display:flex;gap:8px;align-items:center;text-decoration:none;padding:3px 4px;border-radius:4px}
+.index a:hover{background:var(--bg)}
+.dot{width:10px;height:10px;border-radius:50%;border:2px solid var(--mute);flex:none}
+.index a.done .dot{background:var(--ok);border-color:var(--ok)}
+.mini{display:block;margin:16px 0 0}
+.mini summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+.mini .chips{display:flex;flex-wrap:wrap;gap:6px}
+.mini .chips a{min-width:40px;min-height:40px;display:grid;place-items:center;border:1px solid var(--rule);border-radius:6px;text-decoration:none;font-size:14px}
+.mini .chips a.done{background:var(--ok);color:var(--sheet);border-color:var(--ok)}
+@media(min-width:1100px){.mini{display:none}}
+dialog{max-width:min(720px,92vw);width:100%;border:1px solid var(--rule);border-radius:8px;background:var(--sheet);color:var(--ink)}
+dialog textarea{width:100%;height:50vh;font:14px/1.5 ui-monospace,Menlo,monospace}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}html{scroll-behavior:auto}}
+@media(max-width:600px){.top{gap:8px 10px}.top .lbl{display:none}table{font-size:13px}}
+</style>
+</head>
+<body>
+<div class="top" role="region" aria-label="Progress">
+  <span><b id="n-done">0</b> of <b id="n-all">0</b> answered <span class="lbl">by you</span></span>
+  <span class="bar" aria-hidden="true"><i id="bar"></i></span>
+  <button type="button" id="next">Next open item</button>
+  <button type="button" id="only" aria-pressed="false">Hide answered</button>
+  <button type="button" id="copy">Copy my answers</button>
+</div>
+<div class="wrap">
+  <main class="sheet">
+    <section class="intro">
+      <h1>Settle the open items of the LabLink report</h1>
+      <p>The report draft below is complete except for the highlighted passages. Under each one is a suggested answer, drawn from the project's files and results. Accept it, or write your own. Each answer is saved as soon as you make it, and Aram sees it. If the page cannot reach the shared answers, it keeps them in this browser and says so at the top.</p>
+      <p>Answers are kept per person, with your name, so two people never overwrite each other. A note is optional: use it for anything Aram should know.</p>
+      <div class="legend">
+        <span><i class="sw" style="background:var(--y)"></i>Not decided or not done yet</span>
+        <span><i class="sw" style="background:var(--c)"></i>Written, but to verify before submission</span>
+      </div>
+      <p class="who" id="who">Connecting to the saved answers…</p>
+      <p class="notice" id="notice" role="alert"></p>
+      <details class="mini"><summary>All open items</summary><div class="chips" id="chips"></div></details>
+    </section>
+    <article class="doc" id="doc">
+<!--REPORT-->
+    </article>
+  </main>
+  <nav class="index" aria-label="Open items"><h2>Open items</h2><div id="idx"></div></nav>
+</div>
+<dialog id="dlg"><p>Copy these answers (select all, then copy):</p><textarea id="dlg-t" readonly></textarea><p><button type="button" id="dlg-x">Close</button></p></dialog>
+<script type="application/json" id="items">/*ITEMS*/[]</script>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const ITEMS = JSON.parse($("items").textContent);
+const KIND = { PENDING: "Not in yet", DECIDE: "Decision", ISABEL: "For Isabel", DRAFT: "To write out",
+  CHECK: "To verify", CITE: "Reference" };
+const TONE = (k) => (k === "CHECK" || k === "CITE") ? "c" : "y";
+const S = { db: null, user: null, myId: null, myName: "", isOwner: false, canWrite: true,
+  remote: {}, local: {}, mine: {}, others: new Map(), names: {}, open: new Set(), drafts: {}, loaded: false };
+const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* convenience only */ } } };
+// Answers not yet in the shared store: kept in this browser until a save succeeds.
+// Each entry is an answer, or { cleared: true, saved_at } for an answer cleared here.
+const LOCAL_KEY = "lablink.review.answers.v1";
+const storeOK = (() => { try { localStorage.setItem("lablink.probe", "1"); localStorage.removeItem("lablink.probe"); return true; } catch { return false; } })();
+try { S.local = JSON.parse(store.get(LOCAL_KEY) || "{}") || {}; } catch { S.local = {}; }
+const saveLocal = () => store.set(LOCAL_KEY, Object.keys(S.local).length ? JSON.stringify(S.local) : null);
+const shared = () => !!(S.db && S.myId && S.canWrite);
+function recompute() {
+  const m = { ...S.remote };
+  for (const [k, e] of Object.entries(S.local)) {
+    const r = m[k];
+    if (r && e.saved_at && r.saved_at && r.saved_at > e.saved_at) continue;  // newer answer already shared
+    if (e.cleared) delete m[k]; else m[k] = e;
+  }
+  S.mine = m;
+}
+recompute();
+const when = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+// ---- cards (their question and suggestion come from the page's own build, not from viewers)
+for (const box of document.querySelectorAll(".cards")) {
+  for (const n of box.dataset.items.split(",").map(Number)) {
+    const it = ITEMS[n - 1];
+    const c = el("article", `card t-${TONE(it.kind)}`); c.id = `card-${n}`; c.dataset.n = n;
+    c.innerHTML = `<div class="c-head"><a class="c-n" href="#item-${n}">#${n}</a><span class="c-kind"></span><span class="c-sec"></span><span class="c-state"></span></div>
+      <div class="c-q"></div><div class="c-sug"><div class="c-lab">Suggested answer</div><div class="c-ans"></div><p class="c-why"></p></div>
+      <div class="c-act"><button type="button" class="b-acc">Accept the suggestion</button><button type="button" class="b-own">Write my own</button></div>
+      <label class="f c-ownbox" hidden>Your answer<textarea rows="5"></textarea></label>
+      <label class="f">Note (optional)<input type="text" class="c-note" maxlength="2000"></label>
+      <div class="c-foot"><button type="button" class="b-save primary" hidden>Save</button><button type="button" class="b-clear ghost" hidden>Clear my answer</button><span class="c-msg" role="status"></span></div>
+      <div class="c-others"></div>`;
+    c.querySelector(".c-kind").textContent = KIND[it.kind];
+    c.querySelector(".c-sec").textContent = it.section;
+    c.querySelector(".c-q").innerHTML = it.question;
+    c.querySelector(".c-ans").innerHTML = it.suggestion;
+    const why = c.querySelector(".c-why");
+    if (it.why) why.innerHTML = `<b>Why:</b> ${it.why}`; else why.remove();
+    box.append(c);
+    wire(c, it);
+  }
+}
+
+function wire(c, it) {
+  const ta = c.querySelector("textarea"), note = c.querySelector(".c-note");
+  const draftKey = `lablink.review.${it.key}`;
+  const saved = store.get(draftKey);
+  if (saved) { S.drafts[it.key] = saved; }
+  c.querySelector(".b-acc").addEventListener("click", () => save(it, { choice: "accept", text: "", note: note.value.trim() }));
+  c.querySelector(".b-own").addEventListener("click", () => {
+    S.open.add(it.key);
+    if (!ta.value) ta.value = S.drafts[it.key] || (S.mine[it.key]?.text) || it.suggestion_text;
+    paint(); ta.focus();
+  });
+  ta.addEventListener("input", () => { S.open.add(it.key); S.drafts[it.key] = ta.value; store.set(draftKey, ta.value); paint(); });
+  note.addEventListener("input", () => paint());
+  c.querySelector(".b-save").addEventListener("click", () => {
+    const mine = S.mine[it.key];
+    if (S.open.has(it.key)) {
+      const text = ta.value.trim();
+      if (!text) { msg(c, "Write your answer first, or accept the suggestion.", true); return; }
+      save(it, { choice: "own", text, note: note.value.trim() });
+    } else if (mine) save(it, { ...mine, note: note.value.trim() });
+  });
+  c.querySelector(".b-clear").addEventListener("click", () => save(it, null));
+}
+
+function msg(c, text, bad) { const m = c.querySelector(".c-msg"); m.textContent = text; m.classList.toggle("bad", !!bad); }
+
+// ---- painting
+function paint() {
+  let done = 0;
+  for (const it of ITEMS) {
+    const c = $(`card-${it.n}`), mine = S.mine[it.key];
+    if (mine) done++;
+    if (!c) continue;
+    const ta = c.querySelector("textarea"), note = c.querySelector(".c-note");
+    const own = S.open.has(it.key) || mine?.choice === "own";
+    const here = !!S.local[it.key];
+    c.classList.toggle("done", !!mine);
+    c.classList.toggle("local", here);
+    c.querySelector(".c-state").textContent = !mine ? (S.loaded ? "Not answered" : "")
+      : `${mine.choice === "accept" ? "Suggestion accepted" : "Own answer"} · ${here ? "in this browser only" : "saved"} · ${when(mine.saved_at)}`;
+    c.querySelector(".b-acc").classList.toggle("on", mine?.choice === "accept");
+    c.querySelector(".b-own").classList.toggle("on", own);
+    c.querySelector(".c-ownbox").hidden = !own;
+    if (own && document.activeElement !== ta && !ta.value) ta.value = S.drafts[it.key] || mine?.text || it.suggestion_text;
+    if (document.activeElement !== note && note.dataset.synced !== (mine?.note || "")) { note.value = mine?.note || ""; note.dataset.synced = mine?.note || ""; }
+    const dirty = S.open.has(it.key) ? ta.value.trim() !== (mine?.choice === "own" ? mine.text : "")
+      : !!mine && note.value.trim() !== (mine.note || "");
+    const noteOnly = !S.open.has(it.key) && !mine && note.value.trim();
+    c.querySelector(".b-save").hidden = !(dirty && (S.open.has(it.key) || mine));
+    c.querySelector(".b-save").textContent = S.open.has(it.key) ? "Save my answer" : "Save the note";
+    c.querySelector(".b-clear").hidden = !mine;
+    if (noteOnly) msg(c, "The note is saved with your answer: accept the suggestion or write your own.");
+    const others = c.querySelector(".c-others"); others.replaceChildren();
+    for (const [uid, doc] of S.others) {
+      const a = doc?.items?.[it.key]; if (!a) continue;
+      const d = el("div"), who = el("b", null, (S.names[uid] || "Someone") + ": ");
+      d.append(who, a.choice === "accept" ? "accepted the suggestion" : "wrote their own answer");
+      if (a.choice === "own" && a.text) { d.append(el("div", null, a.text)); }
+      if (a.note) d.append(el("div", "c-why", "Note: " + a.note));
+      others.append(d);
+    }
+  }
+  $("n-done").textContent = done; $("n-all").textContent = ITEMS.length;
+  $("bar").style.width = `${(100 * done / ITEMS.length).toFixed(1)}%`;
+  index();
+}
+
+function index() {
+  const idx = $("idx"), chips = $("chips"); idx.replaceChildren(); chips.replaceChildren();
+  let sec = null;
+  for (const it of ITEMS) {
+    if (it.section !== sec) { sec = it.section; idx.append(el("div", "sec", sec)); }
+    const done = !!S.mine[it.key];
+    const a = el("a", done ? "done" : ""); a.href = `#card-${it.n}`;
+    a.append(el("span", "dot"), el("span", null, `#${it.n} ${KIND[it.kind]}`));
+    idx.append(a);
+    const ch = el("a", done ? "done" : "", String(it.n)); ch.href = `#card-${it.n}`;
+    ch.setAttribute("aria-label", `Open item ${it.n}, ${KIND[it.kind]}${done ? ", answered" : ""}`);
+    chips.append(ch);
+  }
+}
+
+// ---- top bar
+$("next").addEventListener("click", () => {
+  const here = window.scrollY + 90;
+  const open = ITEMS.filter((it) => !S.mine[it.key]).map((it) => $(`card-${it.n}`)).filter(Boolean);
+  const next = open.find((c) => c.getBoundingClientRect().top + window.scrollY > here) || open[0];
+  if (next) next.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+});
+$("only").addEventListener("click", (e) => {
+  const on = e.currentTarget.getAttribute("aria-pressed") !== "true";
+  e.currentTarget.setAttribute("aria-pressed", String(on));
+  document.body.classList.toggle("hide-done", on);
+});
+$("copy").addEventListener("click", async () => {
+  const lines = [`LabLink report: answers${S.myName ? " of " + S.myName : ""}, ${new Date().toLocaleString()}`, ""];
+  for (const it of ITEMS) {
+    const a = S.mine[it.key];
+    lines.push(`#${it.n} [${it.kind}] ${it.text}`);
+    lines.push(!a ? "   not answered" : a.choice === "accept" ? `   accepted: ${it.suggestion_text}` : `   own answer: ${a.text}`);
+    if (a?.note) lines.push(`   note: ${a.note}`);
+    lines.push("");
+  }
+  const text = lines.join("\n");
+  try { await navigator.clipboard.writeText(text); $("copy").textContent = "Copied"; setTimeout(() => { $("copy").textContent = "Copy my answers"; }, 1600); }
+  catch { $("dlg-t").value = text; $("dlg").showModal(); $("dlg-t").select(); }
+});
+$("dlg-x").addEventListener("click", () => $("dlg").close());
+
+// ---- saving: one document per reviewer, answers/<id>, written one at a time.
+// Every answer goes to this browser first; a successful write to the shared store
+// removes it from here. So nothing is lost when saving is refused or the store is out of reach.
+let chain = Promise.resolve();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function retryOnce(fn) {
+  try { return await fn(); } catch (e) { if (e && e.code === "unavailable") { await sleep(500 + Math.random() * 800); return fn(); } throw e; }
+}
+const DENIED = ["invalid_argument", "revoked", "not_granted", "permission_denied", "not-found", "not_found", "permission-denied"];
+function save(it, answer) {
+  const c = $(`card-${it.n}`), now = new Date().toISOString();
+  S.local[it.key] = answer
+    ? { ...answer, kind: it.kind, item: it.text, suggestion: it.suggestion_text, saved_at: now }
+    : { cleared: true, saved_at: now };
+  saveLocal(); recompute();
+  S.open.delete(it.key);
+  if (answer?.choice === "own") { delete S.drafts[it.key]; store.set(`lablink.review.${it.key}`, null); }
+  paint();
+  if (!shared()) {
+    msg(c, answer ? (storeOK ? "Kept in this browser; not shared yet." : "Kept on this page only: copy your answers before closing it.") : "Cleared.");
+    localNotice();
+    return;
+  }
+  msg(c, "Saving…");
+  push().then(() => msg(c, answer ? "Saved." : "Cleared."))
+    .catch((e) => msg(c, `Not shared yet (${(e && (e.message || e.code)) || "the answer store did not respond"}); kept in this browser.`, true));
+}
+// Write this reviewer's whole document: shared answers with the ones kept here laid over them.
+function push() {
+  chain = chain.catch(() => {}).then(async () => {
+    if (!shared()) throw Object.assign(new Error("saving is not allowed for this account"), { code: "not_granted" });
+    const sent = { ...S.local };
+    const body = { items: { ...S.mine }, is_owner: S.isOwner, updated_at: new Date().toISOString() };
+    try {
+      await retryOnce(() => S.db.collection("answers").doc(S.myId).set(body));
+    } catch (e) {
+      if (DENIED.includes(e && e.code)) { S.canWrite = false; localNotice(); }
+      paint();
+      throw e;
+    }
+    S.remote = body.items;
+    for (const [k, e] of Object.entries(sent)) if (S.local[k] && S.local[k].saved_at === e.saved_at) delete S.local[k];
+    saveLocal(); recompute(); paint();
+  });
+  return chain;
+}
+function localNotice() {
+  const n = Object.keys(S.local).length;
+  const why = !S.db || !S.myId
+    ? "This view cannot reach the shared answers (open the page on claude.ai, signed in to the account Aram invited)."
+    : "This account can read the page but not save to the shared answers.";
+  const keep = storeOK
+    ? "Your answers are kept in this browser and sent automatically once saving works here (ask Aram to give your account Editor access, then reload)."
+    : "Your answers are kept on this page only until you close it.";
+  $("notice").classList.add("info");
+  $("notice").textContent = `${why} ${keep} You can also press “Copy my answers” and send the text to Aram.` + (n ? ` Not shared yet: ${n}.` : "");
+}
+
+paint();
+
+// ---- connecting
+(async () => {
+  const use = (name) => (window.claude && typeof window.claude.use === "function") ? window.claude.use(name).catch(() => null) : Promise.resolve(null);
+  const [db, user] = await Promise.all([use("db"), use("user")]);
+  if (user) {
+    try {
+      S.myId = await user.id();
+      const me = await user.me(); S.myName = me?.name || "";
+      S.isOwner = (await user.isOwner()) ?? false;
+      if ((await user.can("data.write")) === false) S.canWrite = false;
+    } catch { /* identity unknown: answers cannot be kept apart, so none are saved */ }
+  }
+  if (!db || !S.myId) {
+    $("who").textContent = "";
+    S.loaded = true; localNotice(); paint(); return;
+  }
+  S.db = db; S.user = user;
+  $("who").textContent = S.myName ? `Answering as ${S.myName}.` : "Answering as you (your name is shown to Aram).";
+  if (!S.canWrite) localNotice();
+  let synced = false;
+  const slow = setTimeout(() => { $("notice").classList.remove("info"); $("notice").textContent = "The saved answers have not arrived yet; what you see may be out of date."; }, 10000);
+  db.collection("answers").onSnapshot(async (snap) => {
+    clearTimeout(slow);
+    if ($("notice").textContent.startsWith("The saved answers")) $("notice").textContent = "";
+    if (!S.canWrite) localNotice();
+    S.others.clear();
+    for (const d of snap.docs) {
+      if (!d.exists) continue;
+      if (d.id === S.myId) S.remote = { ...(d.data().items || {}) };
+      else S.others.set(d.id, d.data());
+    }
+    recompute();
+    S.loaded = true;
+    if (!synced && Object.keys(S.local).length) {
+      synced = true;
+      if (shared()) {
+        const n = Object.keys(S.local).length;
+        push().then(() => { $("notice").classList.add("info"); $("notice").textContent = `${n} answer${n === 1 ? "" : "s"} kept in this browser ${n === 1 ? "was" : "were"} added to your saved answers.`; })
+          .catch(() => localNotice());
+      } else localNotice();
+    }
+    const ids = [...S.others.keys()];
+    if (ids.length && user) {
+      try { const ps = await user.profiles(ids); for (const id of ids) S.names[id] = (ps[id] && ps[id].name) || ""; } catch { /* names are a convenience */ }
+    }
+    paint();
+  }, (e) => {
+    clearTimeout(slow);
+    $("notice").classList.remove("info");
+    $("notice").textContent = `Lost the connection to the saved answers (${(e && (e.message || e.code)) || "unknown error"}). Reload the page to try again.`;
+  });
+})();
+}
+</script>
+</body>
+</html>
