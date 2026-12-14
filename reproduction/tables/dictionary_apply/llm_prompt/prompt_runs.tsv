@@ -1,0 +1,13 @@
+run	items	n	right	near code	abstained	another code	right share	precision when answering	seconds	where	outcomes
+learned reranker + cues, no LLM	all items	961	490	83	0	388	0.5099	0.5099			{}
+learned reranker + cues, no LLM	right code in the 20 shown	815	490	70	0	255	0.6012	0.6012			
+learned reranker + cues, no LLM	right code not in the 20 shown	146	0	13	0	133	0.0	0.0			
+gemma4:31b, pipeline prompt, with notes	all items	961	503	103	175	180	0.5234	0.6399	4221.3	pegasus-v100x2	"{""abstain"": 175, ""chosen"": 786}"
+gemma4:31b, pipeline prompt, with notes	right code in the 20 shown	815	503	87	86	139	0.6172	0.69	4221.3	pegasus-v100x2	
+gemma4:31b, pipeline prompt, with notes	right code not in the 20 shown	146	0	16	89	41	0.0	0.0	4221.3	pegasus-v100x2	
+gemma4:31b, plain prompt, no notes	all items	961	498	117	119	227	0.5182	0.5914	3771.3	pegasus-v100x2	"{""abstain"": 119, ""chosen"": 842}"
+gemma4:31b, plain prompt, no notes	right code in the 20 shown	815	498	98	41	178	0.611	0.6434	3771.3	pegasus-v100x2	
+gemma4:31b, plain prompt, no notes	right code not in the 20 shown	146	0	19	78	49	0.0	0.0	3771.3	pegasus-v100x2	
+gemma4:31b, plain prompt, with notes	all items	961	516	104	130	211	0.5369	0.6209	3856.3	pegasus-v100x2	"{""abstain"": 130, ""chosen"": 831}"
+gemma4:31b, plain prompt, with notes	right code in the 20 shown	815	516	89	44	166	0.6331	0.6693	3856.3	pegasus-v100x2	
+gemma4:31b, plain prompt, with notes	right code not in the 20 shown	146	0	15	86	45	0.0	0.0	3856.3	pegasus-v100x2	

@@ -48,6 +48,10 @@ EXPECTED_MAIN = (
     "leak_audit.json",
 )
 EXPECTED_FINAL_DIR = "dictionary_apply/ablation"
+# report inputs that need the LOINC release to recompute: restored without it
+REPORT_TABLES = [f"dictionary_apply/llm_prompt/prompt_runs{kind}{part}.tsv"
+                 for kind in ("", "_pairs", "_by_score") for part in ("", "_test")]
+DICTIONARY = "dictionary/approved.tsv"  # only its `kind` column: the rows quote LOINC
 
 
 def _scrub(value):
@@ -138,6 +142,13 @@ def main() -> None:
                   "ablation_by_split.tsv")
     for record in sorted(final.glob("metrics_*.json")):
         copy_expected(record, expected / EXPECTED_FINAL_DIR / record.name)
+    for name in REPORT_TABLES:
+        copy_expected(args.final_results / name, expected / name)
+        copy_expected(args.final_results / name, tables / name)
+    kinds = pd.read_csv(args.final_results / DICTIONARY, sep="\t", usecols=["kind"])
+    for folder in (expected, tables):
+        (folder / DICTIONARY).parent.mkdir(parents=True, exist_ok=True)
+        kinds.to_csv(folder / DICTIONARY, sep="\t", index=False)
     print(f"reference results -> {expected}")
 
 

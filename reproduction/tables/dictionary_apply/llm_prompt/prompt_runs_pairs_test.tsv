@@ -1,0 +1,22 @@
+run A	run B	right A	right B	only A right	only B right	both right	p (exact sign test)
+learned reranker + cues, no LLM	gemma4:31b, pipeline prompt, with notes	210	222	38	50	172	0.2408
+learned reranker + cues, no LLM	gemma4:31b, plain prompt, no notes	210	210	47	47	163	1.0
+learned reranker + cues, no LLM	gemma4:31b, plain prompt, with notes	210	219	39	48	171	0.3912
+learned reranker + cues, no LLM	gemma4:31b, pipeline prompt, with notes, reranker's first code from 0.4	210	234	15	39	195	0.0015
+learned reranker + cues, no LLM	gemma4:31b, plain prompt, no notes, reranker's first code from 0.4	210	232	16	38	194	0.0038
+learned reranker + cues, no LLM	gemma4:31b, plain prompt, with notes, reranker's first code from 0.4	210	234	15	39	195	0.0015
+gemma4:31b, pipeline prompt, with notes	gemma4:31b, plain prompt, no notes	222	210	17	5	205	0.0169
+gemma4:31b, pipeline prompt, with notes	gemma4:31b, plain prompt, with notes	222	219	12	9	210	0.6636
+gemma4:31b, pipeline prompt, with notes	gemma4:31b, pipeline prompt, with notes, reranker's first code from 0.4	222	234	11	23	211	0.0576
+gemma4:31b, pipeline prompt, with notes	gemma4:31b, plain prompt, no notes, reranker's first code from 0.4	222	232	17	27	205	0.1742
+gemma4:31b, pipeline prompt, with notes	gemma4:31b, plain prompt, with notes, reranker's first code from 0.4	222	234	16	28	206	0.0961
+gemma4:31b, plain prompt, no notes	gemma4:31b, plain prompt, with notes	210	219	3	12	207	0.0352
+gemma4:31b, plain prompt, no notes	gemma4:31b, pipeline prompt, with notes, reranker's first code from 0.4	210	234	13	37	197	0.0009
+gemma4:31b, plain prompt, no notes	gemma4:31b, plain prompt, no notes, reranker's first code from 0.4	210	232	9	31	201	0.0007
+gemma4:31b, plain prompt, no notes	gemma4:31b, plain prompt, with notes, reranker's first code from 0.4	210	234	11	35	199	0.0005
+gemma4:31b, plain prompt, with notes	gemma4:31b, pipeline prompt, with notes, reranker's first code from 0.4	219	234	14	29	205	0.0315
+gemma4:31b, plain prompt, with notes	gemma4:31b, plain prompt, no notes, reranker's first code from 0.4	219	232	13	26	206	0.0533
+gemma4:31b, plain prompt, with notes	gemma4:31b, plain prompt, with notes, reranker's first code from 0.4	219	234	9	24	210	0.0135
+gemma4:31b, pipeline prompt, with notes, reranker's first code from 0.4	gemma4:31b, plain prompt, no notes, reranker's first code from 0.4	234	232	6	4	228	0.7539
+gemma4:31b, pipeline prompt, with notes, reranker's first code from 0.4	gemma4:31b, plain prompt, with notes, reranker's first code from 0.4	234	234	5	5	229	1.0
+gemma4:31b, plain prompt, no notes, reranker's first code from 0.4	gemma4:31b, plain prompt, with notes, reranker's first code from 0.4	232	234	2	4	230	0.6875

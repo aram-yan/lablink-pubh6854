@@ -1,0 +1,22 @@
+run A	run B	right A	right B	only A right	only B right	both right	p (exact sign test)
+learned reranker + cues, no LLM	gemma4:31b, pipeline prompt, with notes	490	503	92	105	398	0.3926
+learned reranker + cues, no LLM	gemma4:31b, plain prompt, no notes	490	498	111	119	379	0.6445
+learned reranker + cues, no LLM	gemma4:31b, plain prompt, with notes	490	516	90	116	400	0.0813
+learned reranker + cues, no LLM	gemma4:31b, pipeline prompt, with notes, reranker's first code when confident (by fold)	490	512	61	83	429	0.0798
+learned reranker + cues, no LLM	gemma4:31b, plain prompt, no notes, reranker's first code when confident (by fold)	490	531	48	89	442	0.0006
+learned reranker + cues, no LLM	gemma4:31b, plain prompt, with notes, reranker's first code when confident (by fold)	490	525	53	88	437	0.004
+gemma4:31b, pipeline prompt, with notes	gemma4:31b, plain prompt, no notes	503	498	30	25	473	0.5901
+gemma4:31b, pipeline prompt, with notes	gemma4:31b, plain prompt, with notes	503	516	16	29	487	0.0725
+gemma4:31b, pipeline prompt, with notes	gemma4:31b, pipeline prompt, with notes, reranker's first code when confident (by fold)	503	512	22	31	481	0.2717
+gemma4:31b, pipeline prompt, with notes	gemma4:31b, plain prompt, no notes, reranker's first code when confident (by fold)	503	531	37	65	466	0.0072
+gemma4:31b, pipeline prompt, with notes	gemma4:31b, plain prompt, with notes, reranker's first code when confident (by fold)	503	525	34	56	469	0.0263
+gemma4:31b, plain prompt, no notes	gemma4:31b, plain prompt, with notes	498	516	13	31	485	0.0096
+gemma4:31b, plain prompt, no notes	gemma4:31b, pipeline prompt, with notes, reranker's first code when confident (by fold)	498	512	46	60	452	0.2065
+gemma4:31b, plain prompt, no notes	gemma4:31b, plain prompt, no notes, reranker's first code when confident (by fold)	498	531	30	63	468	0.0008
+gemma4:31b, plain prompt, no notes	gemma4:31b, plain prompt, with notes, reranker's first code when confident (by fold)	498	525	39	66	459	0.0108
+gemma4:31b, plain prompt, with notes	gemma4:31b, pipeline prompt, with notes, reranker's first code when confident (by fold)	516	512	47	43	469	0.752
+gemma4:31b, plain prompt, with notes	gemma4:31b, plain prompt, no notes, reranker's first code when confident (by fold)	516	531	43	58	473	0.1633
+gemma4:31b, plain prompt, with notes	gemma4:31b, plain prompt, with notes, reranker's first code when confident (by fold)	516	525	28	37	488	0.3211
+gemma4:31b, pipeline prompt, with notes, reranker's first code when confident (by fold)	gemma4:31b, plain prompt, no notes, reranker's first code when confident (by fold)	512	531	15	34	497	0.0094
+gemma4:31b, pipeline prompt, with notes, reranker's first code when confident (by fold)	gemma4:31b, plain prompt, with notes, reranker's first code when confident (by fold)	512	525	15	28	497	0.066
+gemma4:31b, plain prompt, no notes, reranker's first code when confident (by fold)	gemma4:31b, plain prompt, with notes, reranker's first code when confident (by fold)	531	525	21	15	510	0.405

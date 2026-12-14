@@ -144,7 +144,8 @@ if [ "$MODE" = full ]; then
   step "Rebuild the stage outputs from the LOINC release (the LLM runs stay the saved ones)"
   # remove what is rebuilt, so a step that writes nothing shows up as missing
   rm -f results/candidates_{retrieval,hybrid,rerank,rerank_hybrid}.parquet \
-      results/dictionary_apply/llm_prompt/candidates_final_dict_{crossfit_dev,test}.parquet
+      results/dictionary_apply/llm_prompt/candidates_final_dict_{crossfit_dev,test}.parquet \
+      results/dictionary/approved.tsv results/dictionary_apply/llm_prompt/prompt_runs*.tsv
   lablink build-catalog --loinc "$LOINC_ZIP"
   lablink retrieve --rebuild                         # dense retrieval (MiniLM + FAISS), top 50
   lablink hybrid                                     # + BM25, reciprocal rank fusion
@@ -164,6 +165,9 @@ if [ "$MODE" = full ]; then
       --dictionary results/dictionary --part test --out results/dictionary_apply/test
   python tools/dictionary/llm_prompt_inputs.py --release "$LOINC_ZIP"
   python tools/dictionary/llm_prompt_inputs.py --release "$LOINC_ZIP" --part test
+  # the report's tables of the saved LLM runs: right, near code, another code, by score
+  python tools/dictionary/score_prompt_runs.py --release "$LOINC_ZIP"
+  python tools/dictionary/score_prompt_runs.py --release "$LOINC_ZIP" --part test
   python tools/reproduction/compare_tables.py || [ "$SAME_RELEASE" = 0 ]
   CATALOG=data/processed/loinc_catalog.parquet
   ERRORS_LOINC=(--loinc "$LOINC_ZIP")

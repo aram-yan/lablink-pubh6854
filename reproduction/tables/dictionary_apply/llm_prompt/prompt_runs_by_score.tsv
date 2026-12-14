@@ -1,0 +1,30 @@
+run	first code's score	n	right share	abstained share	right	precision when answering
+learned reranker + cues, no LLM	0.00 to 0.10	120	0.15	0.0		
+learned reranker + cues, no LLM	0.10 to 0.25	220	0.3364	0.0		
+learned reranker + cues, no LLM	0.25 to 0.50	252	0.4325	0.0		
+learned reranker + cues, no LLM	0.50 to 0.75	161	0.6398	0.0		
+learned reranker + cues, no LLM	0.75 to 1.00	208	0.8942	0.0		
+gemma4:31b, pipeline prompt, with notes	0.00 to 0.10	120	0.2167	0.5417		
+gemma4:31b, pipeline prompt, with notes	0.10 to 0.25	220	0.3818	0.2182		
+gemma4:31b, pipeline prompt, with notes	0.25 to 0.50	252	0.4563	0.1865		
+gemma4:31b, pipeline prompt, with notes	0.50 to 0.75	161	0.6584	0.0807		
+gemma4:31b, pipeline prompt, with notes	0.75 to 1.00	208	0.8269	0.0096		
+gemma4:31b, pipeline prompt, with notes	keep the first code from a threshold chosen on the other folds: 0.75, 0.4, 0.4, 0.75, 0.4	961	0.5328	0.1686	512.0	0.6408
+gemma4:31b, pipeline prompt, with notes	keep the first code from 0.5	961	0.5349	0.1665	514.0	0.6417
+gemma4:31b, pipeline prompt, with notes	keep the first code from 0.75	961	0.538	0.18	517.0	0.6561
+gemma4:31b, plain prompt, no notes	0.00 to 0.10	120	0.2917	0.375		
+gemma4:31b, plain prompt, no notes	0.10 to 0.25	220	0.3909	0.15		
+gemma4:31b, plain prompt, no notes	0.25 to 0.50	252	0.4563	0.119		
+gemma4:31b, plain prompt, no notes	0.50 to 0.75	161	0.6211	0.0559		
+gemma4:31b, plain prompt, no notes	0.75 to 1.00	208	0.7788	0.0096		
+gemma4:31b, plain prompt, no notes	keep the first code from a threshold chosen on the other folds: 0.4, 0.4, 0.4, 0.4, 0.4	961	0.5525	0.103	531.0	0.616
+gemma4:31b, plain prompt, no notes	keep the first code from 0.5	961	0.5463	0.1124	525.0	0.6155
+gemma4:31b, plain prompt, no notes	keep the first code from 0.75	961	0.5432	0.1217	522.0	0.6185
+gemma4:31b, plain prompt, with notes	0.00 to 0.10	120	0.2667	0.4333		
+gemma4:31b, plain prompt, with notes	0.10 to 0.25	220	0.3955	0.1727		
+gemma4:31b, plain prompt, with notes	0.25 to 0.50	252	0.4881	0.1111		
+gemma4:31b, plain prompt, with notes	0.50 to 0.75	161	0.6398	0.0621		
+gemma4:31b, plain prompt, with notes	0.75 to 1.00	208	0.8221	0.0096		
+gemma4:31b, plain prompt, with notes	keep the first code from a threshold chosen on the other folds: 0.75, 0.45, 0.4, 0.4, 0.4	961	0.5463	0.1238	525.0	0.6235
+gemma4:31b, plain prompt, with notes	keep the first code from 0.5	961	0.5525	0.1228	531.0	0.6299
+gemma4:31b, plain prompt, with notes	keep the first code from 0.75	961	0.5525	0.1332	531.0	0.6375

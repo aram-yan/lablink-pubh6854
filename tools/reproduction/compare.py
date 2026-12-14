@@ -12,8 +12,9 @@ or is missing.
 
 Some parts need the LOINC release and are left out of the check when the run
 had no LOINC zip (`--no-loinc`): the prompt check of leak_audit.json (it rebuilds
-the LLM prompts, which quote LOINC names) and the recall ceiling's breakdown of
-absent codes by LOINC status.
+the LLM prompts, which quote LOINC names), the recall ceiling's breakdown of
+absent codes by LOINC status, the approved dictionary and the tables of the LLM
+runs that the report reads (restored from saved copies in that mode).
 
     python tools/reproduction/compare.py [--no-loinc]
 """
@@ -29,7 +30,11 @@ import pandas as pd
 
 REL_TOL = 1e-6
 ABS_TOL = 1e-5
-NEEDS_LOINC_FILES: set[str] = set()
+# recomputed only with the LOINC release (near codes come from LOINC's hierarchy, the
+# dictionary rows from its names); without it reproduce.sh restores saved copies
+NEEDS_LOINC_FILES = {"dictionary/approved.tsv"} | {
+    f"dictionary_apply/llm_prompt/prompt_runs{kind}{part}.tsv"
+    for kind in ("", "_pairs", "_by_score") for part in ("", "_test")}
 NEEDS_LOINC_KEYS = {"absent_by_status_classtype", "n_absent_not_in_loinc_release", "prompts"}
 # where the run looked things up on the authors' machines, not a result
 IGNORED_KEYS = {"catalog", "loinc_table", "input", "split", "candidates", "sources"}
